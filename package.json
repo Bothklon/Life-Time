@@ -1,0 +1,13 @@
+{
+  "name": "life-time",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test",
+    "sim": "node tools/sim.mjs",
+    "test:ui": "node tools/ui-check.mjs"
+  }
+}

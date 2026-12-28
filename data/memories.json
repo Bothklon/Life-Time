@@ -1,0 +1,14 @@
+[
+  { "id": "meal", "title": "มื้อแรกของบ้าน", "hint": "ทำกับข้าว 1 ครั้ง", "stat": "cooked", "goal": 1, "money": 60, "icon": "pot" },
+  { "id": "hello", "title": "คุยกันจนกาแฟเย็น", "hint": "คุยกัน 3 ครั้ง", "stat": "chats", "goal": 3, "money": 60, "icon": "chat" },
+  { "id": "payday", "title": "เงินเดือนก้อนแรก", "hint": "กลับจากทำงาน 1 ครั้ง", "stat": "worked", "goal": 1, "money": 80, "icon": "bag" },
+  { "id": "veg", "title": "ผักต้นแรกที่ไม่ตาย", "hint": "เก็บผัก 1 ครั้ง", "stat": "harvested", "goal": 1, "money": 100, "icon": "basket" },
+  { "id": "nest", "title": "บ้านเริ่มเป็นบ้าน", "hint": "ซื้อของเข้าบ้าน 3 ชิ้น", "stat": "bought", "goal": 3, "money": 120, "icon": "star" },
+  { "id": "dance", "title": "เต้นแบบไม่อายใคร", "hint": "เต้น 3 ครั้ง", "stat": "dances", "goal": 3, "money": 120, "icon": "note" },
+  { "id": "art", "title": "ภาพนี้มีคนซื้อด้วย", "hint": "วาดรูปขาย 3 ภาพ", "stat": "painted", "goal": 3, "money": 150, "icon": "brush" },
+  { "id": "friends", "title": "เพื่อนซี้ใต้หลังคาเดียว", "hint": "ความสัมพันธ์ถึง 50", "stat": "bond", "goal": 50, "money": 200, "icon": "heart" },
+  { "id": "week", "title": "ปฏิทินหมดไปหนึ่งแผ่น", "hint": "อยู่ด้วยกันถึงวันที่ 8", "stat": "day", "goal": 8, "money": 200, "icon": "moon" },
+  { "id": "rise", "title": "หัวหน้าจำชื่อได้แล้ว", "hint": "เลื่อนขั้นงาน 1 ครั้ง", "stat": "promoted", "goal": 1, "money": 200, "icon": "bag" },
+  { "id": "master", "title": "เก่งขึ้นทีละหน้า", "hint": "ทักษะใดก็ได้ถึงระดับ 5", "stat": "skill", "goal": 5, "money": 250, "icon": "book" },
+  { "id": "soul", "title": "คู่ใจ", "hint": "ความสัมพันธ์ถึง 80", "stat": "bond", "goal": 80, "money": 400, "icon": "heart" }
+]

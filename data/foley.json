@@ -1,0 +1,1 @@
+{ "object.placed": "paper_unfold", "object.sold": "paper_crumple", "action.done": "paper_tick", "money.in": "coin_soft", "memory": "page_turn", "talk": "paper_murmur", "day": "calendar_tear", "ui.tap": "paper_tap" }

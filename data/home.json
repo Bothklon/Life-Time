@@ -1,0 +1,29 @@
+{
+  "cols": 11, "rows": 10,
+  "gate": { "x": 5, "y": 9 },
+  "house": { "w": 9, "h": 8 },
+  "rooms": [
+    { "id": "bedroom", "name": "ห้องนอน", "x": 0, "y": 0, "w": 4, "h": 4, "floor": "plank", "floorColor": "#b98a68", "wallColor": "#7f9bb0", "paper": "stars" },
+    { "id": "bath", "name": "ห้องน้ำ", "x": 4, "y": 0, "w": 2, "h": 4, "floor": "tile", "floorColor": "#b9d2cb", "wallColor": "#6fa39b", "paper": "tiles" },
+    { "id": "kitchen", "name": "ครัว", "x": 6, "y": 0, "w": 3, "h": 4, "floor": "tile", "floorColor": "#e2c79a", "wallColor": "#dba565", "paper": "stripes" },
+    { "id": "living", "name": "ห้องนั่งเล่น", "x": 0, "y": 4, "w": 9, "h": 4, "floor": "plank", "floorColor": "#c99a6b", "wallColor": "#c98476", "paper": "leaves" }
+  ],
+  "walls": [
+    { "dir": "h", "x": 0, "y": 4, "len": 2 }, { "dir": "h", "x": 3, "y": 4, "len": 1 }, { "dir": "h", "x": 5, "y": 4, "len": 1 },
+    { "dir": "v", "x": 4, "y": 0, "len": 4 }, { "dir": "v", "x": 6, "y": 0, "len": 4 },
+    { "dir": "v", "x": 9, "y": 0, "len": 8 },
+    { "dir": "h", "x": 0, "y": 8, "len": 5 }, { "dir": "h", "x": 6, "y": 8, "len": 3 }
+  ],
+  "windows": [{ "wall": "h", "at": 1.5 }, { "wall": "h", "at": 7.5 }, { "wall": "v", "at": 2.4 }, { "wall": "v", "at": 6 }],
+  "objects": [
+    { "type": "bed", "x": 0, "y": 0, "rot": 0 }, { "type": "bed", "x": 2, "y": 0, "rot": 0 }, { "type": "lamp", "x": 1, "y": 0, "rot": 0 },
+    { "type": "bookshelf", "x": 0, "y": 3, "rot": 3 },
+    { "type": "shower", "x": 4, "y": 0, "rot": 0 }, { "type": "sink", "x": 5, "y": 0, "rot": 0 },
+    { "type": "fridge", "x": 6, "y": 0, "rot": 0 }, { "type": "stove", "x": 7, "y": 0, "rot": 0 }, { "type": "counter", "x": 8, "y": 0, "rot": 0 },
+    { "type": "rug", "x": 1, "y": 5, "rot": 0 }, { "type": "sofa", "x": 0, "y": 5, "rot": 3 }, { "type": "theatre", "x": 3, "y": 4, "rot": 0 },
+    { "type": "table", "x": 7, "y": 5, "rot": 0 }, { "type": "chair", "x": 6, "y": 5, "rot": 3 }, { "type": "chair", "x": 8, "y": 5, "rot": 1 },
+    { "type": "plant", "x": 0, "y": 7, "rot": 0 },
+    { "type": "plot", "x": 9, "y": 3, "rot": 0 }, { "type": "plot", "x": 9, "y": 5, "rot": 0 },
+    { "type": "tree", "x": 10, "y": 0, "rot": 0 }, { "type": "bench", "x": 2, "y": 8, "rot": 0 }, { "type": "bush", "x": 10, "y": 9, "rot": 0 }
+  ]
+}

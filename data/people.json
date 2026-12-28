@@ -1,0 +1,25 @@
+{
+  "traits": {
+    "sunny": { "name": "ช่างคุย", "note": "ใจฟูง่าย แต่เหงาไว", "decay": { "social": 1.3 }, "gain": { "social": 1.4 } },
+    "maker": { "name": "มือประดิษฐ์", "note": "เรียนทักษะไวขึ้น", "decay": {}, "gain": {}, "learn": 1.4 },
+    "foodie": { "name": "สายกิน", "note": "หิวไว แต่กินแล้วสนุก", "decay": { "hunger": 1.2 }, "gain": { "hunger": 1.3 }, "eatFun": 0.8 },
+    "sleepy": { "name": "ขี้เซา", "note": "หลับแล้วฟื้นแรงไว", "decay": { "energy": 1.1 }, "gain": { "energy": 1.45 } }
+  },
+  "jobs": {
+    "bakery": { "name": "คนอบขนมปัง", "skill": "cook", "pay": 210, "raise": 55 },
+    "cards": { "name": "นักวาดโปสการ์ด", "skill": "craft", "pay": 190, "raise": 65 },
+    "florist": { "name": "คนจัดดอกไม้", "skill": "garden", "pay": 200, "raise": 58 },
+    "library": { "name": "คนดูแลห้องสมุด", "skill": "wit", "pay": 205, "raise": 55 }
+  },
+  "looks": {
+    "skin": ["#f3cfae", "#e2ad84", "#c08a5e", "#8a5a3c"],
+    "hairColor": ["#33272f", "#6b4331", "#b0683a", "#d9b36a", "#7d6a9a"],
+    "hair": ["short", "bob", "bun", "curly", "tail"],
+    "outfitColor": ["#d06a4c", "#3f8078", "#d9a441", "#6f6fa8", "#b8607c", "#6d8f56"],
+    "outfit": ["tee", "apron", "stripe"]
+  },
+  "start": [
+    { "name": "ปุยนุ่น", "trait": "sunny", "job": "bakery", "look": { "skin": 0, "hairColor": 1, "hair": 2, "outfitColor": 0, "outfit": 1 } },
+    { "name": "คราม", "trait": "maker", "job": "cards", "look": { "skin": 1, "hairColor": 0, "hair": 3, "outfitColor": 1, "outfit": 2 } }
+  ]
+}

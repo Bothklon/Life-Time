@@ -1,0 +1,26 @@
+{
+  "groups": [{ "id": "rest", "name": "พักผ่อน" }, { "id": "home", "name": "ครัวและน้ำ" }, { "id": "fun", "name": "งานอดิเรก" }, { "id": "deco", "name": "ตกแต่ง" }, { "id": "out", "name": "สวน" }],
+  "items": {
+    "bed": { "name": "เตียงผ้านวม", "group": "rest", "price": 380, "w": 1, "d": 2, "h": 0.75, "slots": 1, "place": "in", "actions": ["sleep"] },
+    "sofa": { "name": "โซฟาสองที่", "group": "rest", "price": 420, "w": 2, "d": 1, "h": 0.8, "slots": 2, "place": "in", "seat": true, "actions": ["relax", "nap"] },
+    "armchair": { "name": "เก้าอี้นวม", "group": "rest", "price": 240, "w": 1, "d": 1, "h": 0.8, "slots": 1, "place": "in", "seat": true, "actions": ["relax", "nap"] },
+    "chair": { "name": "เก้าอี้ไม้", "group": "rest", "price": 70, "w": 1, "d": 1, "h": 0.85, "slots": 1, "place": "in", "seat": true, "actions": ["relax"] },
+    "table": { "name": "โต๊ะกินข้าว", "group": "home", "price": 130, "w": 1, "d": 1, "h": 0.6, "slots": 1, "place": "in", "actions": [] },
+    "fridge": { "name": "ตู้เย็น", "group": "home", "price": 520, "w": 1, "d": 1, "h": 1.6, "slots": 1, "place": "in", "actions": ["snack", "leftover"] },
+    "stove": { "name": "เตาอบ", "group": "home", "price": 460, "w": 1, "d": 1, "h": 0.8, "slots": 1, "place": "in", "actions": ["cook"] },
+    "counter": { "name": "เคาน์เตอร์", "group": "home", "price": 160, "w": 1, "d": 1, "h": 0.8, "slots": 1, "place": "in", "actions": [] },
+    "shower": { "name": "ฝักบัว", "group": "home", "price": 390, "w": 1, "d": 1, "h": 1.7, "slots": 1, "place": "in", "actions": ["shower"] },
+    "sink": { "name": "อ่างล้างหน้า", "group": "home", "price": 150, "w": 1, "d": 1, "h": 0.8, "slots": 1, "place": "in", "actions": ["wash"] },
+    "bookshelf": { "name": "ชั้นหนังสือ", "group": "fun", "price": 260, "w": 1, "d": 1, "h": 1.5, "slots": 1, "place": "in", "actions": ["read", "recipe"] },
+    "theatre": { "name": "โรงละครกระดาษ", "group": "fun", "price": 340, "w": 1, "d": 1, "h": 1.35, "slots": 1, "place": "in", "actions": ["watch"] },
+    "radio": { "name": "ตู้เพลงไม้", "group": "fun", "price": 290, "w": 1, "d": 1, "h": 1.0, "slots": 1, "place": "in", "actions": ["dance"] },
+    "easel": { "name": "ขาตั้งวาดรูป", "group": "fun", "price": 310, "w": 1, "d": 1, "h": 1.4, "slots": 1, "place": "any", "actions": ["paint"] },
+    "lamp": { "name": "โคมกระดาษ", "group": "deco", "price": 90, "w": 1, "d": 1, "h": 1.2, "slots": 0, "place": "any", "light": true, "actions": [] },
+    "plant": { "name": "ไม้กระถาง", "group": "deco", "price": 60, "w": 1, "d": 1, "h": 1.2, "slots": 1, "place": "any", "actions": ["tend"] },
+    "rug": { "name": "พรมลายคลื่น", "group": "deco", "price": 120, "w": 2, "d": 2, "h": 0.03, "slots": 0, "flat": true, "place": "in", "actions": [] },
+    "plot": { "name": "แปลงผัก", "group": "out", "price": 110, "w": 1, "d": 1, "h": 0.5, "slots": 1, "place": "out", "grows": true, "actions": ["sow", "water", "harvest"] },
+    "bench": { "name": "ม้านั่งสวน", "group": "out", "price": 140, "w": 2, "d": 1, "h": 0.75, "slots": 2, "place": "out", "seat": true, "actions": ["relax"] },
+    "tree": { "name": "ต้นไม้ใหญ่", "group": "out", "price": 180, "w": 1, "d": 1, "h": 2.6, "slots": 1, "place": "out", "actions": ["tend"] },
+    "bush": { "name": "พุ่มดอกไม้", "group": "out", "price": 50, "w": 1, "d": 1, "h": 0.7, "slots": 1, "place": "out", "actions": ["tend"] }
+  }
+}
