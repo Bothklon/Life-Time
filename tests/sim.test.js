@@ -872,3 +872,40 @@ test('phase C: endgame luxury items (bar, piano, hottub) work and v9->v10 migrat
   assert.equal(loaded.classicJobMarket, false);
   assert.ok(mem.has('papercut:life-time:backup-v9'));
 });
+
+test('phase D: 10 neighbors (8 adults + 2 children), child visitors block romance/fight cleanly', () => {
+  const visitors = data.people.visitors;
+  assert.equal(visitors.length, 10);
+  assert.equal(visitors.filter(v => v.age === 'child').length, 2);
+
+  const sim = make(101);
+  sim.s.day = 6; sim.s.min = 600;
+  assert.equal(Object.keys(sim.s.neighbors).length, 10);
+
+  // Invite child neighbor 'boon'
+  assert.equal(sim.inviteVisitor('boon').ok, true);
+  assert.equal(sim.s.visitor.age, 'child');
+  sim.s.neighbors.boon.bond = 95;
+  assert.ok(sim.blocked(sim.person(0), 'flirt', null, 'v'), 'flirt must be blocked on child visitor');
+  assert.ok(sim.blocked(sim.person(0), 'propose', null, 'v'), 'propose must be blocked on child visitor');
+  sim.s.neighbors.boon.bond = -80;
+  assert.ok(sim.blocked(sim.person(0), 'fight', null, 'v'), 'fight must be blocked on child visitor');
+  assert.equal(sim.blocked(sim.person(0), 'chat', null, 'v'), null, 'chat should work with child visitor');
+});
+
+test('phase D: Cozy and Classic presets unify crisis and job market rules cleanly', () => {
+  const sCozy = new Sim(data, freshState(data, data.people.start, 102, 'cozy'));
+  assert.equal(sCozy.presetMode(), 'cozy');
+  assert.equal(sCozy.s.cozyMode, true);
+  assert.equal(sCozy.s.classicJobMarket, false);
+
+  const sClassic = new Sim(data, freshState(data, data.people.start, 103, 'classic'));
+  assert.equal(sClassic.presetMode(), 'classic');
+  assert.equal(sClassic.s.cozyMode, false);
+  assert.equal(sClassic.s.classicJobMarket, true);
+
+  sClassic.applyPreset('cozy');
+  assert.equal(sClassic.presetMode(), 'cozy');
+  sClassic.setClassicJobMarket(true);
+  assert.equal(sClassic.presetMode(), 'custom');
+});

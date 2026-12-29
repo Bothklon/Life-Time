@@ -87,10 +87,10 @@ const LEGACY_JOB = { bakery: 'military', cards: 'science', florist: 'business', 
 const TRAIT_JOB = { sunny: 'entertainment', maker: 'science', foodie: 'business', sleepy: 'medicine' };
 const inWindow = (min, start, dur) => ((min - start + 1440) % 1440) < dur;
 
-export function freshState(data, people = data.people.start, seed = 7) {
-  const b = data.balance;
+export function freshState(data, people = data.people.start, seed = 7, preset = 'cozy') {
+  const b = data.balance, classic = preset === 'classic';
   return {
-    seed, day: 1, min: b.startMin, money: b.money, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: true, classicJobMarket: false, partyDay: 0, memorials: [], doors: defaultDoors(data), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: data.home.objects.length + 1,
+    seed, day: 1, min: b.startMin, money: b.money, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, memorials: [], doors: defaultDoors(data), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: data.home.objects.length + 1,
     objects: data.home.objects.map((o, i) => ({ id: i + 1, ...o, ...(data.catalog.items[o.type].grows ? { grow: 0, wet: 0, sown: false } : {}) })),
     people: people.map((p, i) => ({
       id: i, name: p.name, trait: p.trait, age: p.age === 'child' ? 'child' : 'adult', school: p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: p.age === 'child' ? null : (p.job ? { id: p.job, level: 1, xp: 0 } : null), workTone: 'normal', missedWork: 0, spouse: null, x: 4 + i * 2, y: 6, dir: 1,
@@ -289,6 +289,14 @@ export class Sim {
   }
   setCozyMode(on) { this.s.cozyMode = Boolean(on); return { ok: true, cozyMode: this.s.cozyMode }; }
   setClassicJobMarket(on) { this.s.classicJobMarket = Boolean(on); return { ok: true, classicJobMarket: this.s.classicJobMarket }; }
+  presetMode() { return this.s.cozyMode && !this.s.classicJobMarket ? 'cozy' : !this.s.cozyMode && this.s.classicJobMarket ? 'classic' : 'custom'; }
+  applyPreset(preset) {
+    if (preset !== 'cozy' && preset !== 'classic') return { ok: false, reason: 'ไม่พบโหมดการเล่นนี้' };
+    const classic = preset === 'classic';
+    this.s.cozyMode = !classic;
+    this.s.classicJobMarket = classic;
+    return { ok: true, preset, cozyMode: this.s.cozyMode, classicJobMarket: this.s.classicJobMarket };
+  }
   hasComputer() { return this.s.objects.some(o => this.item(o).computer && !o.broken); }
   dailyJobs() {
     const ids = Object.keys(this.data.people.jobs || {});
@@ -774,6 +782,10 @@ export class Sim {
     if (a.when === 'cribBaby') return o?.baby ? null : 'ยังไม่มีทารกในเปล';
     if (a.when === 'homework') return p.school?.homeworkDone ? 'ทำการบ้านวันนี้เสร็จแล้ว' : null;
     const bondVal = targetPerson === 'v' && s.visitor ? this.neighborBond(s.visitor.vid) : s.bond;
+    if (targetPerson === 'v' && s.visitor?.age === 'child') {
+      if (id === 'flirt' || a.propose) return 'เพื่อนบ้านวัยเด็ก จีบหรือขอแต่งงานไม่ได้';
+      if (a.fight) return 'ไม่ตบตีกับเด็กนะ';
+    }
     if (a.minBond !== undefined && bondVal < a.minBond) return `ต้องสนิทกัน ${a.minBond}`;
     if (a.maxBond !== undefined && bondVal > a.maxBond) return `ต้องเป็นศัตรู (${a.maxBond})`;
     if (a.propose) {
@@ -1057,7 +1069,7 @@ export class Sim {
     if (!chosen || this.s.neighbors?.[chosen.id]?.married) return false;
     const tpl = chosen, gate = this.data.home.gate;
     const v = {
-      id: 'v', vid: tpl.id, name: tpl.name, trait: tpl.trait, look: { ...tpl.look }, x: gate.x, y: gate.y, dir: 3, leaveAt: this.s.min + 180, leaving: false, cur: null, idle: 0, on: null, away: false,
+      id: 'v', vid: tpl.id, name: tpl.name, trait: tpl.trait, age: tpl.age === 'child' ? 'child' : 'adult', look: { ...tpl.look }, x: gate.x, y: gate.y, dir: 3, leaveAt: this.s.min + 180, leaving: false, cur: null, idle: 0, on: null, away: false,
       needs: Object.fromEntries(this.data.balance.needs.map(n => [n.id, 75])),
     };
     this.s.visitor = v;
@@ -1077,7 +1089,7 @@ export class Sim {
     const s = this.s, b = this.data.balance, v = s.visitor;
     if (!v) {
       if (this.data.people.visitors?.length && s.day >= s.nextVisitDay && s.min >= 960 && s.min < 1140 && s.people.some(p => !p.away)) {
-        this.spawnVisitor(); s.nextVisitDay = s.day + 2;
+        this.spawnVisitor(); s.nextVisitDay = s.day + 1;
       }
       return;
     }
