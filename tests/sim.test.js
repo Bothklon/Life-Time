@@ -762,3 +762,113 @@ test('phase B: Grim spawns tombstone in garden, midnight ghost haunts household,
   assert.ok(loaded.objects.some(o => o.type === 'toilet'), 'v8->v9 migration should add a starter toilet if missing');
   assert.ok(mem.has('papercut:life-time:backup-v8'));
 });
+
+test('phase C: pizza delivery adds 4 meals, boosts fun, and feeds visitor', () => {
+  const sim = make(91);
+  sim.s.day = 6; sim.s.min = 600; sim.s.money = 500;
+  sim.spawnVisitor(0);
+  const v = sim.s.visitor;
+  const bondBefore = sim.neighborBond(v.vid);
+  const funBefore = sim.person(0).needs.fun;
+  sim.drain();
+  const r = sim.orderPizza();
+  assert.equal(r.ok, true);
+  assert.equal(sim.s.money, 435);
+  assert.equal(sim.s.leftovers, 4);
+  assert.ok(sim.person(0).needs.fun >= funBefore);
+  assert.ok(sim.neighborBond(v.vid) > bondBefore);
+  assert.ok(sim.drain().some(e => e.type === 'pizzaOrdered' && e.meals === 4));
+});
+
+test('phase C: throwing a party boosts all neighbors, home needs, and limits to once per day', () => {
+  const sim = make(92);
+  sim.s.day = 6; sim.s.min = 600; sim.s.money = 500;
+  sim.person(0).needs.social = 40;
+  const bondsBefore = Object.fromEntries(Object.entries(sim.s.neighbors).map(([k, v]) => [k, v.bond]));
+  sim.drain();
+  const r = sim.throwParty();
+  assert.equal(r.ok, true);
+  assert.equal(sim.s.money, 380);
+  assert.ok(sim.person(0).needs.social >= 65);
+  assert.ok(sim.s.visitor, 'party should bring a visitor if none was home');
+  for (const [k, prev] of Object.entries(bondsBefore)) {
+    assert.ok(sim.s.neighbors[k].bond >= prev + 10, `neighbor ${k} bond should increase`);
+  }
+  assert.ok(sim.drain().some(e => e.type === 'partyThrown'));
+  assert.equal(sim.throwParty().ok, false, 'cannot throw two parties on the same day');
+});
+
+test('phase C: jealousy triggers when flirting in front of an awake spouse/partner', () => {
+  const sim = make(93);
+  sim.s.day = 6; sim.s.min = 600;
+  sim.s.bond = 85;
+  sim.person(0).spouse = 1;
+  sim.person(1).spouse = 0;
+  sim.spawnVisitor(0);
+  sim.s.neighbors[sim.s.visitor.vid].bond = 65;
+  const homeBondBefore = sim.s.bond;
+  sim.drain();
+  assert.equal(sim.order(0, 'flirt', { person: 'v' }).ok, true);
+  for (let i = 0; i < 120 && (sim.person(0).cur || sim.person(0).queue.length); i++) sim.advance(0.5);
+  const evs = sim.drain();
+  assert.ok(evs.some(e => e.type === 'jealousy' && e.witnessId === 1), 'spouse should witness flirt and trigger jealousy');
+  assert.ok(sim.s.bond <= homeBondBefore - 30, 'jealousy should slash household bond');
+});
+
+test('phase C: classic job market offers 1 newspaper job vs 3 computer jobs, while free mode allows all 10', () => {
+  const sim = make(94);
+  sim.s.day = 6; sim.s.money = 2000;
+  // Default free mode allows any job
+  assert.equal(sim.s.classicJobMarket, false);
+  assert.equal(sim.dailyJobs().length, 1, 'newspaper offers 1 job/day');
+  assert.equal(sim.changeJob(0, 'entertainment').ok, true);
+
+  // Enable classic job market without computer -> non-offered jobs blocked
+  sim.setClassicJobMarket(true);
+  const offered1 = sim.dailyJobs();
+  const blockedId = Object.keys(data.people.jobs).find(id => !offered1.includes(id) && id !== sim.person(0).job.id);
+  assert.equal(sim.changeJob(0, blockedId).ok, false);
+
+  // Buying a computer expands daily offers to 3
+  const pc = sim.buy('computer', 8, 7, 0);
+  assert.equal(pc.ok, true, pc.reason);
+  assert.equal(sim.hasComputer(), true);
+  const offered3 = sim.dailyJobs();
+  assert.equal(offered3.length, 3, 'computer should offer 3 jobs/day');
+  const pick3 = offered3.find(id => id !== sim.person(0).job.id);
+  assert.equal(sim.changeJob(0, pick3).ok, true);
+});
+
+test('phase C: endgame luxury items (bar, piano, hottub) work and v9->v10 migration succeeds', () => {
+  const sim = make(95);
+  sim.s.day = 6; sim.s.money = 12000;
+  const findSpot = type => {
+    for (let y = 0; y < data.home.rows; y++) for (let x = 0; x < data.home.cols; x++) if (sim.canPlace(type, x, y, 0).ok) return [x, y];
+    return null;
+  };
+  const bSpot = findSpot('bar'); assert.ok(bSpot, 'bar should have a valid indoor spot');
+  const bar = sim.buy('bar', bSpot[0], bSpot[1], 0);
+  const pSpot = findSpot('piano'); assert.ok(pSpot, 'piano should have a valid indoor spot');
+  const piano = sim.buy('piano', pSpot[0], pSpot[1], 0);
+  const tSpot = findSpot('hottub'); assert.ok(tSpot, 'hottub should have a valid garden spot');
+  const tub = sim.buy('hottub', tSpot[0], tSpot[1], 0);
+  assert.equal(bar.ok, true, bar.reason);
+  assert.equal(piano.ok, true, piano.reason);
+  assert.equal(tub.ok, true, tub.reason);
+  // Playing piano boosts fun for other household member at home
+  sim.person(1).needs.fun = 50;
+  assert.equal(sim.order(0, 'play_piano', { obj: piano.id }).ok, true);
+  sim.advance(70);
+  assert.ok(sim.person(1).needs.fun > 50, 'playing piano should entertain others at home');
+
+  // Save migration v9 -> v10
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v9 = { v: 9, game: 'life-time', data: { day: 25, money: 3200, people: [{ name: 'ปุยนุ่น', trait: 'sunny', age: 'adult', job: { id: 'business', level: 4, xp: 20 }, look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v9));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded);
+  assert.equal(loaded.classicJobMarket, false);
+  assert.ok(mem.has('papercut:life-time:backup-v9'));
+});

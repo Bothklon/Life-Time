@@ -100,6 +100,36 @@ const M = {
     { b: [.02, .28, .96, .98, .34, 1.03], c: '#cfd6e2' },
     { b: [.0, .22, .84, .12, .42, 1.15], free: (g, P) => { const [lx, ly] = P(.06, .32, 1.0), [rx, ry] = P(.94, .32, 1.0); cut(g, oval(lx, ly, 5.5, 9), '#33274a', chip); dot(g, lx, ly, 2, BRASS); cut(g, oval(rx, ry, 5.5, 9), '#33274a', chip); dot(g, rx, ry, 2, BRASS); } },
   ] }),
+  computer: () => ({ w: 1, d: 1, shade: .65, pad: 14, parts: [
+    ...legs(1, .86, .54, WALNUT, .09, .1),
+    { b: [.04, .06, .54, .96, .88, .62], c: WOOD, top: (g, W, H) => { cut(g, round(8, H * .56, W - 20, 9, 2), '#e8dfcd', flat); cut(g, oval(W - 7, H * .66, 3.2, 4.2), '#d8cfc0', flat); } },
+    { b: [.38, .22, .62, .62, .42, .72], c: '#5a6073' },
+    { b: [.16, .16, .72, .84, .46, 1.24], c: '#e6dcc8', front: (g, W, H) => { cut(g, round(3, 3, W - 6, H - 8, 3), '#26424a', flat); halo(g, W / 2, H * .44, 13, '121,209,195', .75); line(g, `M6 9H${W - 9}M6 14H${W - 14}M6 19H${W - 11}`, '#9be3d6', 1.3, .85); dot(g, W - 6, H - 3.5, 1.4, '#6ad18c'); } },
+  ] }),
+  bar: () => ({ w: 2, d: 1, shade: .75, pad: 14, parts: [
+    { b: [.06, .08, 0, 1.94, .88, .82], c: WALNUT, front: (g, W, H) => { cut(g, round(4, 4, W - 8, H - 10, 4), '#85553d', flat); for (let i = 1; i < 4; i++) line(g, `M${i * W / 4} 5V${H - 7}`, '#5a3827', 1.6, .85); line(g, `M4 ${H - 3.5}H${W - 4}`, BRASS, 2.4, .95); } },
+    { b: [.03, .04, .82, 1.97, .94, .9], c: '#f2e4c8', top: (g, W, H) => { line(g, `M3 3H${W - 3}M3 ${H - 3}H${W - 3}`, BRASS, 1.4, .8); } },
+    { b: [.18, .12, .9, 1.82, .34, 1.16], free: (g, P) => {
+      for (const [bx, col, bh] of [[.34, '#3f8078', 14], [.52, '#d9793d', 12], [.72, '#8a4c6e', 15], [1.28, '#e6bf62', 13], [1.5, '#5d7fa3', 11]]) {
+        const [x, y] = P(bx, .24, .9);
+        cut(g, rect(x - 3.2, y - bh, 6.4, bh, 2), col, chip);
+        cut(g, rect(x - 1.4, y - bh - 4, 2.8, 4, 1), '#f2e4c8', flat);
+      }
+      const [sx, sy] = P(1.0, .62, .9);
+      cut(g, path(`M${sx - 5} ${sy - 11}h10l-2 11h-6z`, sx - 5, sy - 11, 10, 11), '#cfd6e2', chip);
+      cut(g, oval(sx, sy - 11, 5.2, 2.4), BRASS, flat);
+    } },
+  ] }),
+  piano: () => ({ w: 2, d: 1, shade: .8, pad: 14, parts: [
+    { b: [.08, .06, 0, 1.92, .68, 1.18], c: '#2e273d', front: (g, W, H) => { cut(g, round(4, 4, W - 8, H * .42, 4), '#3d3452', flat); line(g, `M6 ${H * .42}H${W - 6}`, BRASS, 1.5, .85); for (const px of [.44, .5, .56]) cut(g, rect(W * px - 1.5, H - 7, 3, 6, 1), BRASS, flat); } },
+    { b: [.08, .66, .58, 1.92, .94, .7], c: '#2e273d', top: (g, W, H) => { cut(g, rect(3, 2, W - 6, H - 4, 2), '#fbf5e8', flat); for (let x = 6; x < W - 7; x += 5) if ((Math.floor(x / 5)) % 7 !== 2 && (Math.floor(x / 5)) % 7 !== 6) cut(g, rect(x, 2, 2.6, H * .56, 1), INKY, flat); } },
+    { b: [.05, .04, 1.18, 1.95, .72, 1.24], c: '#3d3452', top: (g, W, H) => { line(g, `M4 3H${W - 4}`, BRASS, 1.2, .7); } },
+    { b: [.75, .28, 1.24, 1.25, .52, 1.48], free: (g, P) => { const [x, y] = P(1.0, .42, 1.24); cut(g, rect(x - 10, y - 13, 20, 13, 2), '#fdf4e1', chip); line(g, `M${x - 7} ${y - 9}h14M${x - 7} ${y - 6}h12M${x - 7} ${y - 3}h10`, '#6b627d', .9, .8); } },
+  ] }),
+  hottub: () => ({ w: 2, d: 2, shade: .85, pad: 18, parts: [
+    { b: [.08, .08, 0, 1.92, 1.92, .72], c: '#8d5a3b', front: (g, W, H) => { for (let x = 6; x < W - 4; x += 8) line(g, `M${x} 2V${H - 2}`, '#6b422b', 1.4, .8); line(g, `M2 4H${W - 2}M2 ${H - 4}H${W - 2}`, BRASS, 2, .9); }, right: (g, W, H) => { for (let x = 6; x < W - 4; x += 8) line(g, `M${x} 2V${H - 2}`, '#6b422b', 1.4, .8); line(g, `M2 4H${W - 2}M2 ${H - 4}H${W - 2}`, BRASS, 2, .9); }, top: (g, W, H) => { cut(g, round(3, 3, W - 6, H - 6, 12), '#a8714c', flat); cut(g, round(9, 9, W - 18, H - 18, 10), '#5bb5b0', flat); cut(g, round(13, 13, W - 26, H - 26, 8), '#7dd2cc', flat); for (const [bx, by, r] of [[.32, .35, 3.8], [.66, .32, 3.2], [.5, .52, 4.4], [.38, .68, 3], [.68, .66, 3.6]]) dot(g, W * bx, H * by, r, '#e8faf8', .85); } },
+    { b: [.4, .4, .72, 1.6, 1.6, 1.15], free: (g, P) => { const [x, y] = P(1, 1, .76); halo(g, x, y - 6, 32, '180,238,232', .55); line(g, `M${x - 14} ${y - 6}q-3 -8 2 -16M${x} ${y - 10}q4 -9 -2 -18M${x + 14} ${y - 6}q-3 -8 2 -15`, '#fff8ee', 1.6, .65); } },
+  ] }),
   tombstone: () => ({ w: 1, d: 1, shade: .6, pad: 14, parts: [
     { b: [.18, .22, 0, .82, .78, .14], c: '#7a828f' },
     { b: [.24, .34, .14, .76, .64, .92], c: '#9ba3b0', front: (g, W, H) => { cut(g, round(3, 3, W - 6, H - 6, 6), '#adb5c2', flat); dot(g, W / 2, H * .34, 3.2, '#6d7585'); line(g, `M6 ${H * .58}H${W - 6}M8 ${H * .72}H${W - 8}`, '#6d7585', 1.3, .8); } },

@@ -228,7 +228,13 @@ async function main() {
   function book() { const s = sim.s, got = data.memories.filter(m => s.memories[m.id]).length; open(`${head(`สมุดความทรงจำ ${got}/${data.memories.length}`)}<div class="mem">${data.memories.map(m => { const d = s.memories[m.id]; return `<div class="${d ? 'got' : ''}">${icon(m.icon, 26)}<span><b>${m.title}</b><small>${d ? `เกิดขึ้นวันที่ ${d}` : m.hint}</small></span><small>${d ? icon('check') : `${Math.floor(Math.min(m.goal, sim.progress(m)))}/${m.goal}`}</small></div>`; }).join('')}</div>`); }
   function neighborsSheet() {
     const list = data.people.visitors || [], th = data.balance.work.friendBond ?? 50, busy = Boolean(sim.s.visitor), late = sim.s.min < 420 || sim.s.min > 1260;
-    open(`${head(`เพื่อนบ้าน · สนิท ${sim.familyFriends()}/${list.length}`)}<div class="slots"><button data-act="neighbors" aria-pressed="true">เพื่อนบ้าน</button><button data-act="services" aria-pressed="false">โทรเรียกบริการ</button></div><p class="note">ความสัมพันธ์ -100 ถึง +100 · สนิท ${th}+ เป็นเพื่อน · 90+ ขอแต่งงานได้</p><div class="mem">${list.map(v => {
+    const pcfg = data.balance.party || { cost: 120, minHour: 480, maxHour: 1260 };
+    const partyDone = sim.s.partyDay === sim.s.day;
+    const partyHour = sim.s.min >= (pcfg.minHour ?? 480) && sim.s.min <= (pcfg.maxHour ?? 1260);
+    const canParty = !partyDone && partyHour && sim.s.money >= (pcfg.cost ?? 120) && sim.s.people.some(p => !p.away && p.age !== 'child');
+    open(`${head(`เพื่อนบ้าน · สนิท ${sim.familyFriends()}/${list.length}`)}<div class="slots"><button data-act="neighbors" aria-pressed="true">เพื่อนบ้าน</button><button data-act="services" aria-pressed="false">โทรเรียกบริการ</button></div>
+      <div class="svc-card ${partyDone ? 'is-hired' : ''}" style="margin:8px 0">${icon('star', 24)}<span><b>จัดปาร์ตี้บ้านกระดาษ · ${pcfg.cost ?? 120} บ.</b><small>${partyDone ? 'วันนี้จัดปาร์ตี้ไปแล้ว ชวนใหม่พรุ่งนี้นะ' : 'ชวนเพื่อนบ้านทุกคนสนิทขึ้นพร้อมกัน (+10 ทุกคน + แขกมาเยี่ยม)'}</small></span><button class="svc-act" data-act="throwParty" ${canParty ? '' : 'disabled'}>${partyDone ? 'จัดแล้ว' : 'จัดปาร์ตี้'}</button></div>
+      <p class="note">ความสัมพันธ์ -100 ถึง +100 · สนิท ${th}+ เป็นเพื่อน · 90+ ขอแต่งงานได้</p><div class="mem">${list.map(v => {
       const b = Math.round(sim.neighborBond(v.id)), tier = sim.relTier(b), here = sim.s.visitor?.vid === v.id, close = b >= th, married = Boolean(sim.s.neighbors?.[v.id]?.married);
       return `<div class="${close ? 'got' : ''}"><canvas data-nb="${v.id}" width="44" height="44" style="width:44px;height:44px"></canvas><span><b>${esc(v.name)}${tier.badge ? ` ${tier.badge}` : ''}</b><small>${esc(tier.name)} (${b}) · ${esc(v.note || '')}</small></span><button data-act="invite" data-id="${v.id}" ${married || busy || late ? 'disabled' : ''}>${married ? 'อยู่บ้านเดียวกัน' : here ? 'อยู่ที่บ้าน' : 'ชวนมาบ้าน'}</button></div>`;
     }).join('')}</div>`);
@@ -236,8 +242,11 @@ async function main() {
   }
   function servicesSheet() {
     const srv = data.balance.services || {}, hasBroken = sim.s.objects.some(o => o.broken), techHere = sim.s.npcs.some(n => n.role === 'repairman'), alarmOn = sim.hasAlarm(), fireAlarmOn = sim.hasFireAlarm();
+    const pz = data.balance.pizza || { price: 65, meals: 4 };
+    const canPizza = sim.s.money >= (pz.price ?? 65) && sim.s.people.some(p => !p.away);
     open(`${head('โทรเรียกบริการ & ความปลอดภัย')}<div class="slots"><button data-act="neighbors" aria-pressed="false">เพื่อนบ้าน</button><button data-act="services" aria-pressed="true">${icon('phone', 16)} โทรเรียกบริการ</button></div>
       <div class="svc-grid">
+        <div class="svc-card">${icon('bowl', 26)}<span><b>โทรสั่งพิซซ่า · ${pz.price ?? 65} บ.</b><small>ส่งถึงบ้านทันที +${pz.meals ?? 4} มื้อในตู้เย็น + เติมความสนุกทุกคน</small></span><button class="svc-act" data-act="orderPizza" ${canPizza ? '' : 'disabled'}>สั่งพิซซ่า</button></div>
         <div class="svc-card ${sim.s.services.maid ? 'is-hired' : ''}">${icon('broom', 26)}<span><b>${esc(srv.maid?.name || 'แม่บ้าน')} · ${srv.maid?.rate || 40} บ.</b><small>${esc(srv.maid?.note || '')}</small></span><button class="svc-act" data-act="toggleSrv" data-k="maid">${sim.s.services.maid ? 'จ้างอยู่' : 'จ้างประจำ'}</button></div>
         <div class="svc-card ${sim.s.services.gardener ? 'is-hired' : ''}">${icon('wateringCan', 26)}<span><b>${esc(srv.gardener?.name || 'คนสวน')} · ${srv.gardener?.rate || 40} บ.</b><small>${esc(srv.gardener?.note || '')}</small></span><button class="svc-act" data-act="toggleSrv" data-k="gardener">${sim.s.services.gardener ? 'จ้างอยู่' : 'จ้างประจำ'}</button></div>
         <div class="svc-card ${techHere ? 'is-hired' : ''}">${icon('wrench', 26)}<span><b>${esc(srv.repairman?.name || 'ช่างซ่อม')} · ${srv.repairman?.rate || 80} บ.</b><small>${esc(srv.repairman?.note || '')}</small></span><button class="svc-act" data-act="callTech" ${!hasBroken || techHere ? 'disabled' : ''}>${techHere ? 'กำลังมา' : 'เรียกช่าง'}</button></div>
@@ -246,13 +255,15 @@ async function main() {
       </div>`);
   }
   function jobsSheet() {
-    const p = sim.person(sel);
-    open(`${head(`${p.job ? 'เปลี่ยนสายงาน' : 'สมัครงาน'} · ${esc(p.name)}`)}<p class="note">10 สายอาชีพ The Sims 1 · เริ่มต่ำโตสูง vs เริ่มสูงตั้งตัวไว (เริ่มที่ขั้น 1 ทักษะเดิมยังอยู่ครบ)</p><div class="pick">${Object.entries(data.people.jobs).map(([k, j]) => {
+    const p = sim.person(sel), daily = sim.dailyJobs(), classic = Boolean(sim.s.classicJobMarket), hasPc = sim.hasComputer();
+    const srcNote = hasPc ? 'คอมพิวเตอร์ (เปิดรับวันละ 3 งาน)' : 'หนังสือพิมพ์รายวัน (เปิดรับวันละ 1 งาน · ซื้อคอมพ์เพิ่มเป็น 3)';
+    open(`${head(`${p.job ? 'เปลี่ยนสายงาน' : 'สมัครงาน'} · ${esc(p.name)}`)}<div class="slots"><button data-act="classicJobs" aria-pressed="${classic}">${classic ? 'ตลาดงานคลาสสิก: เปิด' : 'โหมดอิสระ: เลือกได้ครบ 10 งาน'}</button></div><p class="note">${classic ? `เปิดรับวันนี้ผ่าน ${srcNote}` : `10 สายอาชีพ The Sims 1 · งานเด่นวันนี้จาก${srcNote}`}</p><div class="pick">${Object.entries(data.people.jobs).map(([k, j]) => {
       const p0 = Array.isArray(j.pay) ? j.pay[0] : j.pay, pMax = Array.isArray(j.pay) ? j.pay[j.pay.length - 1] : j.pay;
-      return `<button class="wide" data-act="pickJob" data-k="${k}" aria-pressed="${p.job?.id === k}" ${p.job?.id === k ? 'disabled' : ''}>${esc(j.name)} (${esc(j.ranks?.[j.ranks.length - 1] || '')})<small>${clockText(j.start ?? 540)}–${clockText(j.end ?? 960)} · ${p0}→${baht(pMax)} บ. · เพื่อนสูงสุด ${j.maxFriends ?? 3}</small></button>`;
+      const offered = daily.includes(k), locked = classic && !offered && p.job?.id !== k;
+      return `<button class="wide" data-act="pickJob" data-k="${k}" aria-pressed="${p.job?.id === k}" ${p.job?.id === k || locked ? 'disabled' : ''}>${esc(j.name)} (${esc(j.ranks?.[j.ranks.length - 1] || '')})${offered ? ' ★' : ''}<small>${locked ? 'วันนี้ไม่เปิดรับในตลาดงาน' : `${clockText(j.start ?? 540)}–${clockText(j.end ?? 960)} · ${p0}→${baht(pMax)} บ. · เพื่อนสูงสุด ${j.maxFriends ?? 3}`}</small></button>`;
     }).join('')}</div>`);
   }
-  function settings() { open(`${head('ตั้งค่า')}<fieldset><legend>โหมดชีวิตในบ้าน</legend><div class="pick"><button class="wide" data-act="cozyMode" aria-pressed="${sim.s.cozyMode}">${sim.s.cozyMode ? 'โหมดอบอุ่น (กู้ภัยช่วย)' : 'โหมดคลาสสิก (ยมทูต)'}<small>${sim.s.cozyMode ? 'หิวจัดจะมีหน่วยกู้ภัยพาไปดูแล ไม่ตายถาวร' : 'หิวจัดยมทูตจะเดินมาบ้าน ขอร้องช่วยชีวิตได้'}</small></button></div></fieldset><fieldset><legend>เสียงในเกม</legend><div class="pick"><button data-act="mute" aria-pressed="${!audio.isMuted()}">${audio.isMuted() ? 'ปิดเสียงอยู่' : 'เปิดเสียงอยู่'}</button></div></fieldset><fieldset><legend>ความคมของภาพ</legend><div class="pick">${[['auto', 'อัตโนมัติ'], ['sharp', 'คมสุด'], ['smooth', 'ลื่นสุด']].map(([k, n]) => `<button data-act="quality" data-k="${k}" aria-pressed="${scene.quality.mode === k}">${n}</button>`).join('')}</div></fieldset><fieldset><legend>การเคลื่อนไหว</legend><div class="pick"><button data-act="calm" aria-pressed="${Boolean(opts.calm)}">ลดการเคลื่อนไหว</button><button data-act="center">จัดกล้องกลางบ้าน</button></div></fieldset><fieldset><legend>เซฟเกม</legend><p class="note">บันทึกในเครื่องนี้อัตโนมัติ</p><button data-act="wipe">ลบบ้านนี้แล้วเริ่มใหม่</button></fieldset>`); }
+  function settings() { open(`${head('ตั้งค่า')}<fieldset><legend>โหมดชีวิตในบ้าน</legend><div class="pick"><button class="wide" data-act="cozyMode" aria-pressed="${sim.s.cozyMode}">${sim.s.cozyMode ? 'โหมดอบอุ่น (กู้ภัยช่วย)' : 'โหมดคลาสสิก (ยมทูต)'}<small>${sim.s.cozyMode ? 'หิวจัดจะมีหน่วยกู้ภัยพาไปดูแล ไม่ตายถาวร' : 'หิวจัดยมทูตจะเดินมาบ้าน ขอร้องช่วยชีวิตได้'}</small></button><button class="wide" data-act="classicJobs" aria-pressed="${Boolean(sim.s.classicJobMarket)}">${sim.s.classicJobMarket ? 'ตลาดงานคลาสสิก: เปิด' : 'ตลาดงานอิสระ: เปิดครบ 10 งาน'}<small>${sim.s.classicJobMarket ? 'หางานจากหนังสือพิมพ์ (1/วัน) หรือคอมพิวเตอร์ (3/วัน)' : 'เลือกสมัครงานทั้ง 10 สายอาชีพได้อิสระทุกวัน'}</small></button></div></fieldset><fieldset><legend>เสียงในเกม</legend><div class="pick"><button data-act="mute" aria-pressed="${!audio.isMuted()}">${audio.isMuted() ? 'ปิดเสียงอยู่' : 'เปิดเสียงอยู่'}</button></div></fieldset><fieldset><legend>ความคมของภาพ</legend><div class="pick">${[['auto', 'อัตโนมัติ'], ['sharp', 'คมสุด'], ['smooth', 'ลื่นสุด']].map(([k, n]) => `<button data-act="quality" data-k="${k}" aria-pressed="${scene.quality.mode === k}">${n}</button>`).join('')}</div></fieldset><fieldset><legend>การเคลื่อนไหว</legend><div class="pick"><button data-act="calm" aria-pressed="${Boolean(opts.calm)}">ลดการเคลื่อนไหว</button><button data-act="center">จัดกล้องกลางบ้าน</button></div></fieldset><fieldset><legend>เซฟเกม</legend><p class="note">บันทึกในเครื่องนี้อัตโนมัติ</p><button data-act="wipe">ลบบ้านนี้แล้วเริ่มใหม่</button></fieldset>`); }
   function openEvent(ev, pid = sel) {
     const p = sim.person(pid) || sim.person(0);
     activeEvent = { ev, pid: p.id };
@@ -276,6 +287,9 @@ async function main() {
     toggleSrv: d => { const r = sim.toggleService(d.k); if (!r.ok) return toast(r.reason, true); events(); save(); servicesSheet(); },
     callTech: () => { const r = sim.callRepairman(); if (!r.ok) return toast(r.reason, true); sheet.close(); events(); save(); },
     callFire: () => { const r = sim.callFirefighter(); if (!r.ok) return toast(r.reason, true); events(); save(); },
+    orderPizza: () => { const r = sim.orderPizza(); if (!r.ok) return toast(r.reason, true); sheet.close(); events(); save(); },
+    throwParty: () => { const r = sim.throwParty(); if (!r.ok) return toast(r.reason, true); sheet.close(); events(); save(); },
+    classicJobs: () => { sim.setClassicJobMarket(!sim.s.classicJobMarket); save(); if (sheet.querySelector('[data-act="pickJob"]')) jobsSheet(); else settings(); },
     mute: () => { audio.setMuted(!audio.isMuted()); settings(); },
     tone: d => { const r = sim.setWorkTone(sel, d.k); if (r.ok) toast(`ปรับจังหวะงาน: ${data.balance.work.tones[d.k].name}`); },
     pickJob: d => { const r = sim.changeJob(sel, d.k); if (!r.ok) return toast(r.reason, true); sheet.close(); events(); save(); if (!tray.hidden && target?.me) profile(); },
@@ -304,7 +318,7 @@ async function main() {
       events(); save();
     },
     who: d => { const i = +d.i; if (i === sel && tray.hidden) profile(); else { sel = i; scene.select(i); scene.focus(i); closeTray(); } },
-    cancel: d => sim.cancel(sel, +d.i), do: d => { const t = target; closeTray(); if (data.actions[d.id]?.wardrobe) return openWardrobe(sel); give(d.id, t); },
+    cancel: d => sim.cancel(sel, +d.i), do: d => { const t = target; closeTray(); if (data.actions[d.id]?.wardrobe) return openWardrobe(sel); if (data.actions[d.id]?.jobBoard) return jobsSheet(); give(d.id, t); },
     wardrobe: () => openWardrobe(sel),
     wSlot: d => { for (const k of OUTFIT_KEYS) closet.outfits[closet.slot][k] = closet.look[k]; closet.slot = d.id; Object.assign(closet.look, closet.outfits[d.id]); renderWardrobe(); },
     wTab: d => { closet.tab = d.id; renderWardrobe(); },
@@ -370,6 +384,9 @@ async function main() {
       else if (e.type === 'militarySchool') { foley.emit('need.warn'); if (e.taken) { sel = 0; scene.select(0); toast(`${e.name} สอบได้เกรด F ติดกัน 2 วัน! ถูกส่งไปโรงเรียนทหารแล้ว`, true); save(); } else toast(`เตือนครั้งสุดท้าย! ${e.name} เกรด F ติดกันแล้ว รีบให้ทำการบ้านนะ (โหมดอบอุ่นช่วยกันไว้)`, true); }
       else if (e.type === 'ghostArrive') { foley.emit('grim.arrive'); toast(`บรื๋อ... วิญญาณของ ${e.name} ลอยออกมาจากป้ายหลุมศพตอนเที่ยงคืน!`, true); }
       else if (e.type === 'ghostScare') { foley.emit('need.warn'); toast(`${e.name} โดนผี ${e.ghostName} หลอกจนสะดุ้งตื่น!`, true); if (p) scene.say(p.id, 'ผีหลอก!', '#7cbcb5'); }
+      else if (e.type === 'pizzaOrdered') { foley.emit('action.done'); toast(`พิซซ่าร้อนๆ มาส่งแล้ว! (+${e.meals} มื้อในตู้เย็น · แตะตู้เย็นเพื่ออุ่นกินได้ทันที)`); const w = sim.s.people.find(x => !x.away); if (w) scene.burst(w.x + .5, w.y + .5, 16); }
+      else if (e.type === 'partyThrown') { foley.emit('memory'); toast(`ปาร์ตี้บ้านกระดาษเริ่มแล้ว! เพื่อนบ้านทั้ง ${e.count} คนสนิทขึ้นและทุกคนสนุกสุดๆ!`); const w = sim.s.people.find(x => !x.away); if (w) scene.burst(w.x + .5, w.y + .5, 28); }
+      else if (e.type === 'jealousy') { foley.emit('object.broken'); toast(`${e.witnessName} เห็น ${e.name} จีบ ${e.targetName} คาหนังคาเขา! ตบฉาดจนความสัมพันธ์ดิ่งเหว!`, true); scene.say(e.witnessId, 'กล้าจีบคนอื่นต่อหน้าเหรอ!', '#c84232'); }
       else if (e.type === 'broken') {
         foley.emit('object.broken'); const o = sim.obj(e.id), homeOne = sim.s.people.find(x => !x.away);
         const line = bark(data.narrative?.barks?.broken, homeOne?.trait, { item: sim.item(o).name });

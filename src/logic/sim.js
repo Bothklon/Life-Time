@@ -6,7 +6,7 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const num = (v, d, a = -Infinity, b = Infinity) => (Number.isFinite(v) ? clamp(v, a, b) : d);
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const FRONT = [1, 2, 3, 0]; // object rot -> direction index of its front
-export const VERSION = 9;
+export const VERSION = 10;
 export const OUTFIT_KEYS = ['hat', 'top', 'topColor', 'bottom', 'bottomColor', 'shoes', 'shoeColor'];
 const pickOutfit = look => Object.fromEntries(OUTFIT_KEYS.map(k => [k, look[k] ?? 0]));
 const defaultOutfits = look => ({
@@ -74,6 +74,10 @@ export const MIGRATIONS = {
     }
     return { ...raw, people, objects };
   },
+  9: raw => {
+    if (!raw || typeof raw !== 'object') return raw;
+    return { ...raw, classicJobMarket: Boolean(raw.classicJobMarket), partyDay: Number.isFinite(raw.partyDay) ? raw.partyDay : 0 };
+  },
 };
 
 const defaultNeighbors = data => Object.fromEntries((data.people.visitors || []).map(v => [v.id, { bond: 10, visited: 0, married: false }]));
@@ -86,7 +90,7 @@ const inWindow = (min, start, dur) => ((min - start + 1440) % 1440) < dur;
 export function freshState(data, people = data.people.start, seed = 7) {
   const b = data.balance;
   return {
-    seed, day: 1, min: b.startMin, money: b.money, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: true, memorials: [], doors: defaultDoors(data), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: data.home.objects.length + 1,
+    seed, day: 1, min: b.startMin, money: b.money, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: true, classicJobMarket: false, partyDay: 0, memorials: [], doors: defaultDoors(data), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: data.home.objects.length + 1,
     objects: data.home.objects.map((o, i) => ({ id: i + 1, ...o, ...(data.catalog.items[o.type].grows ? { grow: 0, wet: 0, sown: false } : {}) })),
     people: people.map((p, i) => ({
       id: i, name: p.name, trait: p.trait, age: p.age === 'child' ? 'child' : 'adult', school: p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: p.age === 'child' ? null : (p.job ? { id: p.job, level: 1, xp: 0 } : null), workTone: 'normal', missedWork: 0, spouse: null, x: 4 + i * 2, y: 6, dir: 1,
@@ -107,6 +111,8 @@ export function sanitize(data, raw) {
   s.services = { maid: Boolean(raw.services?.maid), gardener: Boolean(raw.services?.gardener) };
   s.npcs = [];
   s.cozyMode = raw.cozyMode !== undefined ? Boolean(raw.cozyMode) : true;
+  s.classicJobMarket = Boolean(raw.classicJobMarket);
+  s.partyDay = Math.floor(num(raw.partyDay, 0, 0, 1e6));
   s.memorials = Array.isArray(raw.memorials) ? raw.memorials.filter(m => m && typeof m.name === 'string').slice(0, 20).map(m => ({ name: m.name.slice(0, 14), day: Math.floor(num(m.day, 1, 1, 1e6)) })) : [];
   for (const d of home.doors || []) {
     const k = raw.doors?.[d.id];
@@ -176,14 +182,14 @@ export function sanitize(data, raw) {
   });
   return s;
 }
-export const toSave = s => ({ ...s, visitor: null, npcs: [], cozyMode: Boolean(s.cozyMode ?? true), memorials: structuredClone(s.memorials || []), doors: { ...(s.doors || {}) }, bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, age, school, crisisMin, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift }) => ({ id, name, trait, age: age || 'adult', school: school ? { ...school } : null, crisisMin: crisisMin || 0, look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
+export const toSave = s => ({ ...s, visitor: null, npcs: [], cozyMode: Boolean(s.cozyMode ?? true), classicJobMarket: Boolean(s.classicJobMarket), partyDay: s.partyDay || 0, memorials: structuredClone(s.memorials || []), doors: { ...(s.doors || {}) }, bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, age, school, crisisMin, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift }) => ({ id, name, trait, age: age || 'adult', school: school ? { ...school } : null, crisisMin: crisisMin || 0, look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
 
 export class Sim {
   constructor(data, state) {
     this.data = data; this.s = state; this.events = []; this.acc = 0;
     state.visitor ??= null; state.nextVisitDay ??= state.day + 1; state.bills ??= null;
     state.services ??= { maid: false, gardener: false }; state.npcs ??= [];
-    state.cozyMode ??= true; state.memorials ??= []; state.doors ??= defaultDoors(data);
+    state.cozyMode ??= true; state.classicJobMarket ??= false; state.partyDay ??= 0; state.memorials ??= []; state.doors ??= defaultDoors(data);
     for (const d of data.home.doors || []) if (!DOOR_KINDS.has(state.doors[d.id])) state.doors[d.id] = d.kind || 'door';
     state.neighbors ??= defaultNeighbors(data);
     for (const v of data.people.visitors || []) { state.neighbors[v.id] ??= { bond: 10, visited: 0, married: false }; state.neighbors[v.id].married = Boolean(state.neighbors[v.id].married); }
@@ -282,6 +288,74 @@ export class Sim {
     return Math.max(0, Math.ceil(sc.start - sc.leave + (sc.carpoolWait ?? 60) - this.s.min));
   }
   setCozyMode(on) { this.s.cozyMode = Boolean(on); return { ok: true, cozyMode: this.s.cozyMode }; }
+  setClassicJobMarket(on) { this.s.classicJobMarket = Boolean(on); return { ok: true, classicJobMarket: this.s.classicJobMarket }; }
+  hasComputer() { return this.s.objects.some(o => this.item(o).computer && !o.broken); }
+  dailyJobs() {
+    const ids = Object.keys(this.data.people.jobs || {});
+    if (!ids.length) return [];
+    const jm = this.data.balance.jobMarket || { newspaper: 1, computer: 3 };
+    const count = Math.min(ids.length, this.hasComputer() ? (jm.computer ?? 3) : (jm.newspaper ?? 1));
+    const pool = [...ids];
+    let h = ((this.s.day * 2654435761) ^ 0x9e3779b9) >>> 0;
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x6d2b79f5) >>> 0;
+      const idx = h % pool.length;
+      out.push(pool.splice(idx, 1)[0]);
+    }
+    return out;
+  }
+  orderPizza() {
+    const cfg = this.data.balance.pizza || { price: 65, meals: 4, funGain: 6 };
+    const price = cfg.price ?? 65, meals = cfg.meals ?? 4;
+    if (this.s.money < price) return { ok: false, reason: 'เงินไม่พอสั่งพิซซ่า' };
+    if (!this.s.people.some(p => !p.away)) return { ok: false, reason: 'ไม่มีใครอยู่บ้านรับพิซซ่า' };
+    this.s.money -= price;
+    this.s.leftovers = clamp(this.s.leftovers + meals, 0, 20);
+    for (const p of this.s.people) if (!p.away) p.needs.fun = clamp(p.needs.fun + (cfg.funGain ?? 6));
+    if (this.s.visitor) {
+      if (this.s.visitor.needs) this.s.visitor.needs.hunger = clamp(this.s.visitor.needs.hunger + 30);
+      const nb = this.s.neighbors?.[this.s.visitor.vid];
+      if (nb) nb.bond = clamp(nb.bond + 4, -100, 100);
+    }
+    this.stat('pizzas');
+    this.emit('pizzaOrdered', { price, meals });
+    return { ok: true, price, meals };
+  }
+  throwParty() {
+    const cfg = this.data.balance.party || { cost: 120, bondGain: 10, homeBondGain: 8, socialGain: 28, funGain: 22, energyCost: 8, minHour: 480, maxHour: 1260 };
+    const cost = cfg.cost ?? 120;
+    if (this.s.partyDay === this.s.day) return { ok: false, reason: 'วันนี้จัดปาร์ตี้ไปแล้ว ชวนใหม่พรุ่งนี้นะ' };
+    if (this.s.min < (cfg.minHour ?? 480) || this.s.min > (cfg.maxHour ?? 1260)) return { ok: false, reason: 'จัดปาร์ตี้ได้ช่วง 08:00–21:00 น.' };
+    if (!this.s.people.some(p => !p.away && p.age !== 'child')) return { ok: false, reason: 'ต้องมีผู้ใหญ่อยู่บ้านอย่างน้อย 1 คน' };
+    if (this.s.money < cost) return { ok: false, reason: 'เงินไม่พอจัดปาร์ตี้' };
+    const guests = (this.data.people.visitors || []).filter(v => !this.s.neighbors?.[v.id]?.married);
+    if (!guests.length) return { ok: false, reason: 'เพื่อนบ้านทุกคนย้ายมาอยู่ด้วยกันหมดแล้ว' };
+    this.s.money -= cost;
+    this.s.partyDay = this.s.day;
+    this.s.bond = clamp(this.s.bond + (cfg.homeBondGain ?? 8));
+    for (const p of this.s.people) {
+      if (p.away) continue;
+      p.needs.social = clamp(p.needs.social + (cfg.socialGain ?? 28));
+      p.needs.fun = clamp(p.needs.fun + (cfg.funGain ?? 22));
+      p.needs.energy = clamp(p.needs.energy - (cfg.energyCost ?? 8));
+    }
+    const th = this.data.balance.work.friendBond ?? 50;
+    for (const v of guests) {
+      const nb = this.s.neighbors[v.id] || (this.s.neighbors[v.id] = { bond: 10, visited: 0, married: false });
+      const was = nb.bond;
+      nb.bond = clamp(nb.bond + (cfg.bondGain ?? 10), -100, 100);
+      if (was < th && nb.bond >= th) this.emit('neighborFriend', { vid: v.vid || v.id, name: v.name });
+    }
+    if (!this.s.visitor) this.spawnVisitor();
+    if (this.s.visitor) {
+      this.s.visitor.leaveAt = Math.max(this.s.visitor.leaveAt || 0, this.s.min + 240);
+      if (this.s.visitor.needs) { this.s.visitor.needs.fun = clamp(this.s.visitor.needs.fun + 25); this.s.visitor.needs.social = clamp(this.s.visitor.needs.social + 25); }
+    }
+    this.stat('parties');
+    this.emit('partyThrown', { cost, count: guests.length });
+    return { ok: true, cost, count: guests.length };
+  }
   spawnBaby(o, parent) {
     if (!o || !this.item(o).crib || o.baby) return { ok: false, reason: 'เปลไม่ว่าง' };
     if (this.householdCount() >= (this.data.balance.householdMax ?? 4)) return { ok: false, reason: 'บ้านเต็มแล้ว (สูงสุด 4 คน)' };
@@ -460,6 +534,9 @@ export class Sim {
     if (!p || !Object.hasOwn(this.data.people.jobs, jobId)) return { ok: false, reason: 'ไม่พบอาชีพนี้' };
     if (p.away) return { ok: false, reason: 'ออกไปทำงานอยู่ เปลี่ยนงานหลังกลับบ้านนะ' };
     if (p.job?.id === jobId) return { ok: false, reason: 'ทำอาชีพนี้อยู่แล้ว' };
+    if (this.s.classicJobMarket && !this.dailyJobs().includes(jobId)) {
+      return { ok: false, reason: this.hasComputer() ? 'วันนี้ตำแหน่งนี้ไม่เปิดรับในตลาดงาน' : 'หนังสือพิมพ์วันนี้ไม่มีตำแหน่งนี้ (ซื้อคอมพิวเตอร์เพื่อดูวันละ 3 งาน)' };
+    }
     p.job = { id: jobId, level: 1, xp: 0 }; p.missedWork = 0; p.workTone = 'normal';
     this.emit('jobChanged', { pid: p.id, job: jobId, title: this.jobTitle(p) });
     return { ok: true };
@@ -835,6 +912,10 @@ export class Sim {
     } else if (o && c.action === 'use_toilet' && this.rand() < (hz.dirtToilet ?? 0.22)) {
       o.dirty = true;
     }
+    if (c.action === 'play_piano') {
+      for (const q of s.people) if (q.id !== p.id && !q.away) q.needs.fun = clamp(q.needs.fun + 8);
+      if (s.visitor?.needs) s.visitor.needs.fun = clamp(s.visitor.needs.fun + 10);
+    }
     if (c.mate === 'v') {
       this.stat('visits');
       const v = s.visitor, nb = v && s.neighbors?.[v.vid];
@@ -845,6 +926,23 @@ export class Sim {
         nb.bond = clamp(nb.bond + delta, -100, 100);
         if (was < th && nb.bond >= th) this.emit('neighborFriend', { vid: v.vid, name: v.name });
         if (was > -50 && nb.bond <= -50) this.emit('neighborEnemy', { vid: v.vid, name: v.name });
+      }
+      if (v && c.action === 'flirt') {
+        const spouse = p.spouse !== null && p.spouse !== undefined ? this.person(p.spouse) : null;
+        const witness = (spouse && !spouse.away && spouse.cur?.action !== 'sleep')
+          ? spouse
+          : (s.bond >= 75 ? s.people.find(q => q.id !== p.id && q.age !== 'child' && !q.away && q.cur?.action !== 'sleep') : null);
+        if (witness) {
+          const jcfg = this.data.balance.jealousy || {};
+          s.bond = clamp(s.bond - (jcfg.homeBondDrop ?? 35));
+          if (nb) nb.bond = clamp(nb.bond - (jcfg.visitorBondDrop ?? 20), -100, 100);
+          p.needs.social = clamp(p.needs.social - (jcfg.socialDrop ?? 25));
+          p.needs.fun = clamp(p.needs.fun - (jcfg.funDrop ?? 20));
+          witness.needs.social = clamp(witness.needs.social - 20);
+          witness.needs.fun = clamp(witness.needs.fun - 20);
+          this.stop(witness);
+          this.emit('jealousy', { pid: p.id, witnessId: witness.id, name: p.name, witnessName: witness.name, targetName: v.name });
+        }
       }
       if (v && a.fight) {
         const score = (p.skills.craft || 0) * 1.5 + p.needs.energy * 0.05 + this.rand() * 3;
@@ -925,7 +1023,7 @@ export class Sim {
         if (id === 'use_toilet' && p.needs.bladder < 35) v *= 1.8;
         if (id === 'sleep') v *= night ? 2 : p.needs.energy < 25 ? 1 : 0.15;
         if (a.when && a.when !== 'leftovers') { if (id !== 'water') continue; v += 1; } // sowing and harvesting are the player's call
-        if (id === 'paint' || id === 'mourn') continue;
+        if (id === 'paint' || id === 'mourn' || id === 'browse_jobs') continue;
         opts.push({ v: v / (1 + r.d * 0.03) * (0.85 + this.rand() * 0.3), q: { action: id, obj: o.id, auto: true } });
       }
     }
