@@ -1,4 +1,4 @@
-// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 5 สถานการณ์พร้อมกัน ภาพหน้าจอเก็บใน shots/
+// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 7 สถานการณ์พร้อมกัน ภาพหน้าจอเก็บใน shots/
 import { mkdirSync } from 'node:fs';
 import { serve } from './serve.mjs';
 import { open, sleep } from './browser.mjs';
@@ -145,13 +145,46 @@ async function career({ b, J, ok, press, audit, shot }) {
   ok('ข่าวเรื่องงานขึ้นข้อความครบถ้วน', !(await J('document.querySelector("#toast").textContent')).match(/undefined|NaN|\{/));
 }
 
+// สมุดเป้าหมาย: ขั้นตั้งต้น ข้าม ปักหมุด รับรางวัล ซ่อนแถบแล้วเปิดคืน แถบความทรงจำ และป้ายระดับบนแผนที่
+async function goals({ b, J, ok, press, audit, shot }) {
+  await J('life.sim.s.people.forEach(p=>{for(const k in p.needs)p.needs[k]=90})'); await press('[data-v="0"]'); await sleep(400);
+  ok('แถบบนบอกขั้นแรก', await J('document.querySelector(".g-pin b")?.textContent===life.sim.data.goals.onboarding[life.sim.s.goals.first.path].steps[0].title')); await audit('แถบเป้าหมาย'); await shot('bar');
+  await press('.g-pin'); await sleep(200); await audit('ตั้งต้นวันแรก'); await shot('first'); ok('มีขั้นตั้งต้น 5 ขั้นและป้ายครอบครัว', await J('document.querySelectorAll(".g-first li").length===5&&Boolean(document.querySelector(".g-family .g-badge"))&&!document.querySelector(".g-list")'));
+  await press('[data-act=goalSkip]'); ok('ข้ามได้ หน้าเป้าหมายเปิดทันที', await J('!document.querySelector(".g-first")&&document.querySelectorAll(".g-list li").length===6'));
+  for (const c of ['work', 'home', 'folk', 'skill', 'legend']) { await press('[data-act=goalCat][data-id=' + c + ']'); await sleep(120); await audit('เป้าหมาย ' + c); await shot('cat-' + c); }
+  await press('[data-act=goalCat][data-id=skill]'); await press('[data-act=goalPin][data-id=skl_any_5]'); await press('[data-act=shut]'); await sleep(400);
+  ok('ปักหมุดแล้วแถบบนเปลี่ยน', await J('document.querySelector(".g-pin b").textContent===life.sim.data.goals.goals.find(g=>g.id==="skl_any_5").title')); await audit('แถบที่ปักหมุด');
+  await press('.g-pin'); await audit('รายละเอียดเป้าหมาย'); await shot('pin'); await press('[data-act=goalHide]'); await sleep(400);
+  ok('ซ่อนแถบได้', await J('!document.querySelector(".g-pin")')); await audit('ซ่อนแถบ');
+  await press('[data-act=book]'); await press('[data-act=goalPin][data-id=skl_any_5]'); await press('[data-act=shut]'); await sleep(400); ok('ปักหมุดใหม่แล้วแถบกลับมา', await J('Boolean(document.querySelector(".g-pin"))'));
+  await J('life.sim.person(0).skills.cook=5;life.sim.person(0).skills.wit=10;life.sim.goalDirty=true'); await b.until('Boolean(document.querySelector(".g-pin.is-ready")&&document.querySelector("#dock .g-dot"))', 5000); ok('ทำครบแล้วแถบบอกให้รับ และมีจุดที่สมุด', true); await audit('มีรางวัลรอ'); await shot('ready');
+  const m = await J('life.sim.s.money'); await press('.g-pin'); await sleep(200); ok('แตะแถบแล้วได้รางวัลทันที', await J('life.sim.s.money') === m + 250 && await J('life.sim.s.goals.claimed.skl_any_5>0'));
+  await press('[data-act=book]'); await sleep(200); await audit('รางวัลรอในสมุด'); await shot('claim'); await press('[data-act=goalClaim]'); await sleep(200); ok('รับในสมุดได้และบอกผล', await J('Boolean(document.querySelector(".g-got"))') && await J('life.sim.s.money') === m + 1050); await audit('รับแล้ว'); await shot('claimed');
+  await press('[data-act=bookTab][data-id=memories]'); await sleep(150); await audit('ความทรงจำ'); await shot('memories'); await press('[data-act=bookTab][data-id=goals]'); await press('[data-act=shut]');
+  await J('life.sim.emit("goalsRetro",{n:5});life.sim.emit("tierUp",{tier:2,name:"บ้านกระดาษตั้งหลัก"});life.sim.s.goals.tier=6'); await sleep(700); await audit('ข้อความเลื่อนระดับ'); await shot('tier');
+  await press('[data-act=build]'); await sleep(400); if (await J('Boolean(document.querySelector("#cam .tip"))')) await press('[data-act=camOk]'); await press('[data-act=map]'); await sleep(300); ok('แผนที่มีป้ายระดับครอบครัว', await J('document.querySelector("dialog .g-badge")?.getAttribute("aria-label").includes("ตำนานซอยกระดาษ")')); await audit('แผนที่กับระดับ'); await shot('map'); await press('[data-act=shut]'); await press('[data-act=endBuild]'); await sleep(300);
+  const d = await J('JSON.stringify([life.sim.s.goals.claimed,life.sim.s.goals.done])'); await J('life.save()'); await b.send('Page.reload'); await sleep(500); await b.until('window.ready', 20000); await press('[data-act=resume]'); await sleep(300);
+  ok('โหลดใหม่แล้วเป้าหมายไม่หายและไม่จ่ายซ้ำ', await J('JSON.stringify([life.sim.s.goals.claimed,life.sim.s.goals.done])') === d && await J('life.sim.s.goals.tier') === 6);
+}
+// ระหว่างแต่งบ้าน: ได้เงินจากขั้นตั้งต้น แล้วกดย้อนกลับ เงินรางวัลต้องไม่หาย
+async function goalBuild({ J, ok, press, hit, at, audit, shot }) {
+  await press('[data-act=build]'); await sleep(500); if (await J('Boolean(document.querySelector("#cam .tip"))')) await press('[data-act=camOk]');
+  await press('[data-act=bMode][data-k=build]'); await sleep(200); const m = await J('life.sim.s.money'), walls = () => J('life.sim.s.lot.walls.length'), w = await walls(); await hit(...await at(4.5, 6.5)); await sleep(300); await hit(...await at(7.5, 3.5)); await sleep(300); ok('สร้างห้องได้', await walls() > w);
+  await J('life.sim.s.goals.first.step=3;life.sim.s.goals.n.jobs=1'); await sleep(700); ok('ทำขั้นตั้งต้นสำเร็จได้ระหว่างแต่งบ้าน', await J('life.sim.s.goals.first.step') === 4); await audit('แต่งบ้านตอนมีเป้าหมาย'); await shot('build');
+  await press('[data-act=bUndo]'); await sleep(300); ok('ย้อนกลับแล้วเงินรางวัลไม่หาย', await walls() === w && await J('life.sim.s.money') === m + 150, String(await J('life.sim.s.money') - m));
+  await J('life.sim.s.goals.first.step=0'); await press('[data-act=endBuild]'); await sleep(400);
+}
+
 mkdirSync('shots', { recursive: true });
 const s = await serve(0), u = x => `${s.url.replace(/\/$/, '')}/?debug${x}`;
+const only = process.argv.slice(2), run1 = (name, ...a) => (only.length && !only.includes(name) ? 0 : run(name, ...a)); // node tools/ui-check.mjs goals390 = เฉพาะสถานการณ์นั้น
 const n = await Promise.all([
-  run('gpu390', {}, u(''), async t => { await t.audit('หน้าแรก'); await t.shot('title'); await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await living(t); await camera(t); await pages(t); await night(t); }),
-  run('gl360', { w: 360, h: 640 }, u('&renderer=webgl'), async t => { await t.movein(); t.ok('ใช้ WebGL', await t.J('life.scene.kind') === 'webgl', await t.J('life.scene.kind')); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await living(t); await resume(t); }),
-  run('calm390', { h: 700, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await build(t); await resume(t); await night(t); }),
-  run('career390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await career(t); }),
-  run('desk', { w: 1280, h: 800, dpr: 1 }, u(''), async t => { await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await resume(t); }),
+  run1('gpu390', {}, u(''), async t => { await t.audit('หน้าแรก'); await t.shot('title'); await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await living(t); await camera(t); await pages(t); await night(t); }),
+  run1('gl360', { w: 360, h: 640 }, u('&renderer=webgl'), async t => { await t.movein(); t.ok('ใช้ WebGL', await t.J('life.scene.kind') === 'webgl', await t.J('life.scene.kind')); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await living(t); await resume(t); }),
+  run1('calm390', { h: 700, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await build(t); await resume(t); await night(t); }),
+  run1('career390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await career(t); }),
+  run1('goals390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await goals(t); }),
+  run1('goals360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein('lot_empty'); await goalBuild(t); await goals(t); }),
+  run1('desk', { w: 1280, h: 800, dpr: 1 }, u(''), async t => { await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await resume(t); }),
 ]);
 s.close(); const bad = n.reduce((a, b) => a + b, 0); console.log(bad ? `ไม่ผ่าน ${bad} ข้อ` : 'ผ่านทุกข้อ'); process.exit(bad ? 1 : 0);

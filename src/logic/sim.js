@@ -1,12 +1,13 @@
 // Life Time rules. Pure logic: no Pixi, no DOM. All numbers and content come from data/*.json.
 import { IsoGrid } from '../../core/iso/grid.js';
 import { footprint, turn } from '../../core/iso/project.js';
+import { evaluate, newGoals, sanitizeGoals, tick, track } from './goals.js';
 
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const num = (v, d, a = -Infinity, b = Infinity) => (Number.isFinite(v) ? clamp(v, a, b) : d);
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const FRONT = [1, 2, 3, 0]; // object rot -> direction index of its front
-export const VERSION = 17;
+export const VERSION = 18;
 export const OPENING_KINDS = new Set(['door', 'archway', 'window']);
 export const edgeKey = (dir, x, y) => `${dir}:${x},${y}`;
 export const parseEdge = k => {
@@ -238,6 +239,8 @@ export const MIGRATIONS = {
     const neighbors = raw.neighbors && typeof raw.neighbors === 'object' ? Object.fromEntries(Object.entries(raw.neighbors).map(([k, n]) => [k, n && typeof n === 'object' ? { ...n, lastContactDay: day } : n])) : raw.neighbors;
     return { ...raw, people, neighbors };
   },
+  // v18: optional goals. An old home skips the first steps and is looked at once for goals it already reached
+  17: raw => (raw && typeof raw === 'object' ? { ...raw, goals: null } : raw),
 };
 
 const defaultNeighbors = data => Object.fromEntries((data.people.visitors || []).map(v => [v.id, { bond: 10, visited: 0, married: false, lastContactDay: 1 }]));
@@ -270,7 +273,7 @@ export function freshState(data, people = data.people.start, seed = 7, preset = 
   const hasAdult = list.some(p => p.age !== 'child');
   const yardSpawn = chosenLot ? chosenLot.kind !== 'starter' : emptyLot;
   return {
-    seed, day: 1, min: b.startMin, money: startMoney, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, memorials: [], doors: defaultDoors(data), rooms: defaultRooms(data), lotId: startLotId, lot: startLot, evictedFamilies: [], familyName: String(familyMeta.familyName || 'บ้านกระดาษ').trim().slice(0, 18) || 'บ้านกระดาษ', familyBio: String(familyMeta.familyBio || '').trim().slice(0, 80), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: startObjects.length + 1,
+    seed, day: 1, min: b.startMin, money: startMoney, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, memorials: [], doors: defaultDoors(data), rooms: defaultRooms(data), lotId: startLotId, lot: startLot, evictedFamilies: [], familyName: String(familyMeta.familyName || 'บ้านกระดาษ').trim().slice(0, 18) || 'บ้านกระดาษ', familyBio: String(familyMeta.familyBio || '').trim().slice(0, 80), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: startObjects.length + 1, goals: newGoals(emptyLot || (chosenLot && !startLot.walls.length) ? 'empty' : 'built'),
     objects: startObjects,
     people: list.map((p, i) => {
       const age = (!hasAdult && i === 0) ? 'adult' : (p.age === 'child' ? 'child' : 'adult');
@@ -360,13 +363,14 @@ export function sanitize(data, raw) {
     s.neighbors[v.id] = { bond: num(rn?.bond, 10, -100, 100), visited: Math.floor(num(rn?.visited, 0, 0, 1e6)), married: Boolean(rn?.married), lastContactDay: Math.floor(num(rn?.lastContactDay, s.day, 0, s.day)) };
   }
   for (const m of data.memories) if (raw.memories?.[m.id]) s.memories[m.id] = Math.floor(num(raw.memories[m.id], 1, 1));
-  for (const [k, v] of Object.entries(raw.stats ?? {}).slice(0, 40)) s.stats[k] = num(v, 0, 0, 1e9);
+  for (const [k, v] of Object.entries(raw.stats ?? {}).slice(0, 60)) s.stats[k] = num(v, 0, 0, 1e9);
   const prices = P.wardrobe?.prices || {};
   if (Array.isArray(raw.wardrobe)) s.wardrobe = [...new Set(raw.wardrobe.filter(k => typeof k === 'string' && Object.hasOwn(prices, k)))];
+  let idOf = id => id;
   if (Array.isArray(raw.objects)) {
     s.objects = [];
     const probe = new Sim(data, { ...s, people: [] });
-    const idMap = new Map();
+    const idMap = new Map(); idOf = id => idMap.get(id) ?? null;
     const rawObjs = raw.objects.slice(0, 120);
     // Place base/floor/flat items first, then surface-mounted children so hostId remaps cleanly
     const ordered = [...rawObjs.filter(o => !o?.hostId), ...rawObjs.filter(o => o?.hostId)];
@@ -378,6 +382,7 @@ export function sanitize(data, raw) {
       const mappedHost = o.hostId ? (idMap.get(o.hostId) ?? fit.hostId ?? null) : (fit.hostId ?? null);
       const c = { id: s.objects.length + 1, type: o.type, x: o.x, y: o.y, rot: o.rot, boughtDay: Math.floor(num(o.boughtDay, s.day, 1, 1e6)) };
       if (mappedHost) c.hostId = mappedHost;
+      if (o.own) c.own = true;
       if (t.grows) Object.assign(c, { grow: num(o.grow, 0, 0, 1), wet: num(o.wet, 0, 0, b.grow.wet), sown: Boolean(o.sown) });
       if (t.crib && o.baby && typeof o.baby === 'object') {
         c.baby = { name: String(o.baby.name || 'เจ้าตัวน้อย').slice(0, 14), days: Math.floor(num(o.baby.days, 0, 0, 10)), hunger: num(o.baby.hunger, 80, 0, 100), mood: num(o.baby.mood, 80, 0, 100), crying: Boolean(o.baby.crying), neglect: num(o.baby.neglect, 0, 0, 2000) };
@@ -437,9 +442,10 @@ export function sanitize(data, raw) {
     else { p.x = Math.round(num(r.x, p.x, 0, home.cols - 1)); p.y = Math.round(num(r.y, p.y, 0, home.rows - 1)); }
   });
   if (s.people.length && s.people.every(p => p.age === 'child')) { s.people[0].age = 'adult'; s.people[0].school = null; }
+  s.goals = sanitizeGoals(data, raw.goals, idOf);
   return s;
 }
-export const toSave = s => ({ ...s, visitor: null, npcs: [], cozyMode: Boolean(s.cozyMode ?? true), classicJobMarket: Boolean(s.classicJobMarket), partyDay: s.partyDay || 0, familyName: s.familyName || 'บ้านกระดาษ', familyBio: s.familyBio || '', lotId: s.lotId || 'lot_starter', evictedFamilies: [...(s.evictedFamilies || [])], memorials: structuredClone(s.memorials || []), doors: { ...(s.doors || {}) }, rooms: structuredClone(s.rooms || {}), lot: s.lot ? { walls: [...(s.lot.walls || [])], openings: { ...(s.lot.openings || {}) }, floors: { ...(s.lot.floors || {}) }, wallPaint: { ...(s.lot.wallPaint || {}) }, wallExtPaint: { ...(s.lot.wallExtPaint || {}) }, pool: [...(s.lot.pool || [])] } : null, bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, gender, age, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({ ...Object.fromEntries(DAY_KEYS.map(k => [k, rest[k] || 0])), boardMood: boardMood ?? null, freelance: freelance ? { ...freelance } : null, hopOffer: hopOffer ? { ...hopOffer } : null, id, name, trait, gender: gender || 'n', age: age || 'adult', personality: personality ? { ...personality } : undefined, zodiac: zodiac || undefined, school: school ? { ...school } : null, crisisMin: crisisMin || 0, inPool: Boolean(inPool), look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
+export const toSave = s => ({ ...s, goals: structuredClone(s.goals), visitor: null, npcs: [], cozyMode: Boolean(s.cozyMode ?? true), classicJobMarket: Boolean(s.classicJobMarket), partyDay: s.partyDay || 0, familyName: s.familyName || 'บ้านกระดาษ', familyBio: s.familyBio || '', lotId: s.lotId || 'lot_starter', evictedFamilies: [...(s.evictedFamilies || [])], memorials: structuredClone(s.memorials || []), doors: { ...(s.doors || {}) }, rooms: structuredClone(s.rooms || {}), lot: s.lot ? { walls: [...(s.lot.walls || [])], openings: { ...(s.lot.openings || {}) }, floors: { ...(s.lot.floors || {}) }, wallPaint: { ...(s.lot.wallPaint || {}) }, wallExtPaint: { ...(s.lot.wallExtPaint || {}) }, pool: [...(s.lot.pool || [])] } : null, bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, gender, age, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({ ...Object.fromEntries(DAY_KEYS.map(k => [k, rest[k] || 0])), boardMood: boardMood ?? null, freelance: freelance ? { ...freelance } : null, hopOffer: hopOffer ? { ...hopOffer } : null, id, name, trait, gender: gender || 'n', age: age || 'adult', personality: personality ? { ...personality } : undefined, zodiac: zodiac || undefined, school: school ? { ...school } : null, crisisMin: crisisMin || 0, inPool: Boolean(inPool), look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
 
 export class Sim {
   constructor(data, state) {
@@ -454,11 +460,15 @@ export class Sim {
     state.neighbors ??= defaultNeighbors(data);
     for (const v of data.people.visitors || []) { state.neighbors[v.id] ??= { bond: 10, visited: 0, married: false }; state.neighbors[v.id].lastContactDay ??= state.day; state.neighbors[v.id].married = Boolean(state.neighbors[v.id].married); }
     for (const p of state.people) { p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; for (const k of DAY_KEYS) p[k] ??= 0; p.boardMood ??= null; p.freelance ??= { day: 0, earned: 0 }; p.hopOffer ??= null; p.spouse ??= null; p.gender ??= 'n'; p.age ??= 'adult'; p.personality ??= normalizePersonality(data, null, p.trait); p.zodiac ??= calcZodiac(data, p.personality); p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; p.inPool = Boolean(p.inPool && state.lot.pool.length); p.poolTrapped = false; }
+    state.goals ??= sanitizeGoals(data, null);
+    this.goalT = 0; this.goalDirty = true;
     this.rebuild();
     for (const p of state.people) this.unstick(p);
+    if (state.goals.retro && state.people.length) evaluate(this);
   }
   // ---- small helpers ----
-  emit(type, data = {}) { this.events.push({ type, ...data }); if (this.events.length > 200) this.events.shift(); }
+  emit(type, data = {}) { this.events.push({ type, ...data }); if (this.events.length > 200) this.events.shift(); track(this, type, data); }
+  checkGoals() { if (this.goalDirty) evaluate(this); }
   drain() { const e = this.events; this.events = []; return e; }
   rand() { const s = this.s; s.seed = (s.seed + 0x6d2b79f5) >>> 0; let t = Math.imul(s.seed ^ (s.seed >>> 15), 1 | s.seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
   item(o) { return this.data.catalog.items[o.type]; }
@@ -547,7 +557,7 @@ export class Sim {
     const start = cfg.darkStartMin ?? 1140, end = cfg.darkEndMin ?? 300;
     return this.s.min >= start || this.s.min < end;
   }
-  roomScoreAt(x, y) {
+  roomScoreAt(x, y, byDay = false) {
     const g = this.grid, rx = Math.round(x), ry = Math.round(y);
     if (!g || !g.inside(rx, ry)) return 0;
     const seen = new Uint8Array(g.cols * g.rows), q = [g.k(rx, ry)];
@@ -589,7 +599,7 @@ export class Sim {
       const lotDef = (this.data.home.neighborhood || []).find(l => l.id === (this.s.lotId || 'lot_starter'));
       if (lotDef?.outdoorBonus) pts += lotDef.outdoorBonus;
     }
-    if (this.indoor(rx, ry) && this.isNight() && !hasLight) pts -= (cfg.darkPenalty ?? 32);
+    if (!byDay && this.indoor(rx, ry) && this.isNight() && !hasLight) pts -= (cfg.darkPenalty ?? 32);
     return clamp(Math.round((Math.max(0, pts) / (cfg.max || 80)) * 100));
   }
   darkIndoorCells() {
@@ -1452,6 +1462,7 @@ export class Sim {
     if (!target) return { ok: false, reason: 'ไม่พบแปลงที่ดินนี้' };
     if (this.lotOccupants(lotId)) return { ok: false, reason: 'บ้านนี้มีเพื่อนบ้านอาศัยอยู่ (กดย้ายครอบครัวนี้ไปกล่องครอบครัวก่อนนะ)' };
     if (this.s.objects.some(o => o.baby)) return { ok: false, reason: 'รอให้น้องในเปลโตเป็นวัยเด็กก่อนค่อยย้ายบ้านนะ' };
+    const up = (target.price || 0) > (list.find(l => l.id === this.s.lotId)?.price || 0);
     const equity = this.houseValue();
     const billsDue = this.s.bills?.amount || 0;
     const netEquity = equity - billsDue;
@@ -1473,7 +1484,7 @@ export class Sim {
       p.x = xs[i] ?? 5; p.y = this.data.home.rows - 2;
     });
     this.settle();
-    this.emit('lotMoved', { lotId: target.id, name: target.name, equity, billsPaid: billsDue, price: target.price || 0, money: this.s.money });
+    this.emit('lotMoved', { lotId: target.id, name: target.name, equity, billsPaid: billsDue, price: target.price || 0, up, money: this.s.money });
     return { ok: true, lotId: target.id, name: target.name, equity, billsPaid: billsDue, money: this.s.money };
   }
   evictHousehold() {
@@ -1711,7 +1722,7 @@ export class Sim {
     const t = this.data.catalog.items[type], f = this.canPlace(type, x, y, rot);
     if (!f.ok) return f;
     if (this.s.money < t.price) return { ok: false, reason: 'เงินไม่พอ' };
-    const o = { id: this.s.nextId++, type, x, y, rot, boughtDay: this.s.day, ...(f.hostId ? { hostId: f.hostId } : {}), ...(t.grows ? { grow: 0, wet: 0, sown: false } : {}) };
+    const o = { id: this.s.nextId++, type, x, y, rot, boughtDay: this.s.day, own: true, ...(f.hostId ? { hostId: f.hostId } : {}), ...(t.grows ? { grow: 0, wet: 0, sown: false } : {}) };
     this.s.objects.push(o); this.s.money -= t.price; this.stat('bought'); this.settle(); this.emit('placed', { id: o.id });
     return { ok: true, id: o.id };
   }
@@ -2232,6 +2243,7 @@ export class Sim {
     this.stepVisitor(dt);
     this.stepNpcs(dt);
     this.remember();
+    tick(this, dt);
   }
   spawnVisitor(idx) {
     const list = this.data.people.visitors; if (!list?.length || this.s.visitor) return false;
@@ -2379,7 +2391,7 @@ export class Sim {
         if (n.role === 'clown') {
           const home = s.people.filter(p => !p.away);
           const recovered = home.length > 0 && home.every(p => this.mood(p) >= (qk.clownLeaveMood ?? 55));
-          if (!home.length || recovered || n.worked >= 3) { sendOut(n); continue; }
+          if (!home.length || recovered || n.worked >= 3) { if (recovered) this.emit('clownCheered'); sendOut(n); continue; }
           const tgt = home[n.worked % home.length];
           n.targetPid = tgt.id;
           const tx = Math.round(tgt.x), ty = Math.round(tgt.y);

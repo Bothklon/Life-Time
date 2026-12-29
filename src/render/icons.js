@@ -61,5 +61,12 @@ export const ICONS = {
   frown: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM9 10h.01M15 10h.01M8.5 16q3.5-3 7 0',
   sport: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM6.5 7.5c3 2 3 7 0 9M17.5 7.5c-3 2-3 7 0 9',
   swap: 'M7 7h11l-3-3M17 17H6l3 3',
+  pin: 'M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6',
+  gift: 'M4 9h16v4H4zM6 13h12v7H6zM12 9v11M12 9C8 9 6.500 4.500 9 4.500s3 4.500 3 4.500 .5-4.500 3-4.500S16 9 12 9z',
+  home: 'M3.500 11 12 4l8.500 7M6 9.500V20h12V9.500M10 20v-6h4v6',
+  folks: 'M8.500 10.500a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16.500 11.500a2.500 2.500 0 1 0 0-5M3 19c.5-3.500 2.800-5 5.500-5s5 1.500 5.500 5M16 14c2.500 0 4.500 1.500 5 5',
+  sprout: 'M12 20v-9M12 11C12 6 8.500 4 4 4c0 5 3 7 8 7zM12 14c0-4 3-6 8-6 0 4-3 6-8 6z',
+  tick: 'M5 12.500l4.500 4.500L19 7',
+  hide: 'M3 3l18 18M6.500 7C4 8.800 2.500 12 2.500 12s3.500 6 9.500 6c1.700 0 3.200-.5 4.500-1.200M10 6.200c.6-.1 1.300-.2 2-.2 6 0 9.500 6 9.500 6s-.8 1.500-2.300 3',
 };
 export const icon = (id, size = 22) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${ICONS[id] || ICONS.star}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

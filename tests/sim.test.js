@@ -22,7 +22,7 @@ test('walls block walking', () => { const g = make(1).grid; assert.equal(g.open(
 test('cooking costs money, leaves a portion and feeds', () => {
   const s = make(2), p = s.person(0), stove = s.s.objects.find(o => o.type === 'stove'); s.s.day = 6; p.needs.hunger = 20;
   const m = s.s.money; assert.ok(s.order(0, 'cook', { obj: stove.id }).ok); s.advance(90);
-  assert.equal(s.s.stats.cooked, 1); assert.ok(s.s.money <= m - 20 + 60); assert.ok(p.needs.hunger > 60);
+  assert.equal(s.s.stats.cooked, 1); assert.ok(s.s.money - s.goalPaid <= m - 20 + 60); assert.ok(p.needs.hunger > 60);
 });
 test('two people talk and the bond grows', () => { const s = make(3); s.s.day = 6; const b = s.s.bond; s.order(0, 'chat', { person: 1 }); s.advance(50); assert.ok(s.s.bond > b); });
 test('work pays and brings them home', () => { const s = make(4); s.advance(300); assert.ok(!s.person(0).away, 'day 1 is free: the first shift is tomorrow'); s.advance(1440); assert.ok(s.person(0).away); const m = s.s.money; s.advance(240); assert.ok(!s.person(0).away); assert.ok(s.s.money > m); });
