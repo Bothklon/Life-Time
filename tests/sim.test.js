@@ -774,10 +774,13 @@ test('phase C: pizza delivery adds 4 meals, boosts fun, and feeds visitor', () =
   const r = sim.orderPizza();
   assert.equal(r.ok, true);
   assert.equal(sim.s.money, 435);
-  assert.equal(sim.s.leftovers, 4);
+  assert.equal(r.onTable, true);
+  const table = sim.obj(r.tableId);
+  assert.equal(table.serving.kind, 'pizza');
+  assert.equal(table.serving.portions, 4);
   assert.ok(sim.person(0).needs.fun >= funBefore);
   assert.ok(sim.neighborBond(v.vid) > bondBefore);
-  assert.ok(sim.drain().some(e => e.type === 'pizzaOrdered' && e.meals === 4));
+  assert.ok(sim.drain().some(e => e.type === 'pizzaOrdered' && e.meals === 4 && e.onTable === true));
 });
 
 test('phase C: throwing a party boosts all neighbors, home needs, and limits to once per day', () => {
@@ -908,4 +911,78 @@ test('phase D: Cozy and Classic presets unify crisis and job market rules cleanl
   assert.equal(sClassic.presetMode(), 'cozy');
   sClassic.setClassicJobMarket(true);
   assert.equal(sClassic.presetMode(), 'custom');
+});
+
+test('phase E: room wallpaper & flooring boost room score and v10->v11 migration works', () => {
+  const sim = make(111);
+  sim.s.money = 2000;
+  const before = sim.roomScoreAt(1, 2); // bedroom (closed door)
+  const r1 = sim.buyRoomStyle('bedroom', 'floor', 'slate_tile');
+  const r2 = sim.buyRoomStyle('bedroom', 'wall', 'gold_leaves');
+  assert.equal(r1.ok, true);
+  assert.equal(r2.ok, true);
+  assert.equal(sim.s.rooms.bedroom.floor, 'slate_tile');
+  assert.equal(sim.s.rooms.bedroom.wall, 'gold_leaves');
+  assert.ok(sim.roomScoreAt(1, 2) > before, 'upgraded floor & wallpaper should boost Room Score');
+
+  // Save migration v10 -> v11
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v10 = { v: 10, game: 'life-time', data: { day: 28, money: 2500, classicJobMarket: true, people: [{ name: 'ปุยนุ่น', trait: 'sunny', age: 'adult', job: { id: 'business', level: 3, xp: 10 }, look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v10));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded);
+  assert.equal(loaded.rooms.bedroom.wall, 'sky_stars');
+  assert.ok(mem.has('papercut:life-time:backup-v10'));
+});
+
+test('phase E: serve_meal places 4-portion feast on table, grab_plate feeds, and left-out food spoils', () => {
+  const sim = make(112);
+  sim.s.day = 6; sim.s.min = 600; sim.s.money = 1000;
+  const stove = sim.s.objects.find(o => o.type === 'stove');
+  sim.drain();
+  assert.equal(sim.order(0, 'serve_meal', { obj: stove.id }).ok, true);
+  for (let i = 0; i < 160 && (sim.person(0).cur || sim.person(0).queue.length); i++) sim.advance(0.5);
+  const table = sim.s.objects.find(o => o.serving?.kind === 'feast');
+  assert.ok(table, 'serve_meal should place a feast platter on a table/counter');
+  assert.equal(table.serving.portions, 4);
+
+  // Grab a plate
+  sim.person(1).needs.hunger = 35;
+  assert.equal(sim.order(1, 'grab_plate', { obj: table.id }).ok, true);
+  for (let i = 0; i < 120 && (sim.person(1).cur || sim.person(1).queue.length); i++) sim.advance(0.5);
+  assert.equal(table.serving.portions, 3);
+  assert.ok(sim.person(1).needs.hunger > 70);
+
+  // Spoil after 360 min and clear_spoiled cleans it
+  sim.stepServings(365);
+  assert.equal(table.serving.spoiled, true);
+  assert.equal(table.dirty, true);
+  assert.ok(sim.blocked(sim.person(0), 'grab_plate', table), 'cannot eat spoiled food');
+  assert.equal(sim.order(0, 'clear_spoiled', { obj: table.id }).ok, true);
+  for (let i = 0; i < 80 && table.serving; i++) sim.advance(0.5);
+  assert.equal(table.serving, null);
+  assert.equal(table.dirty, false);
+});
+
+test('phase E: child toys (toybox, dollhouse) are childOnly and build fun + skills', () => {
+  const sim = make(113);
+  sim.s.day = 6; sim.s.min = 600; sim.s.money = 2000; sim.s.bond = 85;
+  const crib = sim.obj(sim.buy('crib', 8, 7, 0).id);
+  sim.spawnBaby(crib, sim.person(0)); sim.growBaby(crib);
+  const child = sim.s.people[2];
+  const findSpot = type => {
+    for (let y = 0; y < data.home.rows; y++) for (let x = 0; x < data.home.cols; x++) if (sim.canPlace(type, x, y, 0).ok) return [x, y];
+    return null;
+  };
+  const s1 = findSpot('toybox'), toybox = sim.obj(sim.buy('toybox', s1[0], s1[1], 0).id);
+  const s2 = findSpot('dollhouse'), dollhouse = sim.obj(sim.buy('dollhouse', s2[0], s2[1], 0).id);
+  assert.ok(sim.blocked(sim.person(0), 'play_toys', toybox), 'adults cannot use child toybox');
+  assert.ok(sim.blocked(sim.person(0), 'play_dollhouse', dollhouse), 'adults cannot use dollhouse');
+  child.needs.fun = 40;
+  assert.equal(sim.order(child.id, 'play_dollhouse', { obj: dollhouse.id }).ok, true);
+  sim.advance(60);
+  assert.ok(child.needs.fun > 70, 'dollhouse should raise child fun');
+  assert.ok(child.skills.charisma > 0, 'dollhouse should train child charisma');
 });

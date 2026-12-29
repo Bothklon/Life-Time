@@ -6,6 +6,9 @@
   "snack": { "name": "กินของว่าง", "icon": "bowl", "pose": "eat", "min": 15, "cost": 8, "gain": { "hunger": 1.8 }, "stat": "snacks" },
   "leftover": { "name": "อุ่นของเหลือ", "icon": "bowl", "pose": "use", "min": 6, "when": "leftovers", "then": "eat", "gain": {} },
   "cook": { "name": "ทำกับข้าว", "icon": "pot", "pose": "use", "min": 30, "cost": 20, "then": "eat", "adultOnly": true, "skill": "cook", "gain": { "fun": 0.1 }, "stat": "cooked" },
+  "serve_meal": { "name": "ทำมื้อใหญ่ (4 ที่)", "icon": "pot", "pose": "use", "min": 38, "cost": 45, "adultOnly": true, "skill": "cook", "gain": { "fun": 0.15 }, "stat": "cooked" },
+  "grab_plate": { "name": "หยิบกินจากโต๊ะ", "icon": "bowl", "pose": "eat", "min": 18, "when": "serving", "seat": true, "gain": { "hunger": 2.9, "fun": 0.35 } },
+  "clear_spoiled": { "name": "เก็บจานบูดทิ้ง", "icon": "broom", "pose": "use", "min": 8, "when": "spoiled", "gain": { "clean": -0.05 }, "stat": "cleaned" },
   "eat": { "name": "กินข้าว", "icon": "bowl", "pose": "eat", "min": 22, "hidden": true, "seat": true, "gain": { "hunger": 2.6 } },
   "shower": { "name": "อาบน้ำ", "icon": "drop", "pose": "wash", "min": 24, "gain": { "clean": 3.4, "energy": 0.1 } },
   "wash": { "name": "ล้างหน้า", "icon": "drop", "pose": "use", "min": 10, "gain": { "clean": 2 } },
@@ -46,6 +49,8 @@
   "feed_baby": { "name": "ป้อนนมทารก", "icon": "bowl", "pose": "use", "min": 12, "when": "cribBaby", "adultOnly": true, "gain": { "social": 1.2 }, "stat": "babyCare" },
   "rock_baby": { "name": "อุ้มกล่อมทารก", "icon": "heart", "pose": "hug", "min": 12, "when": "cribBaby", "adultOnly": true, "gain": { "social": 1.4, "fun": 0.6 }, "stat": "babyCare" },
   "homework": { "name": "ทำการบ้าน", "icon": "book", "pose": "read", "min": 35, "when": "homework", "childOnly": true, "skill": "wit", "gain": { "fun": -0.15 }, "stat": "homework" },
+  "play_toys": { "name": "เล่นของเล่น", "icon": "star", "pose": "use", "min": 35, "childOnly": true, "skill": "craft", "gain": { "fun": 1.6, "social": 0.4 }, "stat": "toys" },
+  "play_dollhouse": { "name": "เล่นบ้านตุ๊กตา", "icon": "heart", "pose": "use", "min": 40, "childOnly": true, "skill": "charisma", "gain": { "fun": 2.0, "social": 0.9 }, "stat": "toys" },
   "school": { "name": "ไปโรงเรียน", "icon": "book", "pose": "stand", "gate": true, "hidden": true, "gain": {} },
   "work": { "name": "ไปทำงาน", "icon": "bag", "pose": "stand", "gate": true, "hidden": true, "gain": {} },
   "walk": { "name": "เดินไปตรงนี้", "icon": "foot", "pose": "stand", "min": 0, "hidden": true, "gain": {} }

@@ -100,6 +100,15 @@ const M = {
     { b: [.02, .28, .96, .98, .34, 1.03], c: '#cfd6e2' },
     { b: [.0, .22, .84, .12, .42, 1.15], free: (g, P) => { const [lx, ly] = P(.06, .32, 1.0), [rx, ry] = P(.94, .32, 1.0); cut(g, oval(lx, ly, 5.5, 9), '#33274a', chip); dot(g, lx, ly, 2, BRASS); cut(g, oval(rx, ry, 5.5, 9), '#33274a', chip); dot(g, rx, ry, 2, BRASS); } },
   ] }),
+  toybox: () => ({ w: 1, d: 1, shade: .55, pad: 14, parts: [
+    { b: [.1, .16, 0, .9, .86, .52], c: '#d99a5b', front: (g, W, H) => { cut(g, round(3, 3, W - 6, H - 6, 4), '#e8b679', flat); dot(g, W * .28, H * .52, 3.2, '#d06a4c'); dot(g, W * .5, H * .52, 3.2, '#5d7fa3'); dot(g, W * .72, H * .52, 3.2, '#5aa27c'); } },
+    { b: [.08, .12, .52, .92, .88, .62], c: '#c4644a' },
+    { b: [.24, .24, .62, .76, .76, .84], free: (g, P) => { const [x, y] = P(.5, .5, .62); cut(g, rect(x - 10, y - 9, 9, 9, 2), '#5d7fa3', chip); cut(g, rect(x + 1, y - 12, 9, 9, 3), '#e6bf62', chip); cut(g, oval(x - 2, y - 14, 5, 4.5), '#c98476', chip); } },
+  ] }),
+  dollhouse: () => ({ w: 1, d: 1, shade: .65, pad: 16, parts: [
+    { b: [.12, .14, 0, .88, .82, .76], c: '#f2e4c8', front: (g, W, H) => { cut(g, rect(3, 3, W / 2 - 4, H / 2 - 4, 2), '#f2c3a7', flat); cut(g, rect(W / 2 + 1, 3, W / 2 - 4, H / 2 - 4, 3), '#b9d2cb', flat); cut(g, rect(3, H / 2 + 1, W / 2 - 4, H / 2 - 4, 4), '#e6d3a6', flat); cut(g, rect(W / 2 + 1, H / 2 + 1, W / 2 - 4, H / 2 - 4, 5), '#d8c2d8', flat); line(g, `M${W / 2} 2V${H - 2}M2 ${H / 2}H${W - 2}`, WOOD, 2.2, .9); } },
+    { b: [.06, .1, .76, .94, .88, 1.05], free: (g, P) => { const [l, ly] = P(.06, .5, .76), [r, ry] = P(.94, .5, .76), [t, ty] = P(.5, .5, 1.12); cut(g, cutPoly([[l - 3, ly + 4], [t, ty], [r + 3, ry + 4]], 9, .3, 6), '#c4644a', { depth: 2, rim: .9 }); dot(g, t, ty + 11, 3.2, '#fbe082'); } },
+  ] }),
   computer: () => ({ w: 1, d: 1, shade: .65, pad: 14, parts: [
     ...legs(1, .86, .54, WALNUT, .09, .1),
     { b: [.04, .06, .54, .96, .88, .62], c: WOOD, top: (g, W, H) => { cut(g, round(8, H * .56, W - 20, 9, 2), '#e8dfcd', flat); cut(g, oval(W - 7, H * .66, 3.2, 4.2), '#d8cfc0', flat); } },
@@ -177,12 +186,25 @@ const M = {
     return { w: 1, d: 1, shade: .65, pad: crying ? 22 : 16, parts };
   },
 };
-// Reusable paper-cut status overlays (broken / dirty / fire) baked into the furniture texture.
-export function withStatus(baseModel, { broken = false, dirty = false, fire = false } = {}) {
-  if (!broken && !dirty && !fire) return baseModel;
+// Reusable paper-cut status overlays (broken / dirty / fire / serving platter) baked into the furniture texture.
+export function withStatus(baseModel, { broken = false, dirty = false, fire = false, serving = '' } = {}) {
+  if (!broken && !dirty && !fire && !serving) return baseModel;
   const h = Math.max(...baseModel.parts.map(p => p.b[5])), cx = baseModel.w * .5, cy = baseModel.d * .5;
   const frontTop = [baseModel.w - .05, baseModel.d - .05, h + .01, baseModel.w, baseModel.d, h + .45];
   const extra = [];
+  if (serving) extra.push({ b: [cx - .35, cy - .35, Math.min(h, .78), cx + .35, cy + .35, Math.min(h, .78) + .24], free: (g, P) => {
+    const [x, y] = P(cx, cy, Math.min(h, .78));
+    const spoiled = serving.endsWith('_spoiled');
+    if (serving.startsWith('pizza')) {
+      cut(g, rect(x - 13, y - 9, 26, 16, 3), spoiled ? '#9b9178' : '#e0c08c', chip);
+      cut(g, oval(x, y - 1, 9.5, 5.5), spoiled ? '#7a8a52' : '#f2c85b', flat);
+      for (const [dx, dy] of [[-4, -2], [3, -2], [0, 1.5], [-3, 1]]) dot(g, x + dx, y + dy, 1.8, spoiled ? '#4f5c36' : '#c84232');
+    } else {
+      cut(g, oval(x, y - 1, 13, 7), '#f7f1e3', chip);
+      cut(g, oval(x, y - 2, 9.5, 5), spoiled ? '#7a8a52' : '#d9793d', flat);
+      dot(g, x - 3, y - 3, 2, spoiled ? '#4f5c36' : '#5aa27c'); dot(g, x + 3, y - 1, 1.8, '#f6e8cc');
+    }
+  } });
   if (dirty) extra.push({ b: frontTop, free: (g, P) => {
     const [x, y] = P(cx, cy, Math.min(h * .55, .6));
     cut(g, oval(x - 10, y + 6, 9, 4.5, -.2), '#6d624c', { depth: 0, rim: 0, wash: .9 });
