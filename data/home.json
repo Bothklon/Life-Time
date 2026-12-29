@@ -28,6 +28,13 @@
       { "id": "ivory_stripes", "name": "งาช้างคลาสสิก", "paper": "stripes", "wallColor": "#dfd0b4", "price": 220, "decor": 12 },
       { "id": "navy_stars", "name": "กรมท่ากลางคืน", "paper": "stars", "wallColor": "#495b7e", "price": 280, "decor": 15 },
       { "id": "gold_leaves", "name": "ทองแชมเปญหรู", "paper": "leaves", "wallColor": "#cca75e", "price": 420, "decor": 22 }
+    ],
+    "exterior": [
+      { "id": "brick", "name": "อิฐแดง", "pattern": "brick", "wallColor": "#b55d48", "price": 15, "decor": 4 },
+      { "id": "clapboard", "name": "ไม้ตีเกล็ด", "pattern": "clapboard", "wallColor": "#c99c68", "price": 15, "decor": 4 },
+      { "id": "concrete", "name": "ปูนเปลือย", "pattern": "concrete", "wallColor": "#9ca3a6", "price": 15, "decor": 4 },
+      { "id": "slats", "name": "ระแนงไม้", "pattern": "slats", "wallColor": "#8f6248", "price": 18, "decor": 6 },
+      { "id": "stucco", "name": "ปูนขาวครีม", "pattern": "stucco", "wallColor": "#e7dac2", "price": 15, "decor": 4 }
     ]
   },
   "walls": [
@@ -54,5 +61,13 @@
     { "type": "plant", "x": 0, "y": 7, "rot": 0 },
     { "type": "plot", "x": 9, "y": 3, "rot": 0 }, { "type": "plot", "x": 9, "y": 5, "rot": 0 },
     { "type": "tree", "x": 10, "y": 0, "rot": 0 }, { "type": "bench", "x": 2, "y": 8, "rot": 0 }, { "type": "bush", "x": 10, "y": 9, "rot": 0 }
+  ],
+  "neighborhood": [
+    { "id": "lot_starter", "name": "บ้านกระดาษเริ่มต้น", "tag": "บ้านพร้อมอยู่ 4 ห้อง", "kind": "starter", "theme": "suburb", "outdoorBonus": 0, "price": 0, "budget": 900, "desc": "บ้านอบอุ่นครบ 4 ห้องพร้อมเฟอร์นิเจอร์และสวนผัก", "color": "#c98476" },
+    { "id": "lot_empty", "name": "แปลงว่างริมคลอง", "tag": "ที่ดินเปล่า · ชานเมือง", "kind": "empty", "theme": "suburb", "outdoorBonus": 0, "price": 0, "budget": 15000, "desc": "ที่ดินเปล่าชานเมืองเงียบสงบ ออกแบบบ้านและสระว่ายน้ำเองตั้งแต่ก้อนแรก", "color": "#7fa678" },
+    { "id": "lot_studio", "name": "สตูดิโอเปิดโล่ง", "tag": "1 โถงใหญ่ + สวนกว้าง", "kind": "studio", "theme": "suburb", "outdoorBonus": 0, "price": 2400, "budget": 4500, "desc": "ห้องโล่งทรงสี่เหลี่ยมพร้อมประตูหน้าต่างและสวนกว้างไว้แต่งเอง", "color": "#dba565" },
+    { "id": "lot_villa", "name": "วิลล่าริมสระ", "tag": "บ้านหรูพร้อมสระว่ายน้ำ", "kind": "villa", "theme": "fountain", "outdoorBonus": 10, "price": 6800, "budget": 3200, "desc": "บ้านพักตากอากาศริมน้ำพุ (+10 คะแนนสวน) พร้อมสระว่ายน้ำ สปริงบอร์ด และบันไดสระ", "color": "#5aa2b8" },
+    { "id": "lot_cozy", "name": "เรือนไม้แสนอบอุ่น", "tag": "บ้านเล็ก 2 ห้อง", "kind": "cozy", "theme": "suburb", "outdoorBonus": 0, "price": 1600, "budget": 2200, "desc": "บ้านขนาดกะทัดรัด ประหยัดบิล เหมาะเริ่มสร้างชีวิต", "color": "#b98a68" },
+    { "id": "lot_mega", "name": "แปลงเปล่าริมน้ำพุ", "tag": "ที่ดินเปล่า · ริมน้ำพุ (+18 สวน)", "kind": "empty", "theme": "fountain", "outdoorBonus": 18, "price": 0, "budget": 20000, "desc": "ที่ดินเปล่าริมน้ำพุบรรยากาศร่มรื่น (+18 คะแนนสวน) งบ 20,000 บ. สำหรับสายสร้างบ้านอิสระ", "color": "#5aa2b8" }
   ]
 }

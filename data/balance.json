@@ -10,7 +10,7 @@
   ],
   "moods": [{ "min": 75, "name": "เบิกบาน" }, { "min": 55, "name": "สบายใจ" }, { "min": 35, "name": "เนือยๆ" }, { "min": 0, "name": "เหี่ยวเฉา" }],
   "skills": { "cook": "ทำอาหาร", "craft": "งานช่าง/ศิลปะ", "garden": "ทำสวน", "wit": "ความรู้", "body": "ร่างกาย", "charisma": "เสน่ห์" }, "skillPerMin": 0.012, "skillMax": 10,
-  "bills": { "every": 3, "base": 560, "perValue": 0.09, "graceDays": 3 }, "sellBack": 0.6, "householdMax": 4,
+  "bills": { "every": 3, "base": 320, "perValue": 0.045, "graceDays": 3 }, "sellBack": 1.0, "depreciation": { "perDay": 0.12, "floor": 0.4, "appreciatePerDay": 0.04, "appreciateCap": 1.8 }, "caffeine": { "cooldownMin": 240 }, "householdMax": 4,
   "grow": { "minutes": 1600, "wet": 720, "dryRate": 0.25 },
   "work": {
     "start": 540, "end": 960, "leave": 40, "carpoolWait": 60, "daysOff": [6, 0],
@@ -50,7 +50,7 @@
   "school": { "start": 480, "end": 870, "leave": 30, "carpoolWait": 60, "daysOff": [6, 0], "honorReward": 120, "militaryDays": 2, "grades": [{ "min": 85, "id": "A" }, { "min": 65, "id": "B" }, { "min": 45, "id": "C" }, { "min": 25, "id": "D" }, { "min": 0, "id": "F" }] },
   "crisis": { "starveMin": 180, "rescueFee": 150, "pleadChance": 0.55 },
   "ghost": { "chance": 0.65, "startMin": 0, "endMin": 240, "energyDrop": 18, "funDrop": 15, "bladderDrop": 12 },
-  "roomScore": { "max": 80, "moodBonus": 12, "brokenPenalty": 18, "dirtyPenalty": 12, "firePenalty": 40 },
+  "roomScore": { "max": 80, "moodBonus": 12, "brokenPenalty": 18, "dirtyPenalty": 12, "firePenalty": 40, "darkPenalty": 32, "darkStartMin": 1140, "darkEndMin": 300 },
   "doors": { "doorDelay": 3.5, "kitchenBonus": 0.2 },
   "hazards": { "fireBase": 0.22, "fireSkillMax": 3, "fireBurnout": 90, "shockBase": 0.28, "shockPerSkill": 0.06, "shockEnergy": 35, "dirtCook": 0.35, "dirtBath": 0.30, "dirtToilet": 0.22 },
   "pizza": { "price": 65, "meals": 4, "funGain": 6 },
@@ -58,5 +58,6 @@
   "party": { "cost": 120, "bondGain": 10, "homeBondGain": 8, "socialGain": 28, "funGain": 22, "energyCost": 8, "minHour": 480, "maxHour": 1260 },
   "jealousy": { "homeBondDrop": 35, "visitorBondDrop": 20, "socialDrop": 25, "funDrop": 20 },
   "jobMarket": { "newspaper": 1, "computer": 3 },
+  "build": { "emptyLotMoney": 15000, "wall": 35, "wallRefund": 25, "door": 90, "archway": 70, "window": 65, "floor": 15, "wallPaint": 15, "windowDecor": 3, "pool": 80, "poolRefund": 50 },
   "quirks": { "prankChance": 0.14, "prankStartMin": 1320, "prankEndMin": 180, "windfallChance": 0.08, "windfallMin": 150, "windfallMax": 550, "clownMoodBelow": 30, "clownLeaveMood": 55, "clownFunDrop": 6, "clownSocialDrop": 5, "clownDismissCost": 60 }
 }

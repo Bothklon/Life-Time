@@ -14,7 +14,7 @@ const C = (l, L = P.looks) => ({
   shoes: L.shoes[l.shoes] || 'sneaker',
   shoeColor: L.shoeColor[l.shoeColor] || L.shoeColor[0],
 });
-export const lookKey = l => Object.keys(P.looks).map(k => l[k] ?? 0).join('') + (l.npcRole ? `|${l.npcRole}` : '');
+export const lookKey = l => Object.keys(P.looks).map(k => l[k] ?? 0).join('') + (l.npcRole ? `|${l.npcRole}` : '') + (l.swim ? '|swim' : '');
 const o = { depth: 1.6, rim: .85 }, f = { depth: 0, rim: .5 };
 
 function drawNpcHeadAccent(g, role, { back = false } = {}) {
@@ -95,8 +95,8 @@ function drawNpcBodyAccent(g, role, { back = false } = {}) {
   }
 }
 
-function drawHat(g, { hat, topColor }, { back, asleep }) {
-  if (hat === 'none' || asleep) return;
+function drawHat(g, { hat, topColor }, { back, asleep, swim }) {
+  if (hat === 'none' || asleep || swim) return;
   const accent = mix(topColor, '#2a2142', .12);
   if (hat === 'beret') {
     cut(g, oval(-1, -13.5, 13.5, 5.4, -.15), accent, o);
@@ -135,7 +135,7 @@ export function drawHead(g, look, { back = false, asleep = false } = {}) {
   if (back) {
     if (style === 'bun') cut(g, oval(0, -13, 7, 6), mix(hair, '#ffffff', .1), o);
     line(g, 'M-7 -4Q-5 5 -7 10M0 -7V11M7 -4Q5 5 7 10', '#fff8ee', 1, .2);
-    drawHat(g, c, { back, asleep });
+    drawHat(g, c, { back, asleep, swim: look.swim });
     drawNpcHeadAccent(g, look.npcRole, { back });
     return;
   }
@@ -143,12 +143,19 @@ export function drawHead(g, look, { back = false, asleep = false } = {}) {
   if (asleep) line(g, 'M-5 3q2 2 4 0M4 3q2 2 4 0', '#2f2738', 1.300); else { dot(g, -3, 3, 1.500, '#2f2738', 1, 1.900); dot(g, 6, 3, 1.500, '#2f2738', 1, 1.900); dot(g, -2.500, 2.300, .5, '#ffffff'); dot(g, 6.500, 2.300, .5, '#ffffff'); }
   dot(g, -6.500, 6.500, 2.600, '#dd6f63', .38); dot(g, 9, 6.500, 2.200, '#dd6f63', .38);
   line(g, 'M.2 7.200q1.700 1.700 3.400 0', '#7c3f3a', 1.200);
-  drawHat(g, c, { back, asleep });
+  drawHat(g, c, { back, asleep, swim: look.swim });
   drawNpcHeadAccent(g, look.npcRole, { back });
 }
 
 const torso = (g, l, back) => {
-  const { top, topColor, bottom, bottomColor } = C(l), d = 'M-7 -20Q0 -23 7 -20L9.500 0Q0 3 -9.500 0Z';
+  const { skin, top, topColor, bottom, bottomColor } = C(l), d = 'M-7 -20Q0 -23 7 -20L9.500 0Q0 3 -9.500 0Z';
+  if (l.swim) {
+    cut(g, path(d, -10, -22, 20, 24), skin, o);
+    cut(g, path('M-8 -13H8L9.5 0Q0 3 -9.5 0Z', -10, -13, 20, 16), topColor, o);
+    line(g, 'M-5 -20V-12M5 -20V-12', topColor, 2.2);
+    line(g, 'M-8 -12.5H8', '#fff8ee', 1.1, .8);
+    return;
+  }
   const base = top === 'apron' ? '#f0dfc0' : top === 'cardigan' && !back ? '#f6ebd6' : topColor;
   cut(g, path(d, -10, -22, 20, 24), base, o);
   g.save(); g.clip(new Path2D(d));
@@ -181,6 +188,15 @@ const torso = (g, l, back) => {
 
 const limb = (g, l, kind) => {
   const { skin, top, topColor, bottom, bottomColor, shoes, shoeColor } = C(l);
+  if (l.swim) {
+    if (kind === 'leg') {
+      cut(g, round(-2.8, -1, 5.6, 15, 2.3), skin, { depth: 1.2, rim: .7 });
+      cut(g, round(-3.5, -1.2, 7.0, 5.2, 2.0), bottomColor, o);
+      return;
+    }
+    cut(g, round(-2.4, 0, 4.8, 15, 2.4), skin, { depth: 1.2, rim: .7 });
+    return;
+  }
   if (kind === 'leg') {
     if (bottom === 'pants') {
       cut(g, round(-3.300, -1, 6.600, 14.5, 2.500), bottomColor, o);

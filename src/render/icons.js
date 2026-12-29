@@ -44,5 +44,15 @@ export const ICONS = {
   capricorn: 'M5 7l3 10l4-9c2 0 3 2 3 5a3 3 0 1 0 3 3',
   aquarius: 'M4 9l3-3 3 3 3-3 3 3 4-3M4 16l3-3 3 3 3-3 3 3 4-3',
   pisces: 'M7 5c3 4 3 10 0 14M17 5c-3 4-3 10 0 14M5 12h14',
+  wall: 'M4 6h16v12H4zM4 12h16M10 6v6M15 12v6',
+  room: 'M4 4h16v16H4zM4 10h6M14 20v-5',
+  door: 'M6 20V4h12v16M4 20h16M14 12h.01',
+  window: 'M4 5h16v14H4zM12 5v14M4 12h16',
+  floor: 'M4 12l8-6 8 6-8 6-8-6zM8 9l8 6M16 9l-8 6',
+  paint: 'M5 5h12v5H5zM17 7h2v4l-7 2v6',
+  undo: 'M9 7H4v5M4 12a8 8 0 1 1 2.3 5.7',
+  eye: 'M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM12 12a2.5 2.5 0 1 0 0 .1',
+  bulldoze: 'M3 16h13l3-6h-5l-2-4H6v10M6 19a2 2 0 1 0 0-.1M14 19a2 2 0 1 0 0-.1M19 10l2 6',
+  eyedropper: 'M18 4a2.2 2.2 0 0 1 2 3.5l-2.5 2.5 1 1-1.4 1.4-1-1-7.6 7.6H5v-3.5l7.6-7.6-1-1L13 5.5l1 1L16.5 4A2.2 2.2 0 0 1 18 4z',
 };
 export const icon = (id, size = 22) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${ICONS[id] || ICONS.star}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

@@ -18,7 +18,7 @@ async function run(name, opt, url, play) {
   const lines = [], fails = [], t0 = Date.now(), b = await open(url, opt);
   const ok = (what, pass, more = '') => { lines.push(`${pass ? '  ok  ' : ' FAIL '} ${what} ${pass ? '' : more}`); if (!pass) fails.push(what); };
   const J = x => b.ev(x);
-  const press = async sel => { const p = await J(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;e.scrollIntoView({block:'nearest',inline:'nearest'});const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`); if (!p) throw new Error('ไม่พบปุ่ม ' + sel); await hit(...p); };
+  const press = async sel => { const p = await J(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;e.scrollIntoView({block:'center',inline:'nearest'});const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`); if (!p) throw new Error('ไม่พบปุ่ม ' + sel); await hit(...p); };
   const hit = async (x, y) => { if ((opt.w ?? 390) < 600) await b.tap(x, y); else { for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); await sleep(80); } };
   const at = (x, y, z = 0) => J(`life.scene.screen(${x},${y},${z})`);
   const cam = async () => { await J('life.scene.home()'); await sleep(900); };
@@ -65,6 +65,10 @@ async function build({ J, ok, press, hit, at, audit, shot, b }) {
   await hit(...await at(...bench.p, .3)); ok('แตะของเดิมเพื่อย้าย', await J('life.build.g?.id') === bench.id); await press('[data-act=drop]');
   const [bx, by] = await J(`(()=>{const o=life.sim.obj(${o.id});return life.scene.screen(o.x+.5,o.y+.5,.2)})()`); await hit(bx, by);
   if (await J('life.build.g?.id') === o.id) { await press('[data-act=sell]'); ok('ขายได้', await J('life.sim.s.objects.length') === n); } else { ok('แตะของที่เพิ่งซื้อ', false, JSON.stringify([o, await J('life.build.g')])); await press('[data-act=drop]').catch(() => 0); }
+  await press('[data-act=bMode][data-k=build]'); await sleep(250); await audit('โหมดก่อสร้าง-ผนัง'); await shot('build-wall');
+  await press('[data-act=wallVis]'); await sleep(350); await shot('build-up');
+  await press('[data-act=bTab][data-k=floor]'); await sleep(250); await audit('โหมดก่อสร้าง-พื้น');
+  await press('[data-act=wallVis]'); await press('[data-act=wallVis]'); await sleep(250);
   await press('[data-act=endBuild]'); ok('ออกจากโหมดแต่งบ้าน', await J('!life.build && !document.querySelector("#dock").hidden'));
 }
 async function resume({ b, J, ok, press }) {

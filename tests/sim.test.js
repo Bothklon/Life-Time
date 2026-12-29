@@ -30,7 +30,7 @@ test('buy, move, sell and refusals', () => {
   const s = make(5); s.s.money = 1000;
   assert.equal(s.buy('plot', 3, 6, 0).ok, false); assert.equal(s.buy('chair', 7, 5, 0).ok, false); assert.equal(s.buy('chair', 20, 5, 0).ok, false);
   const r = s.buy('chair', 5, 7, 0); assert.equal(r.reason, 'ทางเดินตัน'); // seals the front door
-  const ok = s.buy('chair', 8, 7, 1); assert.ok(ok.ok); assert.equal(s.s.money, 930); assert.ok(s.move(ok.id, 8, 7, 2).ok); s.sell(ok.id); assert.equal(s.s.money, 972);
+  const ok = s.buy('chair', 8, 7, 1); assert.ok(ok.ok); assert.equal(s.s.money, 920); assert.ok(s.move(ok.id, 8, 7, 2).ok); s.sell(ok.id); assert.equal(s.s.money, 1000);
 });
 test('a hungry person eats before going to bed', () => { const s = make(9), p = s.person(0); s.s.day = 6; Object.assign(p.needs, { hunger: 12, energy: 15 }); s.advance(40); assert.notEqual(p.cur?.action, 'sleep'); s.advance(60); assert.ok(p.needs.hunger > 12); });
 test('garden: sow, water, harvest', () => {
@@ -1097,4 +1097,311 @@ test('extreme 0/10 personality builds stay finite and sane over 7 days', () => {
   for (let i = 0; i < 7 * 24; i++) sim.advance(60);
   assert.ok(Number.isFinite(sim.s.money));
   for (const p of sim.s.people) for (const v of Object.values(p.needs)) assert.ok(Number.isFinite(v) && v >= 0 && v <= 100);
+});
+
+test('sandbox build mode: empty lot, buildRoom, openings, indoor detection, Room Fill & bulldoze', () => {
+  const sim = new Sim(data, freshState(data, undefined, 210, 'cozy', { emptyLot: true }));
+  assert.equal(sim.s.money, 15000);
+  assert.equal(sim.s.objects.length, 0);
+  assert.equal(sim.s.lot.walls.length, 0);
+  assert.equal(sim.indoor(4, 4), false);
+
+  // Build a 4x4 enclosed room (x: 2..5, y: 2..5)
+  const rm = sim.buildRoom(2, 2, 5, 5, 'sage_leaves');
+  assert.equal(rm.ok, true);
+  assert.equal(rm.built, 16);
+  assert.equal(sim.indoor(3, 3), true);
+  assert.equal(sim.indoor(1, 1), false);
+
+  // Cut a front door & window
+  assert.equal(sim.setOpening('h', 3, 6, 'door').ok, true);
+  assert.equal(sim.setOpening('h', 3, 2, 'window').ok, true);
+  assert.equal(sim.grid.open(3, 5, 3, 6), true); // door is walkable
+  assert.equal(sim.grid.open(3, 1, 3, 2), false); // window blocks walking
+  assert.equal(sim.indoor(3, 3), true); // still enclosed indoor room
+
+  // Room Fill floor & wall paint
+  const fl = sim.paintFloor(3, 3, 'birch', true);
+  assert.equal(fl.ok, true);
+  assert.equal(fl.count, 16);
+  const wp = sim.paintWall('h', 3, 2, 'gold_leaves', true);
+  assert.equal(wp.ok, true);
+  assert.equal(wp.count, 16);
+
+  // Breaking a wall opens the room to outdoor
+  assert.equal(sim.removeWall('h', 2, 6).ok, true);
+  assert.equal(sim.indoor(3, 3), false);
+
+  // Bulldoze clears everything & refunds money
+  const mBefore = sim.s.money;
+  const bz = sim.bulldoze();
+  assert.equal(bz.ok, true);
+  assert.ok(sim.s.money > mBefore);
+  assert.equal(sim.s.lot.walls.length, 0);
+  assert.equal(Object.keys(sim.s.lot.floors).length, 0);
+});
+
+test('save migration v12 -> v13 preserves starter house lot, rooms and doors', () => {
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v12 = { v: 12, game: 'life-time', data: { day: 5, money: 1400, doors: { d_kit: 'archway', d_bed: 'open' }, rooms: { living: { floor: 'walnut', wall: 'gold_leaves' } }, people: [{ name: 'มิ้นต์', trait: 'sunny', age: 'adult', look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v12));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded && loaded.lot);
+  assert.ok(loaded.lot.walls.length > 20);
+  assert.equal(loaded.lot.floors['2,5'], 'walnut');
+  assert.equal(loaded.lot.openings['h:6,4'], 'archway');
+  assert.equal(loaded.lot.openings['h:2,4'], undefined);
+  assert.ok(mem.has('papercut:life-time:backup-v12'));
+});
+
+test('v0.6.0 catalog integrity: 80+ items across 8 categories, every item has valid actions and procedural model', async () => {
+  const { MODELS } = await import('../src/render/furniture.js');
+  const items = Object.entries(data.catalog.items);
+  assert.equal(data.catalog.groups.length, 8);
+  assert.ok(items.length >= 80, `expected >=80 items, got ${items.length}`);
+  for (const [id, it] of items) {
+    assert.ok(MODELS.includes(id), `missing paper-cut model for ${id}`);
+    for (const act of it.actions || []) {
+      assert.ok(data.actions[act], `missing action ${act} referenced by ${id}`);
+    }
+  }
+});
+
+test('v0.6.0 surface slot: microwave snaps onto counter, moves with counter, sells together, and survives sanitize', () => {
+  const sim = make();
+  sim.s.money = 5000;
+  const counter = sim.s.objects.find(o => o.type === 'counter');
+  assert.ok(counter);
+  const res = sim.buy('microwave', counter.x, counter.y, 0);
+  assert.equal(res.ok, true);
+  const mw = sim.obj(res.id);
+  assert.equal(mw.hostId, counter.id);
+
+  // Second small item on same occupied surface tile is rejected
+  const dup = sim.canPlace('coffee_maker', counter.x, counter.y, 0);
+  assert.equal(dup.ok, false);
+
+  // Moving counter moves microwave together
+  const mv = sim.move(counter.id, 6, 3, 0);
+  assert.equal(mv.ok, true);
+  assert.equal(mw.x, 6);
+  assert.equal(mw.y, 3);
+
+  // Sanitize preserves hostId relationship cleanly
+  const clean = sanitize(data, toSave(sim.s));
+  const cleanMw = clean.objects.find(o => o.type === 'microwave');
+  const cleanCounter = clean.objects.find(o => o.id === cleanMw?.hostId);
+  assert.ok(cleanMw && cleanCounter && cleanCounter.type === 'counter');
+
+  // Selling counter refunds both counter + microwave and removes orphan
+  const refund = sim.sell(counter.id);
+  assert.ok(refund >= data.catalog.items.microwave.price);
+  assert.equal(sim.obj(mw.id), undefined);
+});
+
+test('v0.6.0 indoor darkness: unlit enclosed room loses Room Score at night (19:00-05:00), lamp restores it, yard unaffected', () => {
+  const sim = make();
+  // Remove all lights inside bedroom
+  sim.s.objects = sim.s.objects.filter(o => !data.catalog.items[o.type].light);
+  sim.rebuild();
+  sim.s.min = 720; // noon
+  const dayScore = sim.roomScoreAt(1, 2);
+  sim.s.min = 1200; // 20:00 night
+  const nightDarkScore = sim.roomScoreAt(1, 2);
+  assert.ok(nightDarkScore < dayScore, `expected nightDarkScore (${nightDarkScore}) < dayScore (${dayScore})`);
+  assert.ok(sim.darkIndoorCells().some(([x, y]) => x === 1 && y === 2));
+  assert.equal(sim.darkIndoorCells().some(([x, y]) => y === 8), false, 'outdoor yard must not be flagged dark');
+
+  // Add a lamp in bedroom -> restores Room Score and clears darkness
+  sim.s.money = 1000;
+  assert.equal(sim.buy('lamp', 2, 2, 0).ok, true);
+  assert.ok(sim.roomScoreAt(1, 2) >= dayScore);
+  assert.equal(sim.darkIndoorCells().some(([x, y]) => x === 1 && y === 2), false);
+});
+
+test('v0.6.0 multi-sim group join + espresso caffeine cooldown', () => {
+  const sim = make();
+  sim.s.money = 5000;
+  const chessRes = sim.buy('chess', 3, 5, 0);
+  assert.equal(chessRes.ok, true);
+  sim.spawnVisitor(0);
+  const join = sim.inviteToObject(0, chessRes.id);
+  assert.equal(join.ok, true);
+  assert.equal(sim.s.visitor.cur?.obj, chessRes.id);
+
+  // Espresso caffeine cooldown
+  const espRes = sim.buy('espresso', 6, 3, 0);
+  assert.equal(espRes.ok, true);
+  const esp = sim.obj(espRes.id);
+  const p = sim.s.people[0];
+  p.caffeineUntil = sim.s.day * 1440 + sim.s.min + 240;
+  assert.ok(sim.blocked(p, 'drink_espresso', esp), 'espresso should be blocked while on caffeine cooldown');
+});
+
+test('v0.6.0 depreciation, art appreciation cap, balanced houseValue bills, and Save v13 -> v14', () => {
+  const sim = make();
+  sim.s.money = 5000;
+  const chairRes = sim.buy('chair_dining', 3, 5, 0);
+  const artRes = sim.buy('painting_oil', 4, 5, 0);
+  const chair = sim.obj(chairRes.id), art = sim.obj(artRes.id);
+
+  // Same-day sell = 100% refund
+  assert.equal(sim.sellPrice(chair), data.catalog.items.chair_dining.price);
+  assert.equal(sim.sellPrice(art), data.catalog.items.painting_oil.price);
+
+  // After 3 days: chair depreciates, oil painting appreciates
+  sim.s.day += 3;
+  assert.ok(sim.sellPrice(chair) < data.catalog.items.chair_dining.price);
+  assert.ok(sim.sellPrice(art) > data.catalog.items.painting_oil.price);
+
+  // After 50 days: chair hits 40% floor, oil painting hits 1.8x cap
+  sim.s.day += 50;
+  assert.equal(sim.sellPrice(chair), Math.round(data.catalog.items.chair_dining.price * 0.4));
+  assert.equal(sim.sellPrice(art), Math.round(data.catalog.items.painting_oil.price * 1.8));
+
+  // Save migration v13 -> v14
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v13 = { v: 13, game: 'life-time', data: { day: 4, money: 1200, objects: [{ id: 1, type: 'bed', x: 1, y: 1, rot: 0 }], people: [{ name: 'มิ้นต์', trait: 'sunny', age: 'adult', look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v13));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded && loaded.objects[0].boughtDay === 4);
+  assert.ok(mem.has('papercut:life-time:backup-v13'));
+});
+
+test('v0.5.1 swimming pool: digPool, fillPool, pool_ladder adjacency guard, and swim action', () => {
+  const sim = make();
+  sim.s.money = 3000;
+  // Cannot dig pool indoors
+  assert.equal(sim.digPool(2, 2).ok, false);
+  // Can dig pool in outdoor yard
+  assert.equal(sim.digPool(7, 8).ok, true);
+  assert.equal(sim.isPool(7, 8), true);
+  assert.equal(sim.grid.solid[sim.grid.k(7, 8)], 1);
+  // Pool ladder rejected far from pool, accepted next to pool
+  assert.equal(sim.canPlace('pool_ladder', 1, 8, 0).ok, false);
+  const lad = sim.buy('pool_ladder', 6, 8, 0);
+  assert.equal(lad.ok, true);
+  // Swim action available on ladder
+  assert.equal(sim.blocked(sim.s.people[0], 'swim', sim.obj(lad.id)), null);
+  // Fill pool refunds money and removes pool tile
+  const m0 = sim.s.money;
+  assert.equal(sim.fillPool(7, 8).ok, true);
+  assert.equal(sim.isPool(7, 8), false);
+  assert.ok(sim.s.money > m0);
+});
+
+test('v0.5.1 neighborhood view: moveToLot (villa with pool) & evictHousehold keep family intact', () => {
+  const sim = make();
+  sim.s.money = 10000;
+  const origName = sim.s.people[0].name;
+  const mv = sim.moveToLot('lot_villa');
+  assert.equal(mv.ok, true);
+  assert.equal(sim.s.lotId, 'lot_villa');
+  assert.ok(sim.s.lot.pool.length >= 6, 'villa lot should include built-in pool');
+  assert.ok(sim.s.objects.some(o => o.type === 'pool_ladder'));
+  assert.equal(sim.s.people[0].name, origName);
+
+  const ev = sim.evictHousehold();
+  assert.equal(ev.ok, true);
+  assert.equal(sim.s.objects.length, 0);
+  assert.ok(ev.refund > 0);
+});
+
+test('v0.7.0 moveToLot deducts unpaid bills, blocks when baby in crib, and fountain lot boosts outdoor Room Score', () => {
+  const sim = make();
+  sim.s.money = 12000;
+  sim.s.bills = { amount: 500, daysLeft: 2 };
+  const eq = sim.houseValue();
+  const mv = sim.moveToLot('lot_mega');
+  assert.equal(mv.ok, true);
+  assert.equal(mv.billsPaid, 500);
+  assert.equal(sim.s.bills, null, 'unpaid bills must be cleared after Move Out deduction');
+  assert.equal(sim.s.money, 12000 + eq - 500);
+  assert.ok(sim.roomScoreAt(5, 5) > 0, 'fountain lot should grant outdoor Room Score bonus');
+
+  // Baby in crib blocks moveToLot
+  sim.buildRoom(2, 2, 5, 5, 'sage_leaves');
+  sim.setOpening('h', 3, 6, 'door');
+  const cribRes = sim.buy('crib', 3, 3, 0);
+  assert.equal(cribRes.ok, true);
+  sim.spawnBaby(sim.obj(cribRes.id), sim.person(0));
+  assert.equal(sim.moveToLot('lot_starter').ok, false);
+});
+
+test('v0.7.0 pool diving_board & ladder removal trap (Cozy rescue vs Classic Grim Reaper)', () => {
+  // Cozy mode: removing ladder traps swimmer, energy=0 triggers lifeguard rescue
+  const cozy = make(301);
+  cozy.s.cozyMode = true;
+  cozy.s.money = 5000;
+  assert.equal(cozy.digPool(7, 8).ok, true);
+  assert.equal(cozy.canPlace('diving_board', 1, 8, 0).ok, false, 'diving_board must be next to pool');
+  const board = cozy.buy('diving_board', 6, 8, 0);
+  assert.equal(board.ok, true);
+  const p = cozy.person(0);
+  p.inPool = true;
+  p.needs.energy = 1;
+  cozy.drain();
+  cozy.advance(10);
+  assert.equal(p.inPool, false);
+  assert.ok(cozy.drain().some(e => e.type === 'poolRescue'), 'cozy mode should rescue trapped swimmer');
+  assert.equal(cozy.s.people.length, 2);
+
+  // Classic mode (2 adults): removing ladder traps swimmer, energy=0 triggers poolDrown + Grim Reaper
+  const classic = make(302);
+  classic.s.cozyMode = false;
+  classic.s.money = 5000;
+  assert.equal(classic.digPool(7, 8).ok, true);
+  const p2 = classic.person(0);
+  p2.inPool = true;
+  p2.needs.energy = 1;
+  classic.drain();
+  classic.advance(10);
+  const evs = classic.drain();
+  assert.ok(evs.some(e => e.type === 'poolDrown'), 'classic mode should trigger poolDrown');
+  assert.ok(classic.s.npcs.some(n => n.role === 'grim'), 'classic drowning should summon Grim Reaper');
+});
+
+test('v0.7.0 2-sided walls: paintExterior & paintExteriorAll separate from interior wallPaint + Save v14->v15', () => {
+  const sim = make(303);
+  sim.s.money = 5000;
+  const cost = sim.exteriorAllCost('brick');
+  assert.ok(cost > 0);
+  const res = sim.paintExteriorAll('brick');
+  assert.equal(res.ok, true);
+  assert.equal(res.cost, cost);
+  assert.equal(sim.exteriorAllCost('brick'), 0);
+  // Interior wallPaint remains intact
+  assert.ok(Object.values(sim.s.lot.wallPaint).length > 0);
+  assert.equal(Object.values(sim.s.lot.wallPaint).includes('brick'), false);
+
+  // Save migration v14 -> v15
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v14 = { v: 14, game: 'life-time', data: { day: 3, money: 1500, lot: { walls: ['h:0,0'], openings: {}, floors: {}, wallPaint: { 'h:0,0': 'sky_stars' }, pool: [] }, people: [{ name: 'มิ้นต์', trait: 'sunny', age: 'adult', look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v14));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded && loaded.lot && typeof loaded.lot.wallExtPaint === 'object');
+  assert.ok(mem.has('papercut:life-time:backup-v14'));
+});
+
+test('v0.7.0 removeWall refunds floating wall-mounted items cleanly', () => {
+  const sim = make(304);
+  sim.s.money = 5000;
+  // Build a small 2x2 room, place a poster inside on a corner, then remove all adjacent walls
+  sim.bulldoze();
+  sim.buildRoom(2, 2, 3, 3, 'sage_leaves');
+  sim.setOpening('h', 2, 4, 'door');
+  const pos = sim.buy('poster', 2, 2, 0);
+  assert.equal(pos.ok, true);
+  // Remove both walls touching (2,2): h:2,2 and v:2,2
+  assert.equal(sim.removeWall('h', 2, 2).ok, true);
+  const r2 = sim.removeWall('v', 2, 2);
+  assert.equal(r2.ok, true);
+  assert.equal(r2.removedItems, 1, 'poster with no remaining adjacent wall should be refunded and removed');
+  assert.equal(sim.obj(pos.id), undefined);
 });

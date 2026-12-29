@@ -17,7 +17,15 @@ import { bakePart, lookKey, PARTS } from './doll.js';
 import { ICONS } from './icons.js';
 import * as H from './house.js';
 
-const SEAT = { sofa: s => [.62 + s * .76, .62, .4], sofa_deluxe: s => [.62 + s * .76, .62, .43], armchair: () => [.5, .6, .4], chair: () => [.5, .52, .42], bench: s => [.6 + s * .8, .6, .41], shower: () => [.5, .55, .1], shower_deluxe: () => [.5, .55, .12], toilet: () => [.5, .58, .36], toilet_deluxe: () => [.5, .58, .38] };
+const SEAT = {
+  sofa: s => [.62 + s * .76, .62, .4], sofa_3: s => [.56 + s * .94, .62, .42], sofa_deluxe: s => [.62 + s * .76, .62, .43],
+  armchair: () => [.5, .6, .4], chair: () => [.5, .52, .42], chair_dining: () => [.5, .52, .44],
+  bench: s => [.6 + s * .8, .6, .41],
+  shower: () => [.5, .55, .1], shower_deluxe: () => [.5, .55, .12],
+  bathtub: () => [1.0, .52, .24], bathtub_deluxe: () => [1.0, .52, .28],
+  hottub: s => [[.55, .55, .36], [1.45, .55, .36], [.55, 1.45, .36], [1.45, 1.45, .36]][s % 4],
+  toilet: () => [.5, .58, .36], toilet_deluxe: () => [.5, .58, .38],
+};
 const JOINT = { hip: { x: 4, y: -16 }, arm: { x: 8.5, y: -33 }, head: { y: -47 } };
 const LIGHT = [[0, 0x737cb6], [320, 0x737cb6], [400, 0xe8b9a6], [490, 0xffffff], [1000, 0xffffff], [1090, 0xffd2a4], [1180, 0xab93c2], [1270, 0x737cb6], [1440, 0x737cb6]];
 const blend = (a, b, t) => [16, 8, 0].reduce((v, s) => v | (Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t) << s), 0);
@@ -31,54 +39,49 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
   const root = stage.app.stage;
   const back = new Container({ isRenderGroup: true }), cam = new Container({ isRenderGroup: true }), front = new Container({ isRenderGroup: true });
   root.addChild(back, cam, front);
-  const lit = new Container(), island = new Container(), rugs = new Container(), marks = new Container(), sorted = new Container(), glow = new Container(), notes = new Container(), fx = new Container();
-  lit.addChild(island, rugs, marks, sorted); cam.addChild(lit, glow, notes, fx);
+  const lit = new Container(), island = new Container(), rugs = new Container(), darkOverlay = new Graphics(), marks = new Container(), sorted = new Container(), glow = new Container(), notes = new Container(), fx = new Container();
+  lit.addChild(island, rugs, darkOverlay, marks, sorted); cam.addChild(lit, glow, notes, fx);
   const stickers = createStickers(fx, { reduced });
   const view = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1, pads: { top: 110, bottom: 150 }, w: 0, h: 0 };
-  const objs = new Map(), actors = new Map(), glows = new Map(), doors = new Map();
-  let clock = 0, beat = -1, selected = 0, ghost = null, order = '', hidden = 0, building = false, alive = true;
+  const objs = new Map(), actors = new Map(), glows = new Map();
+  let clock = 0, beat = -1, selected = 0, ghost = null, order = '', hidden = 0, building = false, alive = true, wallMode = 'cutaway';
 
-  // ---- fixed pieces ----
-  const resolvedHome = () => ({
-    ...home,
-    rooms: (home.rooms || []).map(r => {
-      const st = sim.roomStyle ? sim.roomStyle(r.id) : null;
-      return {
-        ...r,
-        floor: st?.floor?.floor || r.floor,
-        floorColor: st?.floor?.floorColor || r.floorColor,
-        wallColor: st?.wall?.wallColor || r.wallColor,
-        paper: st?.wall?.paper || r.paper,
-      };
-    }),
-  });
-  const surfacesSig = () => (home.rooms || []).map(r => `${r.id}:${sim.s.rooms?.[r.id]?.floor || ''}:${sim.s.rooms?.[r.id]?.wall || ''}`).join('|');
-  let surfKey = surfacesSig();
-  const f = H.islandFrame(home), ground = tex.sprite(`island|${surfKey}`, () => H.bakeIsland(resolvedHome())); ground.position.set(f.x, f.y); island.addChild(ground);
-  let walls = H.lowWalls(resolvedHome()).map(w => { const q = frame(w.model, 0), sp = tex.sprite(`${w.key}|${surfKey}`, () => bakeModel(w.model, 0, 3), q.ax, q.ay); sp.position.set(...iso(w.box[0], w.box[1])); sorted.addChild(sp); return { node: sp, box: w.box }; });
+  // ---- fixed lot base (themed per lot) + dynamic floors & modular walls ----
+  const f = H.islandFrame(home);
+  const lotTheme = () => (home.neighborhood || []).find(l => l.id === (sim.s.lotId || 'lot_starter'))?.theme || 'suburb';
+  let curTheme = lotTheme();
+  const lotBase = tex.sprite(`lotBase|${curTheme}`, () => H.bakeLotBase(home, curTheme)); lotBase.position.set(f.x, f.y); island.addChild(lotBase);
+  const floorSig = () => `${Object.entries(sim.s.lot?.floors || {}).sort().map(e => e.join(':')).join('|')}#${(sim.s.lot?.walls || []).length}#${(sim.s.lot?.pool || []).slice().sort().join(',')}`;
+  const wallSig = () => `${wallMode}|${(sim.s.lot?.walls || []).join(',')}|${Object.entries(sim.s.lot?.openings || {}).sort().map(e => e.join(':')).join(',')}|${Object.entries(sim.s.lot?.wallPaint || {}).sort().map(e => e.join(':')).join(',')}|${Object.entries(sim.s.lot?.wallExtPaint || {}).sort().map(e => e.join(':')).join(',')}`;
+  let fKey = floorSig(), wKey = '';
+  const floorSp = tex.sprite(`floors|${fKey}`, () => H.bakeFloors(home, sim.s.lot)); floorSp.position.set(f.x, f.y); island.addChild(floorSp);
+  let walls = [];
   function syncSurfaces() {
-    const k = surfacesSig();
-    if (k === surfKey) return;
-    surfKey = k;
-    const rh = resolvedHome();
-    tex.show(ground, `island|${surfKey}`, () => H.bakeIsland(rh));
-    for (const w of walls) w.node.destroy();
-    walls = H.lowWalls(rh).map(w => { const q = frame(w.model, 0), sp = tex.sprite(`${w.key}|${surfKey}`, () => bakeModel(w.model, 0, 3), q.ax, q.ay); sp.position.set(...iso(w.box[0], w.box[1])); sorted.addChild(sp); return { node: sp, box: w.box }; });
-    order = '';
-  }
-  function syncDoors() {
-    for (const d of home.doors || []) {
-      const kind = sim.doorKind(d.id), key = `door|${d.id}|${kind}`;
-      let e = doors.get(d.id);
-      if (e && e.key === key) continue;
-      if (e) { e.node.destroy(); doors.delete(d.id); }
-      const p = H.doorPiece(d, kind), q = frame(p.model, 0);
-      const sp = tex.sprite(p.key, () => bakeModel(p.model, 0, 7), q.ax, q.ay);
-      sp.position.set(...iso(p.box[0], p.box[1]));
-      sorted.addChild(sp);
-      doors.set(d.id, { node: sp, box: p.box, key, d, kind });
+    const th = lotTheme();
+    if (th !== curTheme) {
+      curTheme = th;
+      tex.show(lotBase, `lotBase|${curTheme}`, () => H.bakeLotBase(home, curTheme));
+    }
+    const fk = floorSig();
+    if (fk !== fKey) {
+      fKey = fk;
+      tex.show(floorSp, `floors|${fKey}`, () => H.bakeFloors(home, sim.s.lot));
+    }
+    const wk = wallSig();
+    if (wk !== wKey) {
+      wKey = wk;
+      for (const w of walls) w.node.destroy();
+      walls = H.wallPieces(home, sim.s.lot, wallMode, sim.indoorMask).map(w => {
+        const q = frame(w.model, 0), sp = tex.sprite(w.texKey, () => bakeModel(w.model, 0, 3), q.ax, q.ay);
+        sp.position.set(...iso(w.box[0], w.box[1]));
+        sorted.addChild(sp);
+        return { node: sp, box: w.box };
+      });
+      order = '';
     }
   }
+  function syncDoors() {}
+  syncSurfaces();
   const ring = tex.sprite('ring', () => bakeCanvas(56, 34, g => { g.translate(28, 16); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; cut(g, oval(Math.cos(a) * 21, Math.sin(a) * 10.5, 4.6, 2.8, a), '#f6c95f', { depth: 1.4, rim: 1 }); } }), .5, .47); marks.addChild(ring);
   const tiles = new Graphics(), grid = new Graphics(); marks.addChild(grid, tiles);
   for (let x = 0; x <= home.cols; x++) grid.moveTo(...iso(x, 0)).lineTo(...iso(x, home.rows)); for (let y = 0; y <= home.rows; y++) grid.moveTo(...iso(0, y)).lineTo(...iso(home.cols, y)); grid.stroke({ width: 1, color: 0xfff8ee, alpha: .5 }); grid.visible = false;
@@ -114,13 +117,20 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     if (o.type === 'alarm') return { ...base, alert: Boolean(sim.s.npcs?.some(n => n.role === 'burglar')) };
     if (o.type === 'smoke_alarm') return { ...base, alert: Boolean(sim.s.objects.some(x => x.fire)) };
     if (o.type === 'crib') return { ...base, baby: Boolean(o.baby), crying: Boolean(o.baby?.crying) };
-    if (o.type === 'bed' || o.type === 'bed_deluxe') { const p = sim.s.people.find(q => q.on?.obj === o.id && q.cur?.phase === 'do'); return p ? { ...base, sleeper: p.look } : base; }
+    if (o.type.startsWith('bed')) { const p = sim.s.people.find(q => q.on?.obj === o.id && q.cur?.phase === 'do'); return p ? { ...base, sleeper: p.look } : base; }
     return base;
   };
   const keyOf = (type, rot, s) => `${type}|${rot}|${s.sleeper ? lookKey(s.sleeper) : ''}${s.stage ?? ''}${s.wet ? 'w' : ''}${s.broken ? 'b' : ''}${s.dirty ? 'd' : ''}${s.fire ? 'f' : ''}${s.alert ? 'a' : ''}${s.baby ? 'y' : ''}${s.crying ? 'c' : ''}${s.serving ? `|${s.serving}` : ''}`;
+  const zOff = o => {
+    if (o.hostId) {
+      const h = sim.obj(o.hostId);
+      if (h) return data.catalog.items[h.type]?.surfaceH ?? .72;
+    }
+    return o._surfaceH || 0;
+  };
   function dress(sp, type, rot, st) { const m = safeModel(type, st), q = frame(m, rot), [w, d] = footprint(m.w, m.d, rot), [cx, cy] = iso(w / 2, d / 2); sp.anchor.set((-q.x + cx) / q.w, (-q.y + cy) / q.h); tex.show(sp, keyOf(type, rot, st), () => bakeModel(m, rot, type.length * 5 + type.charCodeAt(0))); }
-  const seatIn = (sp, o) => { const t = data.catalog.items[o.type], [w, d] = footprint(t.w, t.d, o.rot); sp.position.set(...iso(o.x + w / 2, o.y + d / 2)); };
-  const boxOf = (o, inset = .08) => { const t = data.catalog.items[o.type], b = turnBox([inset, inset, 0, t.w - inset, t.d - inset, t.h], t.w, t.d, o.rot); return [b[0] + o.x, b[1] + o.y, b[2], b[3] + o.x, b[4] + o.y, b[5]]; };
+  const seatIn = (sp, o) => { const t = data.catalog.items[o.type], [w, d] = footprint(t.w, t.d, o.rot); sp.position.set(...iso(o.x + w / 2, o.y + d / 2, zOff(o))); };
+  const boxOf = (o, inset = .08) => { const t = data.catalog.items[o.type], z = zOff(o), b = turnBox([inset, inset, 0, t.w - inset, t.d - inset, t.h], t.w, t.d, o.rot); return [b[0] + o.x, b[1] + o.y, b[2] + z, b[3] + o.x, b[4] + o.y, b[5] + z]; };
   const brokenBadge = () => {
     const c = new Container(), disc = tex.sprite('discBad', () => bakeCanvas(34, 34, g => cut(g, oval(17, 17, 14, 14), '#c44638', { depth: 2, rim: 1, wash: .35 }), 3), .5, .5);
     const ic = tex.sprite('icon|wrenchW', () => bakeCanvas(24, 24, g => { g.strokeStyle = '#fff8ee'; g.lineWidth = 2.1; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(ICONS.wrench)); }, 4), .5, .5);
@@ -163,18 +173,29 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     const activeIds = new Set(cast.map(p => p.id));
     for (const [id, old] of actors) if (!activeIds.has(id)) { old.rig.node.destroy({ children: true }); old.bub.destroy({ children: true }); actors.delete(id); }
     for (const p of cast) {
+      const renderLook = p.inPool ? { ...p.look, swim: true } : p.look;
+      const curLk = lookKey(renderLook);
       let a = actors.get(p.id);
-      if (a && a.lk !== lookKey(p.look)) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); actors.delete(p.id); a = null; }
-      a ??= actor(p);
+      if (a && a.lk !== curLk) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); actors.delete(p.id); a = null; }
+      a ??= actor({ ...p, look: renderLook });
       const s = spot(p), act = p.cur?.phase === 'do' ? data.actions[p.cur.action] : null, lying = act?.pose === 'lie' && p.on;
-      const gx = s ? s.x : p.x + .5, gy = s ? s.y : p.y + .5, k = p.cur?.phase === 'walk' ? 1 - Math.exp(-dt * 14) : 1 - Math.exp(-dt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5;
+      let gx = s ? s.x : p.x + .5, gy = s ? s.y : p.y + .5;
+      if (p.inPool && sim.s.lot?.pool?.length) {
+        const poolList = sim.s.lot.pool;
+        const pk = poolList[(typeof p.id === 'number' ? p.id : 0) % poolList.length];
+        const m = /^(\d+),(\d+)$/.exec(pk);
+        if (m) { gx = +m[1] + .5; gy = +m[2] + .5; }
+      }
+      const k = p.cur?.phase === 'walk' ? 1 - Math.exp(-dt * 14) : 1 - Math.exp(-dt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5;
       a.x += (gx - a.x) * (far ? 1 : k); a.y += (gy - a.y) * (far ? 1 : k); a.z = (a.z || 0) + ((s ? s.z : 0) - (a.z || 0)) * k;
       a.s = s; a.gone = p.away; a.rig.node.visible = !p.away && !lying; a.lying = lying;
-      const [sx, sy] = iso(a.x, a.y, a.z), sit = s && !s.o.type.startsWith('shower'), isGhost = p.role === 'ghost'; a.rig.node.position.set(sx, sy + (sit ? 9 : isGhost ? -6 : 0)); a.rig.node.scale.set(p.age === 'child' ? 0.78 : 1); a.rig.node.alpha = isGhost ? .76 : 1; a.shade.visible = !s && !isGhost;
+      const [sx, sy] = iso(a.x, a.y, a.z), sit = s && !s.o.type.startsWith('shower'), isGhost = p.role === 'ghost';
+      const poolBob = p.inPool ? 14 + Math.sin(t * 3 + a.seed) * 1.6 : 0;
+      a.rig.node.position.set(sx, sy + (sit ? 9 : isGhost ? -6 : poolBob)); a.rig.node.scale.set(p.age === 'child' ? 0.78 : 1); a.rig.node.alpha = isGhost ? .76 : 1; a.shade.visible = !s && !isGhost && !p.inPool;
       a.px = sx; a.py = sy;
       if (lying) { const [w, d] = sim.size(sim.obj(p.on.obj)), o = sim.obj(p.on.obj); [a.px, a.py] = iso(o.x + w / 2, o.y + d / 2, .3); }
       const npcIcon = p.role ? NPC_ICON[p.role] : '';
-      const icon = act && p.cur.action !== 'walk' ? act.icon : npcIcon; a.bub.visible = Boolean(icon) && !p.away; a.bub.position.set(a.px, a.py - (lying ? 26 : p.age === 'child' ? 54 : 66));
+      const icon = p.poolTrapped ? 'broken' : (act && p.cur.action !== 'walk' ? act.icon : npcIcon); a.bub.visible = Boolean(icon) && !p.away; a.bub.position.set(a.px, a.py - (lying ? 26 : p.age === 'child' ? 54 : 66));
       if (icon && icon !== a.icon) { const n = iconTex(icon); n.y = -23; n.scale.set(.8); a.ic.destroy(); a.bub.addChild(a.ic = n); a.icon = icon; }
       if (tick) {
         let pose = p.cur?.phase === 'walk' ? 'walk' : act ? act.pose : (p.cur?.phase === 'do' && p.role ? 'use' : 'stand');
@@ -183,13 +204,13 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
         if (sit) { q.ll = -1.1; q.rl = -1; q.legs = 0; }
         a.rig.set(q, p.dir === 1 || p.dir === 2);
         const bk = p.dir >= 2, hk = bk ? 'headBack' : q.asleep ? 'headSleep' : 'head', bd = bk ? 'bodyBack' : 'body';
-        if (a.hk !== hk) { a.hk = hk; tex.show(a.rig.parts.head, `doll|${hk}|${a.lk}`, () => bakePart(hk, p.look)); }
-        if (a.bd !== bd) { a.bd = bd; tex.show(a.rig.parts.body, `doll|${bd}|${a.lk}`, () => bakePart(bd, p.look)); }
+        if (a.hk !== hk) { a.hk = hk; tex.show(a.rig.parts.head, `doll|${hk}|${a.lk}`, () => bakePart(hk, renderLook)); }
+        if (a.bd !== bd) { a.bd = bd; tex.show(a.rig.parts.body, `doll|${bd}|${a.lk}`, () => bakePart(bd, renderLook)); }
       }
     }
   }
   function sortAll() {
-    const list = [...walls, ...[...doors.values()].map(d => ({ node: d.node, box: d.box }))];
+    const list = [...walls];
     for (const e of objs.values()) if (e.sp.parent === sorted) list.push({ node: e.sp, box: e.box, id: e.o.id, rot: e.o.rot });
     if (ghost && ghost.sp.parent === sorted) list.push({ node: ghost.sp, box: boxOf(ghost, .1) });
     const riders = [];
@@ -203,8 +224,10 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
   function setGhost(g) {
     if (!g) { ghost?.sp.destroy(); ghost = null; hidden = 0; tiles.clear(); return; }
     const flat = data.catalog.items[g.type].flat;
+    const host = g.hostId ? sim.obj(g.hostId) : null;
+    const gWithH = { ...g, _surfaceH: host ? (data.catalog.items[host.type]?.surfaceH ?? .72) : 0 };
     if (!ghost || ghost.type !== g.type) { ghost?.sp.destroy(); ghost = { sp: tex.sprite(keyOf(g.type, g.rot, {}), () => bakeModel(safeModel(g.type, {}), g.rot, g.type.length * 5 + g.type.charCodeAt(0))) }; (flat ? rugs : sorted).addChild(ghost.sp); }
-    Object.assign(ghost, g); hidden = g.id || 0; dress(ghost.sp, g.type, g.rot, {}); seatIn(ghost.sp, ghost);
+    Object.assign(ghost, gWithH); hidden = g.id || 0; dress(ghost.sp, g.type, g.rot, {}); seatIn(ghost.sp, ghost);
     ghost.sp.alpha = .88; ghost.sp.tint = g.ok ? 0xffffff : 0xff9a86;
     const [w, d] = footprint(data.catalog.items[g.type].w, data.catalog.items[g.type].d, g.rot);
     tiles.clear().poly([iso(g.x, g.y), iso(g.x + w, g.y), iso(g.x + w, g.y + d), iso(g.x, g.y + d)].flat()).fill({ color: g.ok ? 0xbfe6a8 : 0xe0604a, alpha: .6 }).stroke({ width: 2, color: 0xfff8ee });
@@ -230,7 +253,30 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     else { if (Math.hypot(x - gest.x, y - gest.y) > 9) gest.moved = true; if (gest.moved) { if (gest.drag) { const c = cellUnder(x, y); onGhost?.(Math.round(c[0] - gest.drag[0]), Math.round(c[1] - gest.drag[1])); } else pan(x - old[0], y - old[1]); } }
     down.set(e.pointerId, [x, y]);
   };
-  const onUp = e => { const had = down.delete(e.pointerId); if (had && gest && !gest.moved && !down.size && e.type === 'pointerup') { const hit = pick(gest.x, gest.y), c = cellUnder(gest.x, gest.y); if (hit?.obj) popup.press(objs.get(hit.obj).sp, .6); onPick?.(hit, [Math.floor(c[0]), Math.floor(c[1])]); } if (!down.size) gest = null; };
+  const nearestEdge = (cx, cy) => {
+    const ix = Math.floor(cx), iy = Math.floor(cy), fx = cx - ix, fy = cy - iy;
+    const opts = [
+      { d: fy, dir: 'h', x: ix, y: iy },
+      { d: 1 - fy, dir: 'h', x: ix, y: iy + 1 },
+      { d: fx, dir: 'v', x: ix, y: iy },
+      { d: 1 - fx, dir: 'v', x: ix + 1, y: iy },
+    ];
+    opts.sort((a, b) => a.d - b.d);
+    return { dir: opts[0].dir, x: opts[0].x, y: opts[0].y };
+  };
+  function drawMark(m) {
+    tiles.clear();
+    if (!m) return;
+    if (m.room) {
+      const [ax, ay, bx, by] = m.room;
+      tiles.poly([iso(ax, ay), iso(bx + 1, ay), iso(bx + 1, by + 1), iso(ax, by + 1)].flat())
+        .fill({ color: 0xbfe6a8, alpha: .38 }).stroke({ width: 3, color: 0x2f6b66 });
+    } else if (m.edge) {
+      const { dir, x, y } = m.edge, p1 = iso(x, y), p2 = dir === 'h' ? iso(x + 1, y) : iso(x, y + 1);
+      tiles.moveTo(...p1).lineTo(...p2).stroke({ width: 5, color: m.bad ? 0xc84232 : 0x2f6b66 });
+    }
+  }
+  const onUp = e => { const had = down.delete(e.pointerId); if (had && gest && !gest.moved && !down.size && e.type === 'pointerup') { const hit = pick(gest.x, gest.y), c = cellUnder(gest.x, gest.y); if (hit?.obj) popup.press(objs.get(hit.obj).sp, .6); onPick?.(hit, [Math.floor(c[0]), Math.floor(c[1])], nearestEdge(c[0], c[1])); } if (!down.size) gest = null; };
   const pan = (dx, dy) => { view.tx -= dx / view.z; view.ty -= dy / view.z; clampView(); view.x = view.tx; view.y = view.ty; };
   function zoomAt(px, py, k) { const [wx, wy] = toWorld(px, py); view.tz *= k; clampView(); view.z = view.tz; view.tx = wx - (px - view.w / 2) / view.z; view.ty = wy - (py - mid()) / view.z; clampView(); view.x = view.tx; view.y = view.ty; }
   const onWheel = e => { e.preventDefault(); zoomAt(...at(e), Math.exp(-e.deltaY * .0012)); };
@@ -243,7 +289,15 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     const b = beatAt(clock), stepped = b !== beat; beat = b;
     if (stepped) { syncSurfaces(); syncDoors(); syncObjects(); }
     stepActors(b, dt, stepped);
-    if (stepped) { sortAll(); const min = sim.s.min, l = lightAt(min), dk = darkAt(min); lit.tint = l; for (const s of [sky, ...hills]) if (s) s.tint = l; threads.tint = blend(l, 0xffffff, .5); sun.visible = min > 360 && min < 1110; moon.visible = !sun.visible; const up = sim.s.people.some(p => !p.away && data.actions[p.cur?.action]?.pose !== 'lie'); roomGlow.alpha += ((up ? dk * .42 : 0) - roomGlow.alpha) * .15; for (const g of glows.values()) g.alpha = dk * .85; }
+    if (stepped) {
+      sortAll(); const min = sim.s.min, l = lightAt(min), dk = darkAt(min); lit.tint = l; for (const s of [sky, ...hills]) if (s) s.tint = l; threads.tint = blend(l, 0xffffff, .5); sun.visible = min > 360 && min < 1110; moon.visible = !sun.visible; const up = sim.s.people.some(p => !p.away && data.actions[p.cur?.action]?.pose !== 'lie'); roomGlow.alpha += ((up ? dk * .42 : 0) - roomGlow.alpha) * .15; for (const g of glows.values()) g.alpha = dk * .85;
+      darkOverlay.clear();
+      if (dk > 0.1) {
+        const dCells = sim.darkIndoorCells();
+        for (const [cx, cy] of dCells) darkOverlay.poly([iso(cx, cy), iso(cx + 1, cy), iso(cx + 1, cy + 1), iso(cx, cy + 1)].flat());
+        if (dCells.length) darkOverlay.fill({ color: 0x161b33, alpha: dk * 0.42 });
+      }
+    }
     const e = 1 - Math.exp(-dt * 10); view.x += (view.tx - view.x) * e; view.y += (view.ty - view.y) * e; view.z += (view.tz - view.z) * e;
     cam.scale.set(view.z); cam.position.set(view.w / 2 - view.x * view.z, mid() - view.y * view.z);
     const ox = (view.x - 24) * view.z, oy = (view.y - 140) * view.z;
@@ -257,7 +311,9 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
   return {
     get kind() { return stage.kind; }, quality: stage.quality, view, ready: () => tex.ready(), stats: () => ({ kind: stage.kind, bytes: tex.bytes, count: tex.count, fps: stage.app.ticker.FPS }),
     select(i) { selected = i; }, focus(i) { const a = actors.get(i); if (a && !a.gone) { view.tx = a.px; view.ty = a.py - 20; clampView(); } },
-    build(on) { building = on; grid.visible = on; if (!on) setGhost(null); }, ghost: setGhost,
+    build(on) { building = on; grid.visible = on; if (!on) { setGhost(null); drawMark(null); } }, ghost: setGhost, mark: drawMark,
+    wallMode(m) { if (m && m !== wallMode) { wallMode = m; syncSurfaces(); sortAll(); } return wallMode; },
+    syncNow() { syncSurfaces(); syncObjects(); sortAll(); },
     pads(top, bottom) { const m = mid(); view.pads = { top, bottom }; const dy = (mid() - m) / view.z; view.y += dy; view.ty += dy; clampView(); }, home: () => reset(false), zoom: k => { view.tz *= k; clampView(); },
     center: () => unIso(...toWorld(view.w / 2, mid())).map(Math.floor),
     unfold(id) { syncObjects(); const e = objs.get(id); if (e) popup.unfold(e.sp); }, screen(x, y, z = 0) { const [a, b] = iso(x, y, z); return [(a - view.x) * view.z + view.w / 2, (b - view.y) * view.z + mid()]; },

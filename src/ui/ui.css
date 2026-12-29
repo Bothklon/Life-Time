@@ -141,3 +141,20 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .zodiac-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
 .zodiac-grid button { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; padding: 4px 6px; }
 .zodiac-grid [aria-pressed=true] { background: var(--navy); color: #fff3d1; }
+/* Sandbox Build Mode tray */
+.mode-sw { display: flex; gap: 4px; flex: 1; min-width: 0; }
+.mode-sw button { flex: 1; font-size: 14px; padding: 4px 8px; white-space: nowrap; }
+.mode-sw [aria-pressed=true] { background: var(--navy); color: #fff3d1; }
+.btools { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 6px; }
+.btools button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 5px 9px; font-size: 14px; line-height: 1.4; }
+.btools button small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); }
+.btools [aria-pressed=true] { background: var(--teal); color: #fff; box-shadow: var(--lift), inset 0 0 0 2px var(--gold); }
+.btools [aria-pressed=true] small { color: #e8f5f2; }
+.toggle-row [aria-pressed=true] { background: var(--teal); color: #fff; box-shadow: var(--lift), inset 0 0 0 2px var(--gold); }
+.build-head { gap: 4px; }
+.build-head button { padding: 4px 7px; font-size: 14px; }
+.wall-pill { font-size: 14px; padding: 4px 7px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+.sticky-pill[aria-pressed=true] { background: var(--teal); color: #fff; box-shadow: var(--lift), inset 0 0 0 2px var(--gold); }
+.danger-bar { background: #f7cfc4; color: #7d1e17; padding: 8px 12px; border-radius: 6px; font-weight: 600; margin-bottom: 10px; border-left: 4px solid var(--bad); }
+.swatch-shelf button { width: 104px; padding: 6px 6px; }
+.swatch-shelf .sw { display: block; width: 100%; height: 28px; border-radius: 5px; margin-bottom: 4px; border: 1.5px solid #3a335033; box-shadow: inset 1px 1px 0 #fff8ee66; }

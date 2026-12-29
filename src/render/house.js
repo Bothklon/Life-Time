@@ -11,6 +11,42 @@ const PAPER = {
   stripes: (g, W, H, c) => { for (let x = 4; x < W; x += 14) line(g, `M${x} 0V${H}`, mix(c, '#fff8ee', .42), 5, .7); },
   leaves: (g, W, H, c) => { for (let y = 10, k = 0; y < H; y += 15, k++) for (let x = 8 + (k % 2) * 9; x < W; x += 18) for (const s of [-1, 1]) { g.save(); g.translate(x, y); g.rotate(s * .7); dot(g, 0, -4, 1.900, mix(c, '#fff8ee', .45), .85, 4.200); g.restore(); } },
 };
+const EXT_PAPER = {
+  brick: (g, W, H, c) => {
+    for (let row = 0, y = 4; y < H; row++, y += 8) {
+      line(g, `M0 ${y}H${W}`, '#f0e2c8', 1.1, .6);
+      const off = (row % 2) * 7;
+      for (let x = off; x < W; x += 14) line(g, `M${x} ${y - 8}V${y}`, '#f0e2c8', 1, .55);
+    }
+  },
+  clapboard: (g, W, H, c) => {
+    for (let y = 5; y < H; y += 7) {
+      line(g, `M0 ${y}H${W}`, mix(c, '#2a2142', .36), 1.3, .65);
+      line(g, `M0 ${y + 1.3}H${W}`, '#fff8ee', .8, .4);
+    }
+  },
+  concrete: (g, W, H, c) => {
+    for (let y = 14; y < H; y += 18) line(g, `M0 ${y}H${W}`, mix(c, '#2a2142', .28), 1, .45);
+    const r = rng(17);
+    for (let i = 0; i < 16; i++) dot(g, r() * W, r() * H, 1.1, mix(c, '#fff8ee', .35), .45);
+  },
+  slats: (g, W, H, c) => {
+    for (let x = 4; x < W; x += 6) {
+      line(g, `M${x} 0V${H}`, mix(c, '#2a2142', .4), 1.2, .6);
+      line(g, `M${x + 1.4} 0V${H}`, '#fff8ee', .7, .3);
+    }
+  },
+  stucco: (g, W, H, c) => {
+    const r = rng(23);
+    for (let i = 0; i < 18; i++) dot(g, r() * W, r() * H, 1.3, mix(c, '#8c765a', .25), .38);
+  },
+};
+function extFace(g, E, W, H) {
+  g.fillStyle = E.wallColor; g.fillRect(0, 0, W, H);
+  cut(g, rect(-4, -4, W + 8, H + 8, 3), E.wallColor, { depth: 0, rim: 0 });
+  EXT_PAPER[E.pattern]?.(g, W, H, E.wallColor);
+  cut(g, rect(-2, H - 5, W + 4, 6, 5), '#d9cbb2', { depth: 1.2 });
+}
 function room(g, P, W, H) { // wallpaper, rail and skirting
   g.fillStyle = P.wallColor; g.fillRect(0, 0, W, H);
   cut(g, rect(-4, -4, W + 8, H + 8, 3), P.wallColor, { depth: 0, rim: 0 });
@@ -34,54 +70,172 @@ function picture(g, x, y, w, h, kind) {
 }
 
 export function islandFrame(home) { const e = 40, x = -home.rows * 32 - e, y = -WALL * U - e, w = (home.cols + home.rows) * 32 + e * 2, h = (home.cols + home.rows) * 16 + (WALL + DEEP) * U + e * 2; return { x, y, w, h }; }
-export function bakeIsland(home) {
-  const f = islandFrame(home), { cols: C, rows: R, house: { w: W, h: H }, gate } = home;
+
+// Static lot base: stacked paper slab, grass, wildflowers, front sidewalk & fixed mailbox/trash can. Re-baked only when lot theme changes!
+export function bakeLotBase(home, theme = 'suburb') {
+  const f = islandFrame(home), { cols: C, rows: R, gate } = home, isFountain = theme === 'fountain';
   return bakeCanvas(f.w, f.h, g => {
     g.translate(-f.x, -f.y);
-    // stacked paper slab
-    const slab = ['#584468', '#7a5668', '#a86f5c', '#c9905f'];
-    slab.forEach((c, i) => { const z = -DEEP + i * .16, o = (3 - i) * .05; cut(g, cutPoly([iso(-o, -o, z), iso(C + o, -o, z), iso(C + o, -o, z - .16), iso(C + o, R + o, z - .16), iso(-o, R + o, z - .16), iso(-o, R + o, z)], 9 + i, 1.300, 13), c, { depth: i ? 2 : 9, rim: .9 }); });
-    cut(g, cutPoly([iso(0, 0), iso(C, 0), iso(C, R), iso(0, R)], 21, 1.500, 11), '#7fa678', { depth: 3, seed: 5 });
+    const slab = isFountain ? ['#3d516e', '#567085', '#76919a', '#a8b7ad'] : ['#584468', '#7a5668', '#a86f5c', '#c9905f'];
+    slab.forEach((c, i) => { const z = -DEEP + i * .16, o = (3 - i) * .05; cut(g, cutPoly([iso(-o, -o, z), iso(C + o, -o, z), iso(C + o, -o, z - .16), iso(C + o, R + o, z - .16), iso(-o, R + o, z - .16), iso(-o, R + o, z)], 9 + i, 1.3, 13), c, { depth: i ? 2 : 9, rim: .9 }); });
+    cut(g, cutPoly([iso(0, 0), iso(C, 0), iso(C, R), iso(0, R)], 21, 1.5, 11), isFountain ? '#78a88b' : '#7fa678', { depth: 3, seed: 5 });
+    // Non-buildable front sidewalk strip (row R - 1)
+    facePaper(g, [iso(0, R - 1), iso(C, R - 1), iso(C, R), iso(0, R)], isFountain ? '#e2d8c5' : '#d9c9ab', 41, { rim: .6 });
+    onPlane(g, iso(0, R - 1), iso(C, R - 1), iso(0, R), C, 1, (q, A, B) => {
+      for (let i = 1; i < C; i++) line(q, `M${i * (A / C)} 0V${B}`, '#9f8b6c', 1.1, .5);
+      line(q, `M0 1.5H${A}`, '#fff8ee', 1.4, .7);
+    });
     const r = rng(8);
-    for (let i = 0; i < 210; i++) { const x = r() * C, y = r() * R; if (x < W && y < H) continue; const [a, b] = iso(x, y); line(g, `M${a - 2} ${b - 3}L${a} ${b}L${a + 2.500} ${b - 4}`, r() > .5 ? '#a8c794' : '#4f7f60', 1.200, .8); if (i % 9 === 0) dot(g, a + 4, b, 1.600, ['#f6d98a', '#f3b7a2', '#fff3d1'][i % 3]); }
-    for (let i = 0; i < 5; i++) { const [a, b] = iso(gate.x + .5 + (i % 2 ? .1 : -.08), H + .25 + i * .42); cut(g, oval(a, b, 14, 7.500, .1), '#dcc9a4', { depth: 1.500, seed: i + 3 }); }
-    // floors
-    for (const P of home.rooms) {
-      const { x, y, w, h } = P;
-      facePaper(g, [iso(x, y), iso(x + w, y), iso(x + w, y + h), iso(x, y + h)], P.floorColor, x + y * 3 + 2, { rim: 0 });
-      onPlane(g, iso(x, y), iso(x + w, y), iso(x, y + h), w, h, (q, A, B) => {
-        if (P.floor === 'plank') { const s = rng(x + y + 3); for (let j = 0; j * 10 < B; j++) { for (let i = -s() * 50; i < A; i += 50 + s() * 26) { q.globalAlpha = .1 + s() * .16; q.fillStyle = s() > .5 ? '#fff1d8' : '#4a2b3a'; q.fillRect(i, j * 10, 48, 9.500); q.globalAlpha = 1; line(q, `M${i} ${j * 10}v10`, '#5a3540', 1, .4); } line(q, `M0 ${j * 10}H${A}`, '#5a3540', .9, .4); line(q, `M0 ${j * 10 + 1.200}H${A}`, '#fff8ee', .6, .35); } }
-        else for (let j = 0; j * 20 < B; j++) for (let i = 0; i * 20 < A; i++) { q.globalAlpha = .26; q.fillStyle = (i + j) % 2 ? '#fff8ee' : mix(P.floorColor, '#2a2142', .35); q.fillRect(i * 20 + .7, j * 20 + .7, 18.600, 18.600); q.globalAlpha = 1; }
-      });
+    for (let i = 0; i < 200; i++) {
+      const x = r() * C, y = r() * (R - 1.05);
+      const [a, b] = iso(x, y);
+      line(g, `M${a - 2} ${b - 3}L${a} ${b}L${a + 2.5} ${b - 4}`, r() > .5 ? '#a8c794' : '#4f7f60', 1.2, .75);
+      if (i % 10 === 0) dot(g, a + 4, b, 1.5, (isFountain ? ['#b8e8f0', '#fff3d1', '#f4c7d0'] : ['#f6d98a', '#f3b7a2', '#fff3d1'])[i % 3]);
     }
-    // contact shade under the tall walls
-    onPlane(g, iso(0, 0), iso(W, 0), iso(0, H), W, H, (q, A, B) => { for (const [x1, y1, w, h] of [[0, 14, A, 14], [14, 0, 14, B]]) { const s = q.createLinearGradient(0, 0, w === 14 ? x1 : 0, w === 14 ? 0 : y1); s.addColorStop(0, 'rgba(22,27,51,.36)'); s.addColorStop(1, 'rgba(22,27,51,0)'); q.fillStyle = s; q.fillRect(0, 0, w, h); } });
-    // tall walls: thickness first, then every room's paper
-    const t = .14, top = '#f6ead0';
-    cut(g, cutPoly([iso(-t, -t, WALL), iso(W, -t, WALL), iso(W, 0, WALL), iso(W, 0, 0), iso(0, 0, 0), iso(0, H, 0), iso(0, H, WALL), iso(-t, H, WALL)], 31, .4, 30), '#e7d3ac', { depth: 0, rim: 0 });
-    for (const P of home.rooms) {
-      if (P.y === 0) onPlane(g, iso(P.x, 0, WALL), iso(P.x + P.w, 0, WALL), iso(P.x, 0, 0), P.w, WALL, (q, A, B) => room(q, P, A, B));
-      if (P.x === 0) onPlane(g, iso(0, P.y + P.h, WALL), iso(0, P.y, WALL), iso(0, P.y + P.h, 0), P.h, WALL, (q, A, B) => { room(q, P, A, B); q.fillStyle = 'rgba(28,29,60,.17)'; q.fillRect(0, 0, A, B); });
+    if (isFountain) {
+      // Paper-cut ornamental fountain on the front sidewalk corner (non-buildable strip)
+      const [fx, fy] = iso(1.4, R - .48);
+      cut(g, oval(fx, fy, 20, 10), '#e8dec8', { depth: 2.2, rim: .9 });
+      cut(g, oval(fx, fy - 1, 15, 7), '#5aa8bd', { depth: 0, rim: .5 });
+      cut(g, oval(fx, fy - 8, 7, 3.5), '#efe5d0', { depth: 1.5, rim: .8 });
+      line(g, `M${fx} ${fy - 2}v-12`, '#d9ceb8', 3.4);
+      line(g, `M${fx} ${fy - 14}q-6 -5 -9 2M${fx} ${fy - 14}q6 -5 9 2`, '#d8f6fc', 1.5, .85);
     }
-    onPlane(g, iso(0, 0, WALL), iso(W, 0, WALL), iso(0, 0, 0), W, WALL, q => { for (const w of home.windows) if (w.wall === 'h') windowCut(q, (w.at + .5) * U); picture(q, 3.150 * U, 16, 24, 28, 1); picture(q, 4.650 * U, 10, 22, 22, 2); });
-    onPlane(g, iso(0, H, WALL), iso(0, 0, WALL), iso(0, H, 0), H, WALL, q => { for (const w of home.windows) if (w.wall === 'v') windowCut(q, (H - w.at - .5) * U); picture(q, 3.050 * U, 14, 30, 24, 2); picture(q, .3 * U, 18, 22, 26, 1); });
-    for (const x of [4, 6]) line(g, `M${iso(x, 0, WALL)}L${iso(x, 0, 0)}`, '#f6ead0', 3.500); { const [a, b] = iso(0, 4, WALL), [c, d] = iso(0, 4, 0); line(g, `M${a} ${b}L${c} ${d}`, '#f6ead0', 3.500); }
-    line(g, `M${iso(0, 0, WALL)}L${iso(0, 0, 0)}`, '#3a3155', 2, .35);
-    cut(g, cutPoly([iso(-t, -t, WALL), iso(W, -t, WALL), iso(W, 0, WALL), iso(0, 0, WALL), iso(0, H, WALL), iso(-t, H, WALL)], 33, .5, 16), top, { depth: 1.500, rim: 1 });
-    cut(g, cutPoly([iso(W, -t, WALL), iso(W, 0, WALL), iso(W, 0, 0), iso(W, -t, 0)], 34, .2), '#cdb48c', flat); cut(g, cutPoly([iso(-t, H, WALL), iso(0, H, WALL), iso(0, H, 0), iso(-t, H, 0)], 35, .2), '#dcc59b', flat);
+    // Stepping stones at gate
+    const [gx, gy] = iso(gate.x + .5, R - .5);
+    cut(g, oval(gx, gy, 15, 8, .08), '#efe2c6', { depth: 1.4, seed: 7 });
+    // Fixed Mailbox (left of gate) and Trash Can (right of gate) on the sidewalk
+    const [mx, my] = iso(Math.max(1, gate.x - 1.2), R - .38);
+    line(g, `M${mx} ${my}v-16`, '#6f4b38', 3);
+    cut(g, rect(mx - 7, my - 24, 14, 9, 3, .3), '#5b82a8', { depth: 1.8, rim: .8 });
+    line(g, `M${mx + 5} ${my - 19}v-6h3`, '#c84232', 1.8);
+    const [tx, ty] = iso(Math.min(C - 1, gate.x + 1.4), R - .38);
+    cut(g, rect(tx - 6, ty - 16, 12, 15, 4, .3), '#7b8a8e', { depth: 1.8, rim: .8 });
+    cut(g, rect(tx - 7, ty - 19, 14, 4, 5, .3), '#98a6aa', { depth: 1.2, rim: .8 });
   });
 }
 
-// Low cutaway walls. The outer ones wear garden clapboard, inner ones the paper of the room in front.
-export function lowWalls(home) {
-  const at = (x, y) => home.rooms.find(r => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h);
-  return home.walls.map((w, i) => {
-    const h = w.dir === 'h', P = at(w.x + .1, w.y + .1), c = P ? P.wallColor : '#d8b98a';
-    const [L, D] = h ? [w.len, T * 2] : [T * 2, w.len], box = h ? [w.x + T, w.y - T, 0, w.x + w.len - T, w.y + T, LOW] : [w.x - T, w.y + T, 0, w.x + T, w.y + w.len - T, LOW];
-    if (h) { if (w.x === 0) box[0] = 0; if (w.x + w.len < home.house.w && !home.walls.some(q => q.dir === 'v' && q.x === w.x + w.len)) box[3] = w.x + w.len; if (w.x && !home.walls.some(q => q.dir === 'v' && q.x === w.x)) box[0] = w.x; else if (w.y === home.house.h && w.x) box[0] = w.x; } else if (w.y === 0) box[1] = 0;
-    const strip = (g, W, H) => { cut(g, rect(0, H - 4, W, 5, 5), '#f0e2c6', flat); if (!P) for (let y = 4; y < H; y += 5) line(g, `M0 ${y}H${W}`, '#8a6547', .9, .5); };
-    return { key: `wall${i}`, box, model: { w: box[3] - box[0], d: box[4] - box[1], pad: 6, shade: .5, parts: [{ b: [0, 0, 0, box[3] - box[0], box[4] - box[1], LOW], c, top0: '#f6ead0', [h ? 'front' : 'right']: strip }] }, L, D };
+// Dynamic per-tile floors baked into a single transparent overlay texture whenever lot.floors changes.
+export function bakeFloors(home, lot) {
+  const f = islandFrame(home), floors = lot?.floors || {}, wallSet = new Set(lot?.walls || []);
+  const fMap = Object.fromEntries((home.roomStyles?.floors || []).map(st => [st.id, st]));
+  return bakeCanvas(f.w, f.h, g => {
+    g.translate(-f.x, -f.y);
+    for (const [k, fid] of Object.entries(floors)) {
+      const m = /^(\d+),(\d+)$/.exec(k); if (!m) continue;
+      const x = +m[1], y = +m[2], P = fMap[fid]; if (!P) continue;
+      facePaper(g, [iso(x, y), iso(x + 1, y), iso(x + 1, y + 1), iso(x, y + 1)], P.floorColor, x + y * 7 + 2, { rim: 0 });
+      onPlane(g, iso(x, y), iso(x + 1, y), iso(x, y + 1), 1, 1, (q, A, B) => {
+        if (P.floor === 'plank') {
+          const s = rng(x * 13 + y * 7 + 3);
+          for (let j = 0; j * 10 < B; j++) {
+            q.globalAlpha = .1 + s() * .14; q.fillStyle = s() > .5 ? '#fff1d8' : '#4a2b3a'; q.fillRect(0, j * 10, A, 9.5); q.globalAlpha = 1;
+            line(q, `M0 ${j * 10}H${A}`, '#5a3540', .85, .38);
+            line(q, `M0 ${j * 10 + 1.1}H${A}`, '#fff8ee', .55, .3);
+          }
+        } else {
+          for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+            q.globalAlpha = .24; q.fillStyle = (i + j) % 2 ? '#fff8ee' : mix(P.floorColor, '#2a2142', .32);
+            q.fillRect(i * (A / 2) + .6, j * (B / 2) + .6, A / 2 - 1.2, B / 2 - 1.2); q.globalAlpha = 1;
+          }
+        }
+        // Soft contact shadow under top/left walls
+        if (wallSet.has(`h:${x},${y}`)) { const gr = q.createLinearGradient(0, 0, 0, 12); gr.addColorStop(0, 'rgba(22,27,51,.32)'); gr.addColorStop(1, 'rgba(22,27,51,0)'); q.fillStyle = gr; q.fillRect(0, 0, A, 12); }
+        if (wallSet.has(`v:${x},${y}`)) { const gr = q.createLinearGradient(0, 0, 12, 0); gr.addColorStop(0, 'rgba(22,27,51,.28)'); gr.addColorStop(1, 'rgba(22,27,51,0)'); q.fillStyle = gr; q.fillRect(0, 0, 12, B); }
+      });
+    }
+    // Swimming pool tiles baked into the same floor texture (0 extra VRAM!)
+    const poolSet = new Set(lot?.pool || []);
+    for (const pk of poolSet) {
+      const m = /^(\d+),(\d+)$/.exec(pk); if (!m) continue;
+      const x = +m[1], y = +m[2];
+      facePaper(g, [iso(x, y), iso(x + 1, y), iso(x + 1, y + 1), iso(x, y + 1)], '#4fa8bd', x * 11 + y * 7 + 5, { rim: 0 });
+      onPlane(g, iso(x, y), iso(x + 1, y), iso(x, y + 1), 1, 1, (q, A, B) => {
+        // Gentle turquoise tile grid + water ripples
+        for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+          q.globalAlpha = .16; q.fillStyle = (i + j) % 2 ? '#c4f0f5' : '#266d82';
+          q.fillRect(i * (A / 2) + 1, j * (B / 2) + 1, A / 2 - 2, B / 2 - 2);
+        }
+        q.globalAlpha = .55;
+        line(q, `M5 ${B * .32}q7 -3 14 0t14 0`, '#e8fbff', 1.4, .75);
+        line(q, `M8 ${B * .72}q6 -3 12 0t12 0`, '#e8fbff', 1.2, .65);
+        q.globalAlpha = 1;
+        // Sunken shadow + crisp paper-cut pool coping along outer edges
+        if (!poolSet.has(`${x},${y - 1}`)) { q.fillStyle = '#f3ebd8'; q.fillRect(0, 0, A, 5); q.fillStyle = 'rgba(22,27,51,.28)'; q.fillRect(0, 5, A, 6); }
+        if (!poolSet.has(`${x - 1},${y}`)) { q.fillStyle = '#f3ebd8'; q.fillRect(0, 0, 5, B); q.fillStyle = 'rgba(22,27,51,.24)'; q.fillRect(5, 0, 6, B); }
+        if (!poolSet.has(`${x},${y + 1}`)) { q.fillStyle = '#ebe0c8'; q.fillRect(0, B - 4.5, A, 4.5); }
+        if (!poolSet.has(`${x + 1},${y}`)) { q.fillStyle = '#ebe0c8'; q.fillRect(A - 4.5, 0, 4.5, B); }
+      });
+    }
   });
+}
+
+// Modular 1-tile edge-based wall pieces supporting 'down' | 'cutaway' | 'up' modes, wallpaper, windows, doors & archways.
+export function wallPieces(home, lot, wallMode = 'cutaway', indoorMask = null) {
+  const C = home.cols, R = home.rows, walls = lot?.walls || [], openings = lot?.openings || {}, paint = lot?.wallPaint || {}, extPaint = lot?.wallExtPaint || {};
+  const wMap = Object.fromEntries((home.roomStyles?.walls || []).map(st => [st.id, st]));
+  const eMap = Object.fromEntries((home.roomStyles?.exterior || []).map(st => [st.id, st]));
+  const defW = home.roomStyles?.walls?.[3] || { id: 'rose_leaves', wallColor: '#c98476', paper: 'leaves' };
+  const defE = home.roomStyles?.exterior?.[1] || { id: 'clapboard', wallColor: '#c99c68', pattern: 'clapboard' };
+  const isIn = (x, y) => Boolean(indoorMask && x >= 0 && y >= 0 && x < C && y < R && indoorMask[y * C + x]);
+  const out = [];
+  for (const k of walls) {
+    const m = /^([hv]):(\d+),(\d+)$/.exec(k); if (!m) continue;
+    const dir = m[1], x = +m[2], y = +m[3], h = dir === 'h';
+    const op = openings[k] || null;
+    const st = wMap[paint[k]] || defW;
+    const est = eMap[extPaint[k]] || defE;
+    const backTall = h ? (isIn(x, y) && !isIn(x, y - 1)) : (isIn(x, y) && !isIn(x - 1, y));
+    const tall = wallMode === 'up' ? true : wallMode === 'down' ? false : backTall;
+    const ext = !isIn(x, y);
+    const H = tall ? WALL : (op === 'archway' ? 0.72 : op === 'door' ? 0.60 : LOW);
+    const box = h ? [x, y - T, 0, x + 1, y + T, H] : [x - T, y, 0, x + T, y + 1, H];
+    const w = box[3] - box[0], dep = box[4] - box[1];
+    const faceKey = h ? 'front' : 'right';
+    const c = ext ? est.wallColor : st.wallColor;
+    const texKey = `mw|${dir}|${tall ? 'T' : 'L'}|${ext ? est.id : st.id}|${op || 's'}|${ext ? 'e' : 'i'}`;
+    const parts = [];
+    if (op === 'door') {
+      const knob = (g, W, HH) => { cut(g, rect(3, 3, W - 6, HH - 6, 4, .3), '#c99768', flat); dot(g, W - 7, HH * .55, 2.2, '#f0c25c'); };
+      const dh = tall ? 1.55 : 0.55;
+      if (h) {
+        parts.push({ b: [0, 0, 0, 0.12, dep, H], c: tall ? c : '#8d5a3b', top0: '#f6ead0' });
+        parts.push({ b: [0.88, 0, 0, 1, dep, H], c: tall ? c : '#8d5a3b', top0: '#f6ead0' });
+        parts.push({ b: [0.12, 0.02, 0, 0.88, dep - 0.02, dh], c: '#b87f52', top0: '#e2bd8c', front: knob });
+        if (tall) parts.push({ b: [0, 0, dh, 1, dep, H], c, top0: '#f6ead0' });
+      } else {
+        parts.push({ b: [0, 0, 0, w, 0.12, H], c: tall ? c : '#8d5a3b', top0: '#f6ead0' });
+        parts.push({ b: [0, 0.88, 0, w, 1, H], c: tall ? c : '#8d5a3b', top0: '#f6ead0' });
+        parts.push({ b: [0.02, 0.12, 0, w - 0.02, 0.88, dh], c: '#b87f52', top0: '#e2bd8c', right: knob });
+        if (tall) parts.push({ b: [0, 0, dh, w, 1, H], c, top0: '#f6ead0' });
+      }
+    } else if (op === 'archway') {
+      const lintel = tall ? 1.55 : 0.54;
+      if (h) {
+        parts.push({ b: [0, 0, 0, 0.16, dep, H], c: tall ? c : '#d8b98a', top0: '#f6ead0' });
+        parts.push({ b: [0.84, 0, 0, 1, dep, H], c: tall ? c : '#d8b98a', top0: '#f6ead0' });
+        parts.push({ b: [0, 0, lintel, 1, dep, H], c: tall ? c : '#e7cfa6', top0: '#f8eed9' });
+      } else {
+        parts.push({ b: [0, 0, 0, w, 0.16, H], c: tall ? c : '#d8b98a', top0: '#f6ead0' });
+        parts.push({ b: [0, 0.84, 0, w, 1, H], c: tall ? c : '#d8b98a', top0: '#f6ead0' });
+        parts.push({ b: [0, 0, lintel, w, 1, H], c: tall ? c : '#e7cfa6', top0: '#f8eed9' });
+      }
+    } else {
+      const paintFace = tall
+        ? (g, W, HH) => {
+            if (ext) extFace(g, est, W, HH); else room(g, st, W, HH);
+            if (op === 'window') windowCut(g, W / 2);
+          }
+        : (g, W, HH) => {
+            if (ext) extFace(g, est, W, HH);
+            else cut(g, rect(0, HH - 4, W, 5, 5), '#f0e2c6', flat);
+            if (op === 'window') cut(g, rect(5, 1, W - 10, 5, 7, .2), '#a9d2dc', flat);
+          };
+      parts.push({ b: [0, 0, 0, w, dep, H], c, top0: op === 'window' && !tall ? '#b7dce6' : '#f6ead0', [faceKey]: paintFace });
+    }
+    out.push({ key: k, texKey, box, model: { w, d: dep, pad: 6, shade: tall ? .45 : .48, parts } });
+  }
+  return out;
 }
 
 // Paper-cut cutaway doorway: 'door' (wood leaf + knob), 'archway' (open pillars + lintel), 'open' (low threshold).

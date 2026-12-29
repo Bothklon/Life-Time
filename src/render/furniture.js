@@ -185,6 +185,235 @@ const M = {
     }
     return { w: 1, d: 1, shade: .65, pad: crying ? 22 : 16, parts };
   },
+  // ---- v0.6.0 Sims 1 Base Game Extended Catalog ----
+  bed_iron: ({ sleeper }) => ({ w: 1, d: 2, parts: [
+    ...posts(1, 2, .72, '#5e6678', .06, .06),
+    { b: [.08, .08, .12, .92, 1.92, .32], c: '#7c8599' },
+    { b: [.1, .12, .32, .9, 1.88, .42], c: CREAM },
+    { b: [.18, .18, .42, .82, .52, .5], c: '#fff8ec' },
+    { b: [.1, .68, .42, .9, 1.9, sleeper ? .58 : .47], c: '#7fa68a' },
+    ...(sleeper ? [{ b: [.3, .24, .5, .7, .56, .62], free: (g, P) => { const [x, y] = P(.5, .42, .6); g.save(); g.translate(x, y); g.scale(.86, .86); drawHead(g, sleeper, { asleep: true }); g.restore(); } }] : []),
+  ] }),
+  bed_double_basic: ({ sleeper }) => ({ w: 2, d: 2, parts: [
+    { b: [.06, .04, 0, 1.94, .14, .74], c: WOOD },
+    { b: [.08, .14, .06, 1.92, 1.92, .3], c: WOOD },
+    { b: [.1, .16, .3, 1.9, 1.9, .42], c: CREAM },
+    { b: [.18, .2, .42, .92, .54, .52], c: '#fbf3e2' },
+    { b: [1.08, .2, .42, 1.82, .54, .52], c: '#fbf3e2' },
+    { b: [.08, .7, .42, 1.92, 1.93, sleeper ? .6 : .48], c: '#c47b59', top: (g, W) => cut(g, rect(0, 0, W, 8, 3), '#e8c98f', flat) },
+    ...(sleeper ? [{ b: [.3, .24, .5, .7, .56, .62], free: (g, P) => { const [x, y] = P(.55, .42, .6); g.save(); g.translate(x, y); g.scale(.86, .86); drawHead(g, sleeper, { asleep: true }); g.restore(); } }] : []),
+  ] }),
+  bed_double_mod: ({ sleeper }) => ({ w: 2, d: 2, parts: [
+    { b: [.05, .04, 0, 1.95, .16, .82], c: '#48596e', front: (g, W, H) => cut(g, round(4, 4, W - 8, H - 8, 5), '#687f96', flat) },
+    { b: [.06, .16, .08, 1.94, 1.94, .32], c: '#48596e' },
+    { b: [.1, .18, .32, 1.9, 1.9, .45], c: '#fff8ec' },
+    { b: [.16, .2, .45, .94, .54, .55], c: '#f2e4c8' },
+    { b: [1.06, .2, .45, 1.84, .54, .55], c: '#f2e4c8' },
+    { b: [.08, .66, .45, 1.92, 1.94, sleeper ? .62 : .52], c: '#4d8a84', top: (g, W) => cut(g, rect(0, 0, W, 9, 3), '#e6bf62', flat) },
+    ...(sleeper ? [{ b: [.3, .24, .52, .7, .56, .64], free: (g, P) => { const [x, y] = P(.55, .42, .62); g.save(); g.translate(x, y); g.scale(.86, .86); drawHead(g, sleeper, { asleep: true }); g.restore(); } }] : []),
+  ] }),
+  bed_double_deluxe: ({ sleeper }) => ({ w: 2, d: 2, pad: 14, parts: [
+    ...posts(2, 2, 1.12, WALNUT, .09, .05),
+    { b: [.08, .05, .1, 1.92, .15, .96], c: WALNUT, front: (g, W, H) => { cut(g, round(4, 4, W - 8, H - 10, 8), '#435d82', flat); line(g, `M6 ${H * .4}Q${W / 2} 6 ${W - 6} ${H * .4}`, BRASS, 1.6, .95); } },
+    { b: [.08, .15, .08, 1.92, 1.92, .34], c: WALNUT },
+    { b: [.1, .16, .34, 1.9, 1.9, .48], c: '#fbf3e2' },
+    { b: [.16, .2, .48, .92, .56, .58], c: '#fff8ec' },
+    { b: [1.08, .2, .48, 1.84, .56, .58], c: '#fff8ec' },
+    { b: [.08, .64, .48, 1.92, 1.94, sleeper ? .66 : .56], c: '#385175', top: (g, W) => { cut(g, rect(0, 0, W, 10, 4), '#f0d28b', flat); line(g, `M0 10H${W}`, BRASS, 1.6, .95); } },
+    ...(sleeper ? [{ b: [.3, .24, .56, .7, .56, .68], free: (g, P) => { const [x, y] = P(.55, .42, .66); g.save(); g.translate(x, y); g.scale(.86, .86); drawHead(g, sleeper, { asleep: true }); g.restore(); } }] : []),
+  ] }),
+  chair_dining: () => ({ w: 1, d: 1, shade: .6, parts: [
+    ...legs(1, 1, .38, WALNUT, .09, .18),
+    { b: [.16, .16, .38, .84, .84, .46], c: '#c4644a' },
+    { b: [.18, .16, .46, .82, .26, .9], c: WALNUT, front: (g, W, H) => cut(g, round(3, 3, W - 6, H - 6, 4), '#dc8465', flat) },
+  ] }),
+  sofa_3: () => ({ w: 3, d: 1, parts: [
+    { b: [.05, .08, .05, 2.95, .92, .3], c: '#547394' },
+    { b: [.05, .05, .1, 2.95, .28, .82], c: '#6585a8', front: (g, W) => { for (let i = 1; i < 9; i++) dot(g, i * W / 9, 9, 1.5, '#3b536e', .8); } },
+    { b: [.05, .28, .1, .25, .94, .54], c: '#6585a8' },
+    { b: [2.75, .28, .1, 2.95, .94, .54], c: '#6585a8' },
+    { b: [.25, .28, .3, 1.08, .9, .42], c: '#86a6c7' },
+    { b: [1.08, .28, .3, 1.92, .9, .42], c: '#86a6c7' },
+    { b: [1.92, .28, .3, 2.75, .9, .42], c: '#86a6c7' },
+    { b: [.34, .28, .42, .64, .4, .66], c: '#e6bf62' },
+    { b: [2.36, .28, .42, 2.66, .4, .66], c: '#dc8465' },
+  ] }),
+  counter_marble: () => ({ w: 1, d: 1, parts: [
+    { b: [.06, .06, 0, .94, .9, .72], c: '#e8e2d5', front: (g, W, H) => { cut(g, rect(3, 5, W / 2 - 4, H - 8, 3), '#f6f1e6', flat); cut(g, rect(W / 2 + 1, 5, W / 2 - 4, H - 8, 3), '#f6f1e6', flat); dot(g, W / 2 - 4, 14, 1.6, BRASS); dot(g, W / 2 + 4, 14, 1.6, BRASS); } },
+    { b: [.02, .02, .72, .98, .96, .8], c: '#dce4e6', top: (g, W, H) => line(g, `M4 8Q${W / 2} 14 ${W - 4} 6M6 ${H - 8}Q${W / 2} ${H - 14} ${W - 6} ${H - 6}`, '#a8b8bc', 1.1, .6) },
+  ] }),
+  table_family: () => ({ w: 2, d: 1, shade: .7, parts: [
+    ...legs(2, 1, .52, '#8d5a3b'),
+    { b: [.04, .04, .52, 1.96, .96, .6], c: '#c58b5b', top: (g, W, H) => cut(g, rect(14, 0, W - 28, H, 6), '#f0dfbd', flat) },
+  ] }),
+  table_deluxe: () => ({ w: 2, d: 1, shade: .7, parts: [
+    ...legs(2, 1, .54, WALNUT),
+    { b: [.03, .03, .54, 1.97, .97, .62], c: WALNUT, top: (g, W, H) => { cut(g, round(5, 4, W - 10, H - 8, 5), '#8c5a40', flat); line(g, `M6 6H${W - 6}M6 ${H - 6}H${W - 6}`, BRASS, 1.4, .85); } },
+  ] }),
+  end_table: () => ({ w: 1, d: 1, shade: .55, parts: [
+    ...legs(1, 1, .44, '#8d5a3b', .08, .18),
+    { b: [.14, .14, .32, .86, .86, .48], c: WOOD, front: (g, W, H) => dot(g, W / 2, H / 2, 1.7, BRASS) },
+    { b: [.1, .1, .48, .9, .9, .54], c: '#c58b5b' },
+  ] }),
+  coffee_table: () => ({ w: 2, d: 1, shade: .5, parts: [
+    ...legs(2, 1, .32, '#8d5a3b', .08, .16),
+    { b: [.08, .1, .32, 1.92, .9, .4], c: '#c58b5b', top: (g, W, H) => cut(g, round(6, 5, W - 12, H - 10, 4), '#d8a675', flat) },
+  ] }),
+  desk: () => ({ w: 1, d: 1, shade: .65, parts: [
+    { b: [.06, .08, 0, .28, .9, .56], c: WOOD, front: (g, W, H) => { dot(g, W / 2, H * .3, 1.5, BRASS); dot(g, W / 2, H * .7, 1.5, BRASS); } },
+    { b: [.84, .08, 0, .94, .9, .56], c: WOOD },
+    { b: [.03, .04, .56, .97, .94, .63], c: '#c58b5b' },
+  ] }),
+  fridge_deluxe: () => ({ w: 1, d: 1, parts: [
+    { b: [.08, .08, 0, .92, .9, 1.68], c: '#b8c4cc', front: (g, W, H) => { cut(g, round(2, 2, W / 2 - 3, H - 4, 3), '#ced8df', flat); cut(g, round(W / 2 + 1, 2, W / 2 - 3, H - 4, 3), '#ced8df', flat); cut(g, round(5, 16, 10, 14, 2), INKY, flat); line(g, `M${W / 2 - 3} 14v24M${W / 2 + 3} 14v24`, '#5b6770', 2); } },
+  ] }),
+  microwave: () => ({ w: 1, d: 1, shade: .35, parts: [
+    { b: [.18, .2, 0, .82, .76, .42], c: '#ece5d6', front: (g, W, H) => { cut(g, round(3, 3, W * .62, H - 6, 3), INKY, flat); dot(g, W * .82, H * .35, 2, '#c4644a'); dot(g, W * .82, H * .68, 2, '#5aa27c'); } },
+  ] }),
+  food_processor: () => ({ w: 1, d: 1, shade: .25, parts: [
+    { b: [.28, .28, 0, .72, .72, .18], c: '#f0e8d8' },
+    { b: [.34, .34, .18, .66, .66, .42], c: '#c7dfe3', front: (g, W, H) => line(g, `M4 ${H * .5}H${W - 4}`, '#7ea3ab', 1.4, .8) },
+  ] }),
+  coffee_maker: () => ({ w: 1, d: 1, shade: .25, parts: [
+    { b: [.3, .28, 0, .7, .72, .4], c: '#484056', front: (g, W, H) => { cut(g, round(4, H * .35, W - 8, H * .55, 3), '#6e4532', flat); dot(g, W / 2, 4, 1.8, '#e84c3d'); } },
+  ] }),
+  espresso: () => ({ w: 1, d: 1, shade: .3, parts: [
+    { b: [.22, .24, 0, .78, .76, .46], c: '#b84f36', front: (g, W, H) => { cut(g, round(4, H * .4, W - 8, H * .5, 3), '#3a3350', flat); dot(g, W * .35, 5, 2, BRASS); dot(g, W * .65, 5, 2, BRASS); } },
+  ] }),
+  dishwasher: () => ({ w: 1, d: 1, parts: [
+    { b: [.06, .06, 0, .94, .9, .78], c: '#d8e0e2', front: (g, W, H) => { cut(g, rect(3, 3, W - 6, 9, 2), '#48596e', flat); dot(g, W - 7, 7.5, 1.8, '#5aa27c'); line(g, `M6 16H${W - 6}`, '#8d99a6', 2); } },
+  ] }),
+  trash_bin: () => ({ w: 1, d: 1, shade: .35, parts: [
+    { b: [.26, .26, 0, .74, .74, .5], c: '#7a8794', front: (g, W, H) => { for (let i = 1; i < 4; i++) line(g, `M${i * W / 4} 4V${H - 3}`, '#5a6470', 1.2, .7); } },
+    { b: [.24, .24, .5, .76, .76, .56], c: '#5a6470' },
+  ] }),
+  compactor: () => ({ w: 1, d: 1, parts: [
+    { b: [.12, .12, 0, .88, .86, .76], c: '#9ba8b0', front: (g, W, H) => { cut(g, round(4, 10, W - 8, H - 14, 3), '#b9c4cc', flat); line(g, `M6 14H${W - 6}`, INKY, 2); dot(g, W - 7, 5, 1.8, '#d9793d'); } },
+  ] }),
+  bbq: () => ({ w: 1, d: 1, shade: .55, parts: [
+    ...legs(1, 1, .56, '#3a3350', .07, .2),
+    { b: [.14, .14, .56, .86, .86, .82], c: '#c84232', top: (g, W, H) => { cut(g, oval(W / 2, H / 2, W * .4, H * .4), '#2d2838', flat); for (let i = 1; i < 5; i++) line(g, `M5 ${i * H / 5}H${W - 5}`, '#8d99a6', 1.1, .8); } },
+  ] }),
+  kitchen_sink: () => ({ w: 1, d: 1, parts: [
+    { b: [.06, .06, 0, .94, .9, .72], c: '#c99058', front: (g, W, H) => { cut(g, rect(3, 5, W / 2 - 4, H - 8, 3), '#dba970', flat); cut(g, rect(W / 2 + 1, 5, W / 2 - 4, H - 8, 3), '#dba970', flat); } },
+    { b: [.03, .03, .72, .97, .94, .8], c: '#e8e2d5', top: (g, W, H) => cut(g, round(5, 5, W - 10, H - 10, 4), '#a5c2c9', flat) },
+    { b: [.46, .1, .8, .54, .22, 1.0], c: '#9ba8b0' },
+  ] }),
+  bathtub: () => ({ w: 2, d: 1, parts: [
+    { b: [.06, .06, .06, 1.94, .94, .66], c: '#f3ead8', top: (g, W, H) => cut(g, round(6, 5, W - 12, H - 10, 10), '#a8d3d8', flat) },
+    { b: [.12, .42, .66, .24, .58, .82], c: '#9ba8b0' },
+  ] }),
+  bathtub_deluxe: () => ({ w: 2, d: 1, parts: [
+    ...legs(2, 1, .12, BRASS, .1, .14),
+    { b: [.05, .05, .12, 1.95, .95, .7], c: '#fff8ec', top: (g, W, H) => { cut(g, round(6, 5, W - 12, H - 10, 11), '#7ec4cf', flat); line(g, `M4 4H${W - 4}`, BRASS, 1.5, .9); } },
+    { b: [.1, .42, .7, .22, .58, .88], c: BRASS },
+  ] }),
+  tv_small: () => ({ w: 1, d: 1, shade: .35, parts: [
+    { b: [.18, .2, 0, .82, .76, .48], c: '#5c5268', front: (g, W, H) => { cut(g, round(3, 3, W * .68, H - 6, 3), '#8ea8a6', flat); dot(g, W * .84, H * .35, 2, BRASS); dot(g, W * .84, H * .65, 2, '#d9793d'); } },
+  ] }),
+  tv_home: () => ({ w: 2, d: 1, parts: [
+    { b: [.08, .12, 0, 1.92, .88, .44], c: WALNUT },
+    { b: [.1, .2, .44, 1.9, .42, 1.36], c: '#2e2a3f', front: (g, W, H) => { cut(g, round(4, 4, W - 8, H - 8, 4), '#6999b5', flat); halo(g, W / 2, H / 2, 16, '255,240,180', .5); } },
+  ] }),
+  stereo: () => ({ w: 1, d: 1, parts: [
+    { b: [.12, .14, 0, .88, .82, 1.18], c: '#3a3350', front: (g, W, H) => { cut(g, oval(W / 2, H * .34, 8, 8), '#5a526e', flat); cut(g, oval(W / 2, H * .72, 10, 10), '#5a526e', flat); dot(g, W / 2, H * .72, 3.5, BRASS); } },
+  ] }),
+  computer_pro: () => ({ w: 1, d: 1, shade: .35, parts: [
+    { b: [.18, .22, 0, .82, .78, .14], c: '#48596e' },
+    { b: [.22, .22, .14, .78, .42, .68], c: '#2e2a3f', front: (g, W, H) => { cut(g, round(3, 3, W - 6, H - 6, 3), '#70b8c9', flat); line(g, `M5 9H${W - 5}M5 14H${W - 9}`, '#fff8ee', 1.4, .8); } },
+  ] }),
+  phone: () => ({ w: 1, d: 1, shade: .2, parts: [
+    { b: [.3, .3, 0, .7, .7, .24], c: '#c84232', front: (g, W, H) => cut(g, oval(W / 2, H / 2, 4, 4), '#fff8ec', flat) },
+    { b: [.22, .36, .24, .78, .64, .34], c: '#a83326' },
+  ] }),
+  pinball: () => ({ w: 1, d: 2, parts: [
+    ...legs(1, 2, .52, '#5c6678', .08, .1),
+    { b: [.08, .08, .52, .92, 1.9, .86], c: '#d9793d', top: (g, W, H) => { cut(g, round(3, 3, W - 6, H - 6, 4), '#385175', flat); dot(g, W * .35, H * .35, 3, '#f6c95f'); dot(g, W * .65, H * .5, 3, '#e84c3d'); dot(g, W * .45, H * .7, 3, '#5aa27c'); } },
+    { b: [.06, .06, .86, .94, .28, 1.38], c: '#c84232', front: (g, W, H) => cut(g, round(3, 3, W - 6, H - 6, 3), '#f6c95f', flat) },
+  ] }),
+  lamp_table: () => ({ w: 1, d: 1, shade: .2, pad: 10, parts: [
+    { b: [.36, .36, 0, .64, .64, .22], c: '#5d7fa3' },
+    { b: [.26, .26, .22, .74, .74, .5], c: '#f6dfa6' },
+  ] }),
+  lamp_deluxe: () => ({ w: 1, d: 1, shade: .4, pad: 12, parts: [
+    { b: [.32, .32, 0, .68, .68, .08], c: BRASS },
+    { b: [.46, .46, .08, .54, .54, .92], c: BRASS },
+    { b: [.24, .24, .92, .76, .76, 1.36], c: '#fce8b8' },
+  ] }),
+  wall_lamp: () => ({ w: 1, d: 1, shade: .25, pad: 10, parts: [
+    { b: [.42, .08, .84, .58, .22, 1.15], c: BRASS },
+    { b: [.34, .18, .92, .66, .44, 1.24], c: '#fce8b8' },
+  ] }),
+  chandelier: () => ({ w: 1, d: 1, shade: .3, pad: 14, parts: [
+    { b: [.47, .47, .92, .53, .53, 1.45], c: BRASS },
+    { b: [.2, .2, .76, .8, .8, 1.05], c: '#fce8b8', front: (g, W, H) => line(g, `M2 ${H / 2}H${W - 2}`, BRASS, 1.6, .9) },
+  ] }),
+  garden_lamp: () => ({ w: 1, d: 1, shade: .4, pad: 12, parts: [
+    { b: [.38, .38, 0, .62, .62, .12], c: '#3a3350' },
+    { b: [.46, .46, .12, .54, .54, 1.0], c: '#3a3350' },
+    { b: [.32, .32, 1.0, .68, .68, 1.34], c: '#fbe082' },
+  ] }),
+  poster: () => ({ w: 1, d: 1, shade: .2, parts: [
+    { b: [.18, .08, .52, .82, .16, 1.22], c: '#e6bf62', front: (g, W, H) => { cut(g, rect(2, 2, W - 4, H - 4, 2), '#d9793d', flat); dot(g, W / 2, H / 2, 5, '#fff8ec'); } },
+  ] }),
+  painting_water: () => ({ w: 1, d: 1, shade: .25, parts: [
+    { b: [.14, .08, .52, .86, .18, 1.25], c: WOOD, front: (g, W, H) => { cut(g, rect(3, 3, W - 6, H - 6, 2), '#a9cbd0', flat); cut(g, oval(W * .65, 9, 4), '#f6c95f', flat); cut(g, rect(3, H - 10, W - 6, 7, 2), '#5a8f72', flat); } },
+  ] }),
+  painting_oil: () => ({ w: 1, d: 1, shade: .3, parts: [
+    { b: [.12, .08, .5, .88, .18, 1.3], c: BRASS, front: (g, W, H) => { cut(g, rect(3, 3, W - 6, H - 6, 2), '#385175', flat); cut(g, oval(W * .5, H * .45, 7, 9), '#e6bf62', flat); cut(g, oval(W * .5, H * .72, 9, 5), '#c84232', flat); } },
+  ] }),
+  rug_persian: () => ({ w: 3, d: 2, flat: true, parts: [
+    { b: [.08, .08, 0, 2.92, 1.92, .03], c: '#9e382e', top: (g, W, H) => { cut(g, round(5, 5, W - 10, H - 10, 6), '#e6bf62', flat); cut(g, round(10, 10, W - 20, H - 20, 5), '#b84236', flat); cut(g, oval(W / 2, H / 2, W * .24, H * .22), '#385175', flat); } },
+  ] }),
+  aquarium: () => ({ w: 1, d: 1, shade: .35, parts: [
+    { b: [.14, .18, 0, .86, .8, .54], c: '#6cb9cc', front: (g, W, H) => { cut(g, rect(2, 2, W - 4, H - 6, 2), '#8ad0df', flat); dot(g, W * .35, H * .45, 2.6, '#e88236'); dot(g, W * .68, H * .6, 2.2, '#f6c95f'); cut(g, rect(2, H - 6, W - 4, 4, 1), '#d9c298', flat); } },
+    { b: [.12, .16, .54, .88, .82, .6], c: '#3a3350' },
+  ] }),
+  fireplace: () => ({ w: 2, d: 1, pad: 14, parts: [
+    { b: [.1, .06, 0, 1.9, .78, 1.38], c: '#b8614b', front: (g, W, H) => { cut(g, round(W * .25, H * .36, W * .5, H * .64, 6), INKY, flat); halo(g, W / 2, H * .75, 14, '255,160,64', .9); cut(g, oval(W / 2, H * .78, 8, 10), '#e88236', flat); } },
+    { b: [.04, .04, 1.32, 1.96, .84, 1.44], c: WALNUT },
+  ] }),
+  clock_antique: () => ({ w: 1, d: 1, parts: [
+    { b: [.22, .16, 0, .78, .78, 1.68], c: WALNUT, front: (g, W, H) => { cut(g, oval(W / 2, 14, 7.5, 7.5), '#fff8ec', flat); line(g, `M${W / 2} 14v-4M${W / 2} 14h3.5`, INKY, 1.3); cut(g, round(W * .3, 25, W * .4, H - 30, 3), '#4a3022', flat); dot(g, W / 2, H - 12, 3.2, BRASS); } },
+  ] }),
+  sculpture: () => ({ w: 1, d: 1, shade: .45, parts: [
+    { b: [.24, .24, 0, .76, .76, .58], c: '#d8d2c7' },
+    { b: [.28, .28, .58, .72, .72, 1.32], c: '#f2e8d5', front: (g, W, H) => line(g, `M4 ${H - 4}L${W / 2} 4L${W - 4} ${H - 4}Z`, '#a89f91', 1.4, .8) },
+  ] }),
+  flamingo: () => ({ w: 1, d: 1, shade: .3, pad: 12, parts: [
+    { b: [.38, .38, 0, .62, .62, .92], free: (g, P) => { const [x, y] = P(.5, .5, 0); line(g, `M${x - 2} ${y}V${y - 20}M${x + 2} ${y}V${y - 18}`, '#8d99a6', 1.5); cut(g, oval(x, y - 24, 8, 5.5), '#eb7594', chip); line(g, `M${x + 5} ${y - 25}q4 -12 -2 -16`, '#eb7594', 3.2); cut(g, oval(x + 2, y - 41, 3.5, 2.8), '#eb7594', chip); dot(g, x - 1, y - 40, 1.8, INKY); } },
+  ] }),
+  bookshelf_deluxe: () => ({ w: 1, d: 1, parts: [
+    { b: [.08, .08, 0, .92, .78, 1.65], c: WALNUT, front: (g, W, H) => { for (let r = 0; r < 4; r++) { const y = 6 + r * 14; cut(g, rect(4, y, W - 8, 10, 2), '#4a3022', flat); for (let i = 0; i < 5; i++) cut(g, rect(5 + i * 5.2, y + 1, 4.2, 8.5, 1), ['#c84232', '#385175', '#4f9170', '#e6bf62', '#8c5a40'][(r + i) % 5], flat); } } },
+  ] }),
+  chess: () => ({ w: 1, d: 1, shade: .55, parts: [
+    ...legs(1, 1, .56, WALNUT, .09, .16),
+    { b: [.1, .1, .56, .9, .9, .64], c: WALNUT, top: (g, W, H) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) cut(g, rect(3 + i * (W - 6) / 4, 3 + j * (H - 6) / 4, (W - 6) / 4, (H - 6) / 4, 1), (i + j) % 2 ? '#3a3350' : '#f6ecd8', flat); } },
+  ] }),
+  wardrobe_deluxe: () => ({ w: 1, d: 1, parts: [
+    { b: [.05, .08, 0, .95, .84, 1.7], c: WALNUT, front: (g, W, H) => { cut(g, round(3, 4, W / 2 - 4, H - 12, 3), '#8c5a40', flat); cut(g, round(W / 2 + 1, 4, W / 2 - 4, H - 12, 3), '#b9d2cb', flat); dot(g, W / 2 - 3, H * .45, 2, BRASS); dot(g, W / 2 + 3, H * .45, 2, BRASS); } },
+  ] }),
+  pool_table: () => ({ w: 2, d: 3, parts: [
+    ...legs(2, 3, .58, WALNUT, .12, .14),
+    { b: [.06, .06, .58, 1.94, 2.94, .82], c: WALNUT, top: (g, W, H) => { cut(g, round(6, 6, W - 12, H - 12, 5), '#3c855e', flat); dot(g, W * .5, H * .3, 2.5, '#fff8ec'); dot(g, W * .45, H * .65, 2.5, '#c84232'); dot(g, W * .55, H * .68, 2.5, '#f6c95f'); } },
+  ] }),
+  basketball: () => ({ w: 1, d: 2, shade: .45, pad: 16, parts: [
+    { b: [.44, .12, 0, .56, .24, 2.1], c: '#5c6678' },
+    { b: [.18, .16, 1.55, .82, .26, 2.15], c: '#fff8ec', front: (g, W, H) => { cut(g, rect(3, 3, W - 6, H - 6, 2), '#e8e2d5', flat); cut(g, rect(W * .32, H * .45, W * .36, H * .35, 1), '#c84232', flat); } },
+    { b: [.36, .26, 1.62, .64, .54, 1.7], c: '#d9793d' },
+  ] }),
+  pool_ladder: () => ({ w: 1, d: 1, shade: .35, pad: 10, parts: [
+    { b: [.24, .22, 0, .32, .32, .88], c: '#b8c4cc' },
+    { b: [.68, .22, 0, .76, .32, .88], c: '#b8c4cc' },
+    { b: [.24, .22, .78, .32, .72, .88], c: '#dce4e8' },
+    { b: [.68, .22, .78, .76, .72, .88], c: '#dce4e8' },
+    { b: [.3, .22, .22, .7, .32, .28], c: '#f2e4c8' },
+    { b: [.3, .22, .48, .7, .32, .54], c: '#f2e4c8' },
+  ] }),
+  diving_board: () => ({ w: 1, d: 1, shade: .35, pad: 10, parts: [
+    { b: [.22, .16, 0, .78, .54, .34], c: '#8d5a3b' },
+    { b: [.28, .12, .34, .72, .98, .46], c: '#f6ebd4', top: (g, W, H) => { cut(g, rect(3, 3, W - 6, H - 6, 2), '#5aa2b8', flat); line(g, `M4 ${H - 8}H${W - 4}`, '#fff8ee', 2.2, .9); } },
+  ] }),
 };
 // Reusable paper-cut status overlays (broken / dirty / fire / serving platter) baked into the furniture texture.
 export function withStatus(baseModel, { broken = false, dirty = false, fire = false, serving = '' } = {}) {
