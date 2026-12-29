@@ -25,6 +25,7 @@ export const ICONS = {
   homework: 'M5 4h11l3 3v13H5V4zM8 10h8M8 14h6M14 4v4h4',
   reaper: 'M16 20V5M16 5C10 5 6 7.5 4 11c4-2 8-2.5 12-1.5',
   ghost: 'M6 19v-7a6 6 0 1 1 12 0v7l-2-1.8L14 19l-2-1.8L10 19l-2-1.8L6 19zM10 11h.01M14 11h.01',
+  clown: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM9 10h.01M15 10h.01M12 12.5a1.6 1.6 0 1 0 0 .1M9 16.5q3-2.5 6 0',
   urn: 'M8 5h8M9 5c-2 3-3 6-2 10l2 4h6l2-4c1-4 0-7-2-10M8 19h8',
 };
 export const icon = (id, size = 22) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${ICONS[id] || ICONS.star}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

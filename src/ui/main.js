@@ -74,6 +74,8 @@ async function main() {
     const grimNpc = s.npcs?.find(n => n.role === 'grim' && !n.leaving);
     if (grimNpc) alerts.push(`<button class="alert-pill is-spooky" data-act="pleadGrim">${icon('reaper', 18)}<span>ยมทูตมาแล้ว! · กดขอร้อง</span></button>`);
     if (s.npcs?.some(n => n.role === 'ghost')) alerts.push(`<div class="alert-pill is-spooky">${icon('ghost', 18)}<span>ผีเที่ยงคืนกำลังหลอกในบ้าน!</span></div>`);
+    const clownNpc = s.npcs?.find(n => n.role === 'clown' && !n.leaving);
+    if (clownNpc) alerts.push(`<button class="alert-pill is-spooky" data-act="dismissClown">${icon('clown', 18)}<span>ตัวตลกเศร้ามาป่วน! · ส่งกลับ (${data.balance.quirks?.clownDismissCost ?? 60} บ.)</span></button>`);
     for (const o of s.objects) {
       if (o.baby?.crying) alerts.push(`<div class="alert-pill is-baby">${icon('baby', 18)}<span>น้อง${esc(o.baby.name)} ร้องไห้!</span></div>`);
     }
@@ -313,6 +315,7 @@ async function main() {
     goSchool: d => { const r = sim.order(+d.i, 'school'); if (!r.ok) return toast(r.reason, true); events(); },
     cozyMode: () => { sim.setCozyMode(!sim.s.cozyMode); save(); settings(); },
     preset: d => { sim.applyPreset(d.k); save(); settings(); },
+    dismissClown: () => { const r = sim.dismissClown(); if (!r.ok) return toast(r.reason, true); events(); save(); },
     pleadGrim: () => {
       const grim = sim.s.npcs.find(n => n.role === 'grim' && !n.leaving);
       const helper = sim.s.people.find(x => !x.away && !x.inCrisis && x.id === sel) || sim.s.people.find(x => !x.away && !x.inCrisis && x.id !== grim?.targetPid);
@@ -400,6 +403,11 @@ async function main() {
       else if (e.type === 'militarySchool') { foley.emit('need.warn'); if (e.taken) { sel = 0; scene.select(0); toast(`${e.name} สอบได้เกรด F ติดกัน 2 วัน! ถูกส่งไปโรงเรียนทหารแล้ว`, true); save(); } else toast(`เตือนครั้งสุดท้าย! ${e.name} เกรด F ติดกันแล้ว รีบให้ทำการบ้านนะ (โหมดอบอุ่นช่วยกันไว้)`, true); }
       else if (e.type === 'ghostArrive') { foley.emit('grim.arrive'); toast(`บรื๋อ... วิญญาณของ ${e.name} ลอยออกมาจากป้ายหลุมศพตอนเที่ยงคืน!`, true); }
       else if (e.type === 'ghostScare') { foley.emit('need.warn'); toast(`${e.name} โดนผี ${e.ghostName} หลอกจนสะดุ้งตื่น!`, true); if (p) scene.say(p.id, 'ผีหลอก!', '#7cbcb5'); }
+      else if (e.type === 'clownArrive') { foley.emit('need.warn'); toast(bark(data.narrative?.barks?.npc?.clown?.arrive) || 'ตัวตลกเศร้าโผล่มาป่วนเพราะคนในบ้านอารมณ์ตกต่ำ!', true); }
+      else if (e.type === 'clownAnnoy') { foley.emit('talk'); toast(`${e.name} นั่งดูตัวตลกเศร้าโยนลูกบอลตกพื้นจนเหงาหนักกว่าเดิม...`, true); if (p) scene.say(p.id, 'ไม่ขำเลย...', '#5c72b8'); }
+      else if (e.type === 'clownDismissed') { foley.emit('action.done'); toast(bark(data.narrative?.barks?.npc?.clown?.leave) || `เรียกนักจับตัวตลกมาส่งกลับแล้ว (-${baht(e.cost)} บ.) ทุกคนโล่งใจ!`); }
+      else if (e.type === 'prankCall') { foley.emit('alarm.ring'); toast(`☎ ${e.caller}: "${e.text}"`, true); if (p) scene.say(p.id, 'ใครโทรมาดึกๆ เนี่ย!', '#8c629b'); }
+      else if (e.type === 'windfall') { foley.emit('memory'); toast(`✦ ${e.title}: ${e.text}`); const w = sim.s.people.find(x => !x.away); if (w) scene.burst(w.x + .5, w.y + .5, 22); }
       else if (e.type === 'pizzaOrdered') { foley.emit('action.done'); toast(e.onTable ? `พิซซ่าร้อนๆ วางบนโต๊ะแล้ว! (${e.meals} ที่ แตะโต๊ะหยิบกินพร้อมกันได้เลย)` : `พิซซ่าร้อนๆ มาส่งแล้ว! (+${e.meals} มื้อในตู้เย็น)`); const o = e.tableId ? sim.obj(e.tableId) : null; const w = sim.s.people.find(x => !x.away); if (o) scene.burst(o.x + .5, o.y + .5, 16); else if (w) scene.burst(w.x + .5, w.y + .5, 16); }
       else if (e.type === 'mealServed') { foley.emit('action.done'); toast(e.onTable ? `${e.name} ทำมื้อใหญ่ ${e.portions} ที่วางบนโต๊ะแล้ว! ทุกคนมาหยิบกินได้เลย` : `${e.name} ทำมื้อใหญ่เก็บเข้าตู้เย็นแล้ว (+${e.portions} มื้อ)`); const o = e.tableId ? sim.obj(e.tableId) : null; if (o) scene.burst(o.x + .5, o.y + .5, 16); }
       else if (e.type === 'foodSpoiled') { foley.emit('need.warn'); toast(`อาหารที่วางทิ้งไว้บนโต๊ะบูดแล้ว! แตะโต๊ะเพื่อเก็บทิ้งนะ`, true); }

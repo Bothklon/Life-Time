@@ -305,6 +305,20 @@
           "แบร่... แค่แวะมาลอยดูว่าบ้านยังเรียบร้อยดีไหม",
           "ไม่มีใครมาคุยหน้าป้ายเลย ออกมาเดินเล่นตอนเที่ยงคืนดีกว่า"
         ]
+      },
+      "clown": {
+        "arrive": [
+          "ฮึก... ได้กลิ่นคนเศร้าแถวนี้ ตัวตลกเศร้าเลยแวะมาช่วยปลอบ (มั้ง)...",
+          "บีบจมูกปี๊บๆ... อย่าเศร้าไปเลยนะ ดูผมโยนลูกบอลตกพื้นสิ"
+        ],
+        "annoy": [
+          "โยนลูกบอลสามลูก... หล่นหมดสามลูกเลย ฮือๆ",
+          "ทำไมไม่มีใครขำมุกกระดาษเปียกของผมเลยล่ะ..."
+        ],
+        "leave": [
+          "ทุกคนอารมณ์ดีขึ้นแล้วเหรอ... งั้นผมไปหาบ้านอื่นที่เศร้ากว่านี้ก่อนนะ บ๊ายบาย",
+          "โอเคๆ นักจับตัวตลกมาแล้ว ผมยอมกลับดีๆ ก็ได้!"
+        ]
       }
     },
     "family": {
@@ -384,205 +398,459 @@
       ]
     }
   },
+  "prankCalls": [
+    { "caller": "เบอร์ไม่รู้จัก", "text": "ฮัลโหล... ตู้เย็นที่บ้านยังทำงานอยู่ไหม? ถ้างั้นรีบวิ่งไปจับมันไว้ก่อนมันวิ่งหนีนะ! ตู๊ด..." },
+    { "caller": "สายปริศนา", "text": "ใกล้ถึงเวลาแล้ว... จงเตรียมช้อนให้พร้อม (แล้วก็วางสายไปเฉยๆ)" },
+    { "caller": "เสียงกระซิบ", "text": "คุณลืมปิดก๊อกน้ำหรือเปล่า? ...อ๋อ เปล่าหรอก แค่โทรมาเช็กเฉยๆ คิกๆ" },
+    { "caller": "นักพยากรณ์ดึก", "text": "พรุ่งนี้คุณจะเจอกระดาษหนึ่งแผ่นในบ้าน... แหงล่ะ นี่มันบ้านกระดาษนี่นา!" },
+    { "caller": "เบอร์แปลกตอนดึก", "text": "ฮัลโหล ร้านพิซซ่าใช่ไหมครับ? ขอหน้ากระดาษแข็งขอบชีส... อ้าว โทรผิด!" },
+    { "caller": "เสียงหัวเราะ", "text": "ได้ยินเสียงนาฬิกาเดินไหม? ...นั่นแหละ เวลาเข้านอนของคุณหมดแล้ว ฮ่าๆ!" }
+  ],
+  "windfalls": [
+    { "title": "มรดกจากญาติห่างๆ", "text": "คุณปู่ห่างๆ ที่เคยเจอกันครั้งเดียวฝากเงินมรดกกระดาษมาให้ +{amount} บ.!" },
+    { "title": "ถูกรางวัลเลขท้าย", "text": "สลากในกระเป๋าเสื้อที่เกือบลืมซัก ดันถูกรางวัลรับทรัพย์ +{amount} บ.!" },
+    { "title": "เงินคืนภาษีบ้านกระดาษ", "text": "เทศบาลซอยส่งซองคืนภาษีค่าบำรุงบ้านมาให้ +{amount} บ.!" },
+    { "title": "โบนัสลูกบ้านดีเด่น", "text": "ชุมชนมอบรางวัลบ้านน่ารักประจำสัปดาห์ รับเงินขวัญถุง +{amount} บ.!" }
+  ],
   "events": [
     {
-      "id": "evt_bakery_rush",
-      "title": "ออร์เดอร์ขนมปังด่วน!",
-      "trigger": { "phase": "work", "job": "bakery" },
-      "body": "ลูกค้าเหมาขนมปัง 20 ก้อนก่อนร้านปิด เตาอบร้อนจี๋แต่คนไม่พอ {name} จะทำไงดี?",
+      "id": "evt_ent_stunt",
+      "title": "ฉากกระโดดน้ำแทนพระเอก",
+      "trigger": { "phase": "work", "job": "entertainment" },
+      "body": "ผู้กำกับถามว่า {name} กล้ากระโดดลงสระโฟมแทนนักแสดงนำไหม ถ้าผ่านจะได้ซีนเด่นด้วย",
       "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
       "choices": [
-        {
-          "id": "overtime",
-          "label": "ลุยอบให้ทัน",
-          "hint": "ได้เงิน +90 บ. และสกิล แต่แรงลด",
-          "effects": { "money": 90, "needs": { "energy": -18 }, "skill": { "cook": 0.4 } },
-          "result": "อบทันเส้นยาแดง! ลูกค้าให้ทิปเพิ่มอีก +90 บ. ถึงจะหมดแรงหน่อยก็คุ้ม",
-          "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" }
-        },
-        {
-          "id": "pass",
-          "label": "แบ่งงานให้เพื่อนช่วย",
-          "hint": "ได้ +35 บ. ไม่เหนื่อย ใจฟูขึ้น",
-          "effects": { "money": 35, "needs": { "social": 10 } },
-          "result": "ช่วยกันคนละครึ่งทาง เสร็จทันเวลาแบบไม่หอบ แถมได้คุยกับเพื่อนร่วมงานเพลินๆ (+35 บ.)",
-          "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" }
-        }
+        { "id": "jump", "label": "ลุยโดดเองเลย!", "hint": "ได้ +110 บ. และสกิลร่างกาย (แรงลด)", "effects": { "money": 110, "needs": { "energy": -16 }, "skill": { "body": 0.5 } }, "result": "โดดเป๊ะเทกเดียวผ่าน! ผู้กำกับปรบมือลั่นกอง พร้อมโบนัส +110 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "act", "label": "ขอโชว์บทพูดเรียกน้ำตาแทน", "hint": "ได้ +55 บ. และสกิลเสน่ห์ ไม่เหนื่อย", "effects": { "money": 55, "needs": { "social": 10 }, "skill": { "charisma": 0.5 } }, "result": "อินเนอร์มาเต็มจนทีมงานซึ้งตาม ได้ซีนโคลสอัปกับค่าขนม +55 บ.", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "skill.up" } }
       ]
     },
     {
-      "id": "evt_bakery_new_recipe",
-      "title": "ลองสูตรขนมปังกระเทียม",
-      "trigger": { "phase": "work", "job": "bakery" },
-      "body": "เจ้าของร้านชวน {name} ลองอบขนมปังกระเทียมสูตรใหม่ก่อนเปิดร้าน ถ้าอร่อยจะขึ้นป้ายเมนูแนะนำ",
+      "id": "evt_ent_ad",
+      "title": "โฆษณาน้ำผลไม้กระดาษ",
+      "trigger": { "phase": "work", "job": "entertainment" },
+      "body": "เอเจนซี่ชวน {name} ถ่ายคลิปโฆษณาน้ำส้มคั้นสั้นๆ แต่ต้องยิ้มค้าง 20 เทกติด",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "smile", "label": "ยิ้มสู้กล้องจนจบ", "hint": "ได้ +125 บ. และสกิลเสน่ห์ (สนุกนิดลด)", "effects": { "money": 125, "needs": { "fun": -10, "energy": -10 }, "skill": { "charisma": 0.4 } }, "result": "แก้มแทบเป็นตะคริวแต่โฆษณาปังมาก รับค่าตัวพิเศษ +125 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "improv", "label": "ด้นสดใส่มุกตลกหน้าตาย", "hint": "ได้ +70 บ. และสนุกขึ้นเยอะ", "effects": { "money": 70, "needs": { "fun": 14, "social": 8 } }, "result": "ลูกค้าขำก๊ากแล้วชอบเฉย! ถ่ายจบไวกว่ากำหนด (+70 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_ent_interview",
+      "title": "สัมภาษณ์สดรายการเช้า",
+      "trigger": { "phase": "work", "job": "entertainment" },
+      "body": "พิธีกรยิงคำถามชวนเหวอออกอากาศสดเรื่องชีวิตประจำวันของ {name}",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "charm", "label": "ตอบแบบอารมณ์ขันไหลลื่น", "hint": "ได้สกิลเสน่ห์เยอะ + ใจฟู +65 บ.", "effects": { "money": 65, "needs": { "social": 16 }, "skill": { "charisma": 0.65 } }, "result": "คนดูติดแฮชแท็กชมกันทั้งเมือง รายการโอนค่าออกอากาศให้ +65 บ.", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "skill.up" } },
+        { "id": "safe", "label": "ตอบสั้นๆ สุภาพแล้วขอตัวกลับ", "hint": "ได้ +40 บ. ไม่เสียแรง", "effects": { "money": 40, "needs": { "energy": 6 } }, "result": "ผ่านไปแบบเรียบร้อยไร้ดราม่า แถมได้กลับบ้านไว (+40 บ.)", "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_ent_award",
+      "title": "พรมแดงงานประกาศรางวัล",
+      "trigger": { "phase": "work", "job": "entertainment" },
+      "body": "ก่อนเดินพรมแดง ช่างภาพขอให้ {name} อยู่ถ่ายรูปเพิ่มหรือจะรีบเข้าไปกินบุฟเฟต์ในงานดี?",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "photos", "label": "โพสท่าให้ช่างภาพรัวแฟลช", "hint": "ได้ +95 บ. และสกิลเสน่ห์ (แรงลด)", "effects": { "money": 95, "needs": { "energy": -12, "social": 10 }, "skill": { "charisma": 0.5 } }, "result": "ขึ้นหน้าหนึ่งข่าวบันเทิงพรุ่งนี้แน่นอน สปอนเซอร์แจกซอง +95 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "buffet", "label": "แวบไปกินคานาเป้ในงาน", "hint": "อิ่มท้อง + สนุก +35 บ.", "effects": { "money": 35, "needs": { "hunger": 26, "fun": 12 } }, "result": "อิ่มของอร่อยฟรีทั้งงาน แถมได้เม้าท์กับดาราโต๊ะข้างๆ (+35 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_ath_final",
+      "title": "ลูกโทษนาทีสุดท้าย!",
+      "trigger": { "phase": "work", "job": "athlete" },
+      "body": "สกอร์เสมอกันก่อนหมดเวลา 10 วินาที โค้ชหันมาชี้ให้ {name} เป็นคนตัดสินเกม",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "shoot", "label": "ซัดเองเต็มข้อ!", "hint": "ได้ +120 บ. และสกิลร่างกาย (แรงลดเยอะ)", "effects": { "money": 120, "needs": { "energy": -18 }, "skill": { "body": 0.6 } }, "result": "เข้ามุมสามเหลี่ยมอย่างสวย! กองเชียร์เฮลั่นสนาม รับอัดฉีด +120 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "pass", "label": "ส่งให้เพื่อนที่ยืนโล่งกว่า", "hint": "ได้ +60 บ. และใจฟูขึ้นเยอะ", "effects": { "money": 60, "needs": { "social": 16, "fun": 10 } }, "result": "แอสซิสต์สุดคม! เพื่อนวิ่งมากอดยกทีม ชนะสวยๆ (+60 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_ath_sponsor",
+      "title": "สปอนเซอร์รองเท้าวิ่งรุ่นใหม่",
+      "trigger": { "phase": "work", "job": "athlete" },
+      "body": "แบรนด์กีฬาชวน {name} ลองใส่รองเท้ารุ่นทดลองวิ่งโชว์รอบสนามแลกค่าพรีเซนเตอร์",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "sprint", "label": "วิ่งโชว์เต็มสปีด 10 รอบ", "hint": "ได้ +105 บ. และสกิลร่างกาย (สะอาด+แรงลด)", "effects": { "money": 105, "needs": { "energy": -14, "clean": -12 }, "skill": { "body": 0.55 } }, "result": "เหงื่อท่วมแต่ภาพออกมาน่าทึ่งมาก แบรนด์จ่ายค่าตัวทันที +105 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "talk", "label": "รีวิวแบบคุยสบายๆ ริมสนาม", "hint": "ได้ +55 บ. และสกิลเสน่ห์", "effects": { "money": 55, "needs": { "social": 10 }, "skill": { "charisma": 0.45 } }, "result": "พูดรีวิวเข้าใจง่ายจนคนแห่จองรองเท้า รับค่าขนม +55 บ.", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "skill.up" } }
+      ]
+    },
+    {
+      "id": "evt_ath_camp",
+      "title": "ค่ายซ้อมพิเศษหลังเลิกงาน",
+      "trigger": { "phase": "work", "job": "athlete" },
+      "body": "โค้ชเปิดคลาสฝึกความอึดเพิ่มอีกชั่วโมง ใครอยู่ต่อได้เบี้ยเลี้ยงกับอาหารเสริม",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "train", "label": "อยู่ซ้อมต่อให้สุด", "hint": "ได้สกิลร่างกายเยอะ +75 บ. (แรงลด)", "effects": { "money": 75, "needs": { "energy": -16 }, "skill": { "body": 0.7 } }, "result": "กล้ามเนื้อตึงเปรี๊ยะแต่ฟิตขึ้นทันตา โค้ชให้เบี้ยเลี้ยง +75 บ.", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "skill.up" } },
+        { "id": "stretch", "label": "ยืดเส้นเบาๆ แล้วกินโปรตีนเชก", "hint": "อิ่มท้อง + ฟื้นแรงนิดหน่อย +30 บ.", "effects": { "money": 30, "needs": { "hunger": 18, "energy": 8 } }, "result": "ร่างกายไม่ช้ำ แถมได้แก้วเชกฟรีติดมือกลับบ้าน (+30 บ.)", "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_ath_fan",
+      "title": "เด็กๆ ขอลายเซ็นหน้าสนาม",
+      "trigger": { "phase": "work", "job": "athlete" },
+      "body": "หลังแข่งเสร็จมีเด็กๆ มายืนรอขอลายเซ็น {name} เต็มหน้าประตูสนามเลย",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "sign", "label": "อยู่เซ็นให้ครบทุกคน", "hint": "ใจฟู + สกิลเสน่ห์ +45 บ.", "effects": { "money": 45, "needs": { "social": 20, "energy": -8 }, "skill": { "charisma": 0.5 } }, "result": "เด็กๆ ยิ้มแก้มปริ สโมสรเห็นภาพน่ารักเลยแจกโบนัสภาพลักษณ์ +45 บ.", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "talk" } },
+        { "id": "wave", "label": "โบกมือยิ้มหวานแล้วรีบไปพัก", "hint": "ฟื้นแรง + สนุกขึ้น", "effects": { "needs": { "energy": 14, "fun": 10 } }, "result": "ได้พักขาไวขึ้นเยอะ พรุ่งนี้พร้อมลงสนามต่อ!", "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_biz_pitch",
+      "title": "พรีเซนต์โปรเจกต์แทนหัวหน้า",
+      "trigger": { "phase": "work", "job": "business" },
+      "body": "ไฟล์สไลด์หัวหน้าเปิดไม่ขึ้นก่อนประชุม 5 นาที ทุกคนหันมามอง {name} เป็นตาเดียว",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "wing_it", "label": "ลุยเล่าสดหน้าห้องเลย", "hint": "ได้ +115 บ. และสกิลเสน่ห์ (แรงลด)", "effects": { "money": 115, "needs": { "energy": -14 }, "skill": { "charisma": 0.6 } }, "result": "ลูกค้าตกลงเซ็นสัญญาหน้างาน! หัวหน้าเลี้ยงโบนัสพิเศษ +115 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "fix_file", "label": "กู้ไฟล์สไลด์คืนให้ทัน", "hint": "ได้ +75 บ. และสกิลความรู้", "effects": { "money": 75, "needs": { "energy": -8 }, "skill": { "wit": 0.55 } }, "result": "กู้ไฟล์กลับมาทันแบบเฉียดฉิว ประชุมราบรื่นดีมาก (+75 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "skill.up" } }
+      ]
+    },
+    {
+      "id": "evt_biz_coffee",
+      "title": "เครื่องชงกาแฟออฟฟิศพัง",
+      "trigger": { "phase": "work", "job": "business" },
+      "body": "เช้าวันจันทร์เครื่องกาแฟกลางออฟฟิศดับสนิท พนักงานทั้งชั้นเริ่มตาปรือกันหมดแล้ว",
       "juice": { "anim": "popup_open", "fx": "steam", "sfx": "ui.tap" },
       "choices": [
-        {
-          "id": "bake_new",
-          "label": "ลองอบสูตรใหม่เลย",
-          "hint": "ได้สกิลทำอาหารเยอะ + เงิน +55 บ. (แรงลด)",
-          "effects": { "money": 55, "needs": { "energy": -12 }, "skill": { "cook": 0.7 } },
-          "result": "หอมเนยกระเทียมฟุ้งไปทั้งร้าน! ลูกค้าต่อคิวซื้อหมดถาดแรกเลย (+55 บ.)",
-          "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "skill.up" }
-        },
-        {
-          "id": "stick_classic",
-          "label": "อบสูตรเดิมที่ชัวร์",
-          "hint": "ได้ +45 บ. และอิ่มท้องนิดหน่อย",
-          "effects": { "money": 45, "needs": { "hunger": 15, "fun": 6 } },
-          "result": "อบเสร็จไวแบบสบายๆ แถมได้ชิมขนมปังอุ่นๆ รองท้องก่อนกลับบ้าน (+45 บ.)",
-          "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" }
-        }
+        { "id": "buy_rounds", "label": "อาสาวิ่งซื้อกาแฟให้ทีม (30 บ.)", "hint": "เสีย 30 บ. แต่ใจฟู + สกิลเสน่ห์พุ่ง", "effects": { "money": -30, "needs": { "social": 22, "fun": 10 }, "skill": { "charisma": 0.65 } }, "result": "กลายเป็นฮีโร่ประจำชั้นทันที ทุกคนรักและช่วยงานกลับเต็มที่!", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "talk" } },
+        { "id": "fix_machine", "label": "ลองกดรีเซ็ตปลั๊กด้านหลัง", "hint": "ได้ +60 บ. และสกิลความรู้", "effects": { "money": 60, "skill": { "wit": 0.45 }, "needs": { "fun": 8 } }, "result": "แค่ปลั๊กหลวมนิดเดียว! เพื่อนร่วมงานลงขันให้ค่าซ่อมใจ +60 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } }
       ]
     },
     {
-      "id": "evt_card_commission",
-      "title": "ลูกค้าขอแก้งานด่วน",
-      "trigger": { "phase": "work", "job": "cards" },
-      "body": "ลูกค้าที่สั่งวาดโปสการ์ดอยากเปลี่ยนสีท้องฟ้าจากสีฟ้าเป็นสีส้มตอนเย็น {name} จะรับแก้ไหม?",
-      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
-      "choices": [
-        {
-          "id": "redo",
-          "label": "แก้ให้เนี๊ยบเลย",
-          "hint": "ได้ +85 บ. และสกิลศิลปะ (เหนื่อยหน่อย)",
-          "effects": { "money": 85, "needs": { "fun": -10, "energy": -10 }, "skill": { "craft": 0.5 } },
-          "result": "ลูกค้าถูกใจมาก บอกสีส้มอบอุ่นสุดๆ โอนโบนัสเพิ่มให้ทันที +85 บ.",
-          "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" }
-        },
-        {
-          "id": "keep",
-          "label": "อธิบายว่าสีเดิมสวยกว่า",
-          "hint": "ได้ +40 บ. ไม่เสียแรง",
-          "effects": { "money": 40, "needs": { "fun": 8 } },
-          "result": "ลูกค้าลองดูอีกรอบแล้วก็เห็นด้วย ประหยัดเวลาไปเยอะเลย (+40 บ.)",
-          "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" }
-        }
-      ]
-    },
-    {
-      "id": "evt_card_exhibit",
-      "title": "ร้านกาแฟชวนฝากขายลายใหม่",
-      "trigger": { "phase": "work", "job": "cards" },
-      "body": "ร้านกาแฟปากซอยอยากได้โปสการ์ดลายใหม่ไปวางโชว์หน้าเคาน์เตอร์เย็นนี้ {name} จะปั่นงานเพิ่มไหม?",
+      "id": "evt_biz_stock",
+      "title": "ข่าววงในหุ้นกระดาษ",
+      "trigger": { "phase": "work", "job": "business" },
+      "body": "เพื่อนร่วมงานกระซิบว่าหุ้นบริษัทกระดาษสาอาจพุ่งพรุ่งนี้ ชวน {name} ลองวิเคราะห์ดู",
       "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
       "choices": [
-        {
-          "id": "rush_new",
-          "label": "ปั่นลายใหม่ส่งวันนี้",
-          "hint": "ได้ +110 บ. และสกิลศิลปะ (แรงลดเยอะ)",
-          "effects": { "money": 110, "needs": { "energy": -20 }, "skill": { "craft": 0.5 } },
-          "result": "วางขายไม่ทันข้ามชั่วโมงก็มีคนเหมากลับบ้าน คุ้มค่าปวดมือสุดๆ (+110 บ.)",
-          "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" }
-        },
-        {
-          "id": "send_stock",
-          "label": "ส่งลายที่มีอยู่แล้ว",
-          "hint": "ได้ +45 บ. สบายๆ ไม่เหนื่อย",
-          "effects": { "money": 45, "needs": { "fun": 8, "social": 6 } },
-          "result": "เจ้าของร้านบอกลายเดิมก็น่ารักอยู่แล้ว แถมเลี้ยงกาแฟเย็นอีกแก้ว (+45 บ.)",
-          "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" }
-        }
+        { "id": "invest", "label": "วิเคราะห์งบแล้วแบ่งลงนิดหน่อย", "hint": "ได้กำไร +130 บ. และสกิลความรู้ (เหนื่อยคิด)", "effects": { "money": 130, "needs": { "energy": -12 }, "skill": { "wit": 0.5 } }, "result": "อ่านกราฟขาดมาก! ปิดตลาดบวกสวยๆ ได้กำไรติดมือ +130 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "skip", "label": "เก็บเงินสดไว้อุ่นใจกว่า", "hint": "สบายใจ + สนุกขึ้น +35 บ.", "effects": { "money": 35, "needs": { "fun": 12 } }, "result": "ไม่ต้องลุ้นกราฟให้ปวดหัว แถมได้ดอกเบี้ยเงินฝาก +35 บ.", "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" } }
       ]
     },
     {
-      "id": "evt_florist_bouquet",
-      "title": "ช่อดอกไม้ง้อแฟนด่วนจี๋",
-      "trigger": { "phase": "work", "job": "florist" },
-      "body": "มีลูกค้าวิ่งหน้าตื่นเข้ามาขอช่อดอกไม้ง้อแฟนก่อนร้านปิด 15 นาที {name} จะจัดแบบไหนให้?",
+      "id": "evt_biz_dinner",
+      "title": "เลี้ยงรับรองลูกค้าต่างเมือง",
+      "trigger": { "phase": "work", "job": "business" },
+      "body": "บริษัทให้ {name} พาลูกค้าไปกินมื้อเย็นหรูๆ เพื่อปิดดีลใหญ่",
+      "juice": { "anim": "popup_open", "fx": "steam", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "close_deal", "label": "คุยปิดดีลอย่างมือโปร", "hint": "ได้ +100 บ. อิ่มท้อง และสกิลเสน่ห์", "effects": { "money": 100, "needs": { "hunger": 22, "energy": -10 }, "skill": { "charisma": 0.45 } }, "result": "ทั้งอิ่มทั้งได้งาน! ดีลปิดฉลุยพร้อมค่าคอมมิชชัน +100 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "order_extra", "label": "ชวนคุยเรื่องของอร่อยแล้วห่อกลับ", "hint": "อิ่ม + ได้ของเหลือ +2 มื้อในตู้เย็น", "effects": { "leftovers": 2, "needs": { "hunger": 20, "social": 12 } }, "result": "ลูกค้าถูกใจมากแถมสั่งขนมให้ห่อกลับบ้านอีก 2 กล่อง!", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_crm_lookout",
+      "title": "เวรดูต้นทางหน้าโกดัง",
+      "trigger": { "phase": "work", "job": "crime" },
+      "body": "คืนนี้มีหมาข้างซอยเดินมาดมรองเท้า {name} ตอนกำลังซุ่มดูต้นทาง จะทำไงดี?",
       "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
       "choices": [
-        {
-          "id": "grand",
-          "label": "จัดช่อใหญ่พิเศษให้เลย",
-          "hint": "ได้ +95 บ. และสกิลทำสวน (แรงลด)",
-          "effects": { "money": 95, "needs": { "energy": -16 }, "skill": { "garden": 0.5 } },
-          "result": "ช่ออลังการจนลูกค้ายิ้มออก ให้ทิปเพิ่มพร้อมบอกว่าถ้าคืนดีจะมาอุดหนุนอีก (+95 บ.)",
-          "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" }
-        },
-        {
-          "id": "card_note",
-          "label": "จัดช่อเล็ก + ช่วยคิดคำอวยพร",
-          "hint": "ได้ +50 บ. และใจฟูขึ้น",
-          "effects": { "money": 50, "needs": { "social": 12, "fun": 6 } },
-          "result": "ลูกค้าถูกใจคำเขียนในการ์ดมาก ขอบคุณยกใหญ่ก่อนวิ่งออกไป (+50 บ.)",
-          "juice": { "anim": "sway", "fx": "sparkle", "sfx": "talk" }
-        }
+        { "id": "treat", "label": "โยนขนมปังล่อแล้วทำงานต่อ", "hint": "ได้ส่วนแบ่ง +115 บ. และสกิลร่างกาย", "effects": { "money": 115, "needs": { "energy": -12 }, "skill": { "body": 0.45 } }, "result": "เจ้าหมาเคี้ยวเพลินไม่เห่าสักแอะ งานผ่านฉลุยรับส่วนแบ่ง +115 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "pet", "label": "แอบลูบหัวหมาแล้วเปลี่ยนจุดซุ่ม", "hint": "ได้ +55 บ. และสนุก+ใจฟู", "effects": { "money": 55, "needs": { "fun": 14, "social": 10 } }, "result": "ได้เพื่อนสี่ขาเพิ่มหนึ่งตัว แถมยังทำงานจบแบบเนียนๆ (+55 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" } }
       ]
     },
     {
-      "id": "evt_florist_market",
-      "title": "ดอกไม้สดเหลือหลังปิดร้าน",
-      "trigger": { "phase": "work", "job": "florist" },
-      "body": "หลังปิดร้านยังมีดอกเดซี่สดๆ เหลืออีกกำใหญ่ {name} จะจัดการยังไงดี?",
+      "id": "evt_crm_vault",
+      "title": "ตู้เซฟรหัสหมุนรุ่นโบราณ",
+      "trigger": { "phase": "work", "job": "crime" },
+      "body": "เจอกล่องเซฟกระดาษล็อกแน่นหนา หัวหน้าแก๊งให้ {name} ลองฟังเสียงคลิกดู",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "pick", "label": "ค่อยๆ แงะอย่างใจเย็น", "hint": "ได้ +130 บ. และสกิลงานช่าง (แรงลด)", "effects": { "money": 130, "needs": { "energy": -14 }, "skill": { "craft": 0.6 } }, "result": "กริ๊ก! เปิดออกอย่างนิ่มนวล ข้างในมีคูปองทองรับส่วนแบ่ง +130 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "bail", "label": "บอกหัวหน้าว่าล็อกนี้เสี่ยงไป", "hint": "ได้ +45 บ. ปลอดภัยไม่เหนื่อย", "effects": { "money": 45, "needs": { "fun": 8 } }, "result": "หัวหน้าชมว่ารอบคอบดี ไม่โดนตำรวจซุ่มจับ (+45 บ.)", "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_crm_bribe",
+      "title": "แลกข่าวลับหลังตรอก",
+      "trigger": { "phase": "work", "job": "crime" },
+      "body": "สายข่าวเสนอขายแผนที่จุดตั้งสัญญาณกันขโมยในซอยราคา 35 บ. {name} จะซื้อไหม?",
       "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
       "choices": [
-        {
-          "id": "bring_home",
-          "label": "ซื้อกลับไปแต่งบ้าน (25 บ.)",
-          "hint": "เสีย 25 บ. แต่สนุก+ใจฟู+สนิทขึ้น",
-          "effects": { "money": -25, "needs": { "fun": 18, "social": 10 }, "bond": 4 },
-          "result": "ปักแจกันกลางบ้านแล้วห้องสว่างขึ้นทันที คนในบ้านยิ้มแก้มปริเลย",
-          "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "action.done" }
-        },
-        {
-          "id": "sell_mini",
-          "label": "มัดช่อจิ๋วขายหน้าร้าน",
-          "hint": "ได้ +60 บ. และสกิลทำสวน",
-          "effects": { "money": 60, "skill": { "garden": 0.4 }, "needs": { "energy": -8 } },
-          "result": "คนเดินผ่านตอนเย็นแวะซื้อจนหมดเกลี้ยง ได้ค่าขนมเพิ่มอีก +60 บ.",
-          "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" }
-        }
+        { "id": "buy_map", "label": "ซื้อเลย (35 บ.)", "hint": "เสีย 35 บ. แต่ได้สกิลงานช่าง+ร่างกายเยอะ", "effects": { "money": -35, "skill": { "craft": 0.55, "body": 0.45 }, "needs": { "fun": 10 } }, "result": "ข้อมูลแม่นยำสุดๆ ได้ทริกหลบเลเซอร์มาฝึกอีกเพียบ!", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "skill.up" } },
+        { "id": "bluff", "label": "แกล้งทำเป็นรู้หมดแล้ว", "hint": "ได้ +70 บ. ฟรีๆ", "effects": { "money": 70, "needs": { "social": 8 } }, "result": "สายข่าวเชื่อสนิทแถมจ่ายค่าปิดปากให้เราเฉยเลย (+70 บ.)", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } }
       ]
     },
     {
-      "id": "evt_library_kids",
-      "title": "ชั่วโมงนิทานขาดคนเล่า",
-      "trigger": { "phase": "work", "job": "library" },
-      "body": "เด็กๆ ในซอยมานั่งรอฟังนิทานกันเต็มพรม แต่พี่คนเล่าประจำลาป่วยกะทันหัน {name} จะช่วยไหม?",
+      "id": "evt_crm_rival",
+      "title": "แก๊งคู่แข่งท้าวิ่งหนีบนหลังคา",
+      "trigger": { "phase": "work", "job": "crime" },
+      "body": "แก๊งซอยข้างๆ ท้าแข่งวิ่งข้ามหลังคากระดาษใครถึงก่อนได้เงินกองกลาง",
       "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
       "choices": [
-        {
-          "id": "tell_story",
-          "label": "อาสาเล่านิทานเอง",
-          "hint": "ได้สกิลความรู้ + ใจฟู +45 บ. (แรงลด)",
-          "effects": { "money": 45, "needs": { "social": 16, "energy": -14 }, "skill": { "wit": 0.6 } },
-          "result": "ทำเสียงสัตว์ประกอบจนเด็กๆ หัวเราะลั่นห้องสมุด เหนื่อยหน่อยแต่ใจฟูสุดๆ (+45 บ.)",
-          "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "skill.up" }
-        },
-        {
-          "id": "picture_books",
-          "label": "จัดมุมหนังสือภาพให้แทน",
-          "hint": "ได้ +35 บ. สบายๆ ไม่เสียแรง",
-          "effects": { "money": 35, "needs": { "fun": 6 } },
-          "result": "เด็กๆ นั่งเปิดดูภาพกันเงียบกริบ เรียบร้อยดีไม่มีใครงอแง (+35 บ.)",
-          "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" }
-        }
+        { "id": "race", "label": "รับคำท้าวิ่งสับตีนแตก", "hint": "ได้ +110 บ. และสกิลร่างกาย (แรง+สะอาดลด)", "effects": { "money": 110, "needs": { "energy": -16, "clean": -10 }, "skill": { "body": 0.6 } }, "result": "เข้าเส้นชัยทิ้งห่างสามหลังคา! กวาดเงินเดิมพันมาเต็มๆ +110 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "truce", "label": "ชวนตั้งวงกินบะหมี่สงบศึก", "hint": "อิ่มท้อง + ใจฟู +40 บ.", "effects": { "money": 40, "needs": { "hunger": 20, "social": 14 } }, "result": "กลายเป็นพันธมิตรกันเฉย แถมแบ่งค่าขนมให้ด้วย (+40 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "talk" } }
       ]
     },
     {
-      "id": "evt_library_rare",
-      "title": "เจอตำราเก่าหลังชั้นเก็บของ",
-      "trigger": { "phase": "work", "job": "library" },
-      "body": "ตอนจัดชั้นหนังสือ {name} ไปเจอหนังสือเก่าสันปกหลุด ซุกอยู่หลังตู้เก็บของ",
+      "id": "evt_sci_potion",
+      "title": "น้ำยาเปลี่ยนสีฟองฟู่!",
+      "trigger": { "phase": "work", "job": "science" },
+      "body": "หลอดทดลองในแล็บของ {name} เริ่มมีฟองสีม่วงเรืองแสงล้นออกมา จะทำยังไงดี?",
+      "juice": { "anim": "popup_open", "fx": "steam", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "record", "label": "รีบจดสูตรและเก็บตัวอย่าง", "hint": "ได้ +110 บ. และสกิลความรู้ (สะอาดลด)", "effects": { "money": 110, "needs": { "clean": -14, "energy": -10 }, "skill": { "wit": 0.65 } }, "result": "ค้นพบสีย้อมกระดาษเรืองแสง! แล็บให้รางวัลงานวิจัย +110 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "neutralize", "label": "เทเบกกิ้งโซดาดับฟองทันที", "hint": "ได้ +55 บ. และสกิลงานช่าง ไม่เลอะ", "effects": { "money": 55, "skill": { "craft": 0.45 }, "needs": { "fun": 8 } }, "result": "ฟองยุบเรียบร้อย แล็บปลอดภัยไม่มีอะไรระเบิด (+55 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_sci_grant",
+      "title": "คณะกรรมการมาตรวจทุนวิจัย",
+      "trigger": { "phase": "work", "job": "science" },
+      "body": "วันนี้คณะกรรมการมาดูความคืบหน้าสิ่งประดิษฐ์ของ {name} แต่ต้นแบบยังต่อสายไฟไม่ครบ",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "solder", "label": "เร่งบัดกรีวงจรให้เสร็จทันเวลา", "hint": "ได้ทุน +125 บ. และสกิลงานช่าง (แรงลด)", "effects": { "money": 125, "needs": { "energy": -16 }, "skill": { "craft": 0.6 } }, "result": "เปิดสวิตช์ปุ๊บไฟติดวิบวับ! กรรมการอนุมัติทุนพิเศษ +125 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "theory", "label": "อธิบายทฤษฎีบนกระดานแทน", "hint": "ได้ +65 บ. และสกิลความรู้", "effects": { "money": 65, "skill": { "wit": 0.55 }, "needs": { "social": 8 } }, "result": "กรรมการทึ่งกับสมการบนกระดาน ผ่านฉลุยแบบไม่ต้องลุ้น (+65 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "skill.up" } }
+      ]
+    },
+    {
+      "id": "evt_sci_robot",
+      "title": "หุ่นยนต์กวาดพื้นหนีออกจากแล็บ",
+      "trigger": { "phase": "work", "job": "science" },
+      "body": "หุ่นยนต์จิ๋วที่ {name} เขียนโค้ดไว้ดันวิ่งวนไปดูดฝุ่นห้องผู้บริหาร!",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "chase", "label": "รีบวิ่งไปจับแล้วอัปเดตโค้ด", "hint": "ได้ +85 บ. และสกิลความรู้ (แรงลดหน่อย)", "effects": { "money": 85, "needs": { "energy": -10 }, "skill": { "wit": 0.5 } }, "result": "ผู้บริหารชมว่าห้องสะอาดขึ้นเยอะ แถมให้ทิปค่าพัฒนา +85 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "remote", "label": "บังคับรีโมตให้มันเต้นโชว์ซะเลย", "hint": "สนุกเยอะ + สกิลงานช่าง +45 บ.", "effects": { "money": 45, "needs": { "fun": 18, "social": 10 }, "skill": { "craft": 0.4 } }, "result": "ทั้งห้องขำกันลั่น กลายเป็นมาสคอตประจำแล็บไปแล้ว (+45 บ.)", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_sci_meteor",
+      "title": "หินอุกกาบาตจิ๋วตกหน้าแล็บ",
+      "trigger": { "phase": "work", "job": "science" },
+      "body": "เจอก้อนหินประหลาดอุ่นๆ ตกอยู่ตรงแปลงหญ้าหน้าศูนย์วิจัย {name} จะทำไงกับมัน?",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "analyze", "label": "เอาเข้ากล้องจุลทรรศน์ส่องดู", "hint": "ได้สกิลความรู้เยอะ +70 บ.", "effects": { "money": 70, "skill": { "wit": 0.7 }, "needs": { "energy": -8 } }, "result": "เจอแร่หายากจริงๆ ด้วย! ได้ตีพิมพ์บทความสั้นกับโบนัส +70 บ.", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "skill.up" } },
+        { "id": "sell_collector", "label": "ขายให้นักสะสมหน้าตึก", "hint": "ได้เงินสด +105 บ. ทันที", "effects": { "money": 105, "needs": { "fun": 10 } }, "result": "นักสะสมควักจ่ายสดทันที +105 บ. กระเป๋าตุงกลับบ้าน!", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } }
+      ]
+    },
+    {
+      "id": "evt_xtr_cliff",
+      "title": "กระโดดบันจี้จัมป์ข้ามหุบเขา",
+      "trigger": { "phase": "work", "job": "xtreme" },
+      "body": "ลมบนสะพานค่อนข้างแรง ทีมถ่ายทำถามว่า {name} พร้อมโดดโชว์ความกล้าไหม?",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "leap", "label": "โดดตีลังกาสองรอบไปเลย!", "hint": "ได้ +120 บ. สนุก + สกิลร่างกาย (แรงลด)", "effects": { "money": 120, "needs": { "fun": 16, "energy": -16 }, "skill": { "body": 0.6 } }, "result": "อะดรีนาลีนพุ่งปรี๊ด! คลิปยอดวิวทะลุล้าน รับโบนัส +120 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "check_rope", "label": "ขอตรวจเชือกให้ชัวร์ก่อนโดด", "hint": "ได้ +65 บ. และสกิลร่างกายปลอดภัย", "effects": { "money": 65, "skill": { "body": 0.45 }, "needs": { "fun": 8 } }, "result": "ปลอดภัยไว้ก่อน! ทีมงานชมว่ามืออาชีพมาก (+65 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_xtr_gadget",
+      "title": "ทดสอบร่มชูชีพพับกระดาษ",
+      "trigger": { "phase": "work", "job": "xtreme" },
+      "body": "ฝ่ายอุปกรณ์ส่งร่มร่อนรุ่นใหม่สีสดมาให้ {name} ทดลองบินลงลานกว้าง",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "fly", "label": "บินโฉบโชว์คนดูทั้งสนาม", "hint": "ได้ +100 บ. และสกิลเสน่ห์ (แรงลด)", "effects": { "money": 100, "needs": { "energy": -12, "fun": 12 }, "skill": { "charisma": 0.5 } }, "result": "ลงจอดนิ่มเหมือนขนนก คนปรบมือเกรียวกราว (+100 บ.)", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "tune", "label": "ช่วยปรับสายบังคับให้สมดุล", "hint": "ได้ +60 บ. และสกิลร่างกาย", "effects": { "money": 60, "skill": { "body": 0.5 }, "needs": { "social": 8 } }, "result": "ร่มบังคับง่ายขึ้นเยอะ ทีมช่างเลี้ยงข้าวเย็นพร้อมค่าแรง +60 บ.", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "skill.up" } }
+      ]
+    },
+    {
+      "id": "evt_xtr_drone",
+      "title": "แข่งโดรนวิบากในอุโมงค์",
+      "trigger": { "phase": "work", "job": "xtreme" },
+      "body": "ระหว่างพักเบรก เพื่อนสายเอ็กซ์ตรีมชวนลงแข่งบังคับโดรนลอดห่วงเดิมพันเล็กๆ",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "race_drone", "label": "ลงแข่งเต็มที่!", "hint": "ได้ +90 บ. และสนุกเยอะ", "effects": { "money": 90, "needs": { "fun": 20, "energy": -10 } }, "result": "บินโฉบเฉียดห่วงสุดท้ายเข้าวิน! คว้าเงินรางวัล +90 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "cheer", "label": "ช่วยพากย์ข้างสนามแทน", "hint": "ใจฟู + สกิลเสน่ห์ +45 บ.", "effects": { "money": 45, "needs": { "social": 16, "fun": 10 }, "skill": { "charisma": 0.5 } }, "result": "พากย์มันส์จนคนมุงดูเต็มลาน ได้ค่าน้ำใจ +45 บ.", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "talk" } }
+      ]
+    },
+    {
+      "id": "evt_xtr_paraglider",
+      "title": "ภารกิจลับบนหลังคารถไฟ",
+      "trigger": { "phase": "work", "job": "xtreme" },
+      "body": "ถ่ายฉากแอ็กชันบนรถไฟจำลองแต่ลมพัดหมวกของ {name} เกือบปลิวหาย!",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "catch", "label": "ม้วนตัวคว้าหมวกกลางอากาศ", "hint": "ได้ +110 บ. และสกิลร่างกาย (แรงลด)", "effects": { "money": 110, "needs": { "energy": -14 }, "skill": { "body": 0.55 } }, "result": "กล้องจับภาพทันพอดี! กลายเป็นช็อตเด็ดประจำปี (+110 บ.)", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "cool", "label": "ปล่อยปลิวแล้วทำหน้าเท่ต่อ", "hint": "ได้ +65 บ. และสกิลเสน่ห์", "effects": { "money": 65, "needs": { "fun": 10 }, "skill": { "charisma": 0.55 } }, "result": "ดูคูลเฉยเลย! ผู้กำกับบอกเทกนี้ผ่านไม่ต้องซ่อม (+65 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_med_nightshift",
+      "title": "เวรดึกห้องฉุกเฉินคิวแน่น",
+      "trigger": { "phase": "work", "job": "medicine" },
+      "body": "ตีสองแล้วแต่ยังมีคนไข้เดินหกล้มข้อเท้าแพลงมาพร้อมกันหลายคน {name} จะช่วยรับเคสเพิ่มไหม?",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "extra_shift", "label": "ช่วยพันผ้าและตรวจเพิ่มให้ครบ", "hint": "ได้ +115 บ. และสกิลความรู้ (แรงลดเยอะ)", "effects": { "money": 115, "needs": { "energy": -18 }, "skill": { "wit": 0.6 } }, "result": "คนไข้กลับบ้านได้อย่างปลอดภัยทุกคน หัวหน้าเวรให้ค่าล่วงเวลา +115 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "triage", "label": "ช่วยจัดคิวและเสิร์ฟน้ำอุ่น", "hint": "ได้ +55 บ. และใจฟู ไม่เหนื่อยมาก", "effects": { "money": 55, "needs": { "social": 14, "energy": -6 } }, "result": "บรรยากาศห้องรอตรวจผ่อนคลายขึ้นเยอะ คนไข้ยิ้มขอบคุณ (+55 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "talk" } }
+      ]
+    },
+    {
+      "id": "evt_med_clinic",
+      "title": "หน่วยตรวจสุขภาพชุมชน",
+      "trigger": { "phase": "work", "job": "medicine" },
+      "body": "โรงพยาบาลชวน {name} ออกหน่วยวัดความดันให้คุณลุงคุณป้าในซอย",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "join_clinic", "label": "ออกหน่วยตรวจให้ครบทั้งซอย", "hint": "ได้ +85 บ. สกิลความรู้ + ใจฟู", "effects": { "money": 85, "needs": { "social": 14, "energy": -10 }, "skill": { "wit": 0.5 } }, "result": "ชาวซอยฝากผลไม้กับคำขอบคุณมาเต็มตะกร้า พร้อมเบี้ยเลี้ยง +85 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "demo", "label": "สอนท่าบริหารยืดเส้นหน้าซุ้ม", "hint": "ได้ +55 บ. และสกิลร่างกาย+สนุก", "effects": { "money": 55, "needs": { "fun": 14 }, "skill": { "body": 0.5 } }, "result": "คุณลุงคุณป้ายืดเส้นตามกันอย่างคึกคัก สนุกกันทั้งซอย (+55 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "skill.up" } }
+      ]
+    },
+    {
+      "id": "evt_med_journal",
+      "title": "เคสแปลกในวารสารการแพทย์",
+      "trigger": { "phase": "work", "job": "medicine" },
+      "body": "เจอเคสคนไข้แพ้กลิ่นกระดาษใหม่ที่ไม่เคยมีในตำรา รุ่นพี่ชวน {name} ช่วยเขียนรายงาน",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "write", "label": "นั่งสรุปเคสส่งตีพิมพ์", "hint": "ได้สกิลความรู้เยอะ +95 บ. (แรงลด)", "effects": { "money": 95, "needs": { "energy": -14 }, "skill": { "wit": 0.7 } }, "result": "บทความผ่านการตีพิมพ์! ได้รับค่าเรื่องและคำชมทั้งแผนก +95 บ.", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "skill.up" } },
+        { "id": "nap_room", "label": "ขอจดย่อๆ แล้วแวะงีบห้องพักเวร", "hint": "ฟื้นแรง +35 บ.", "effects": { "money": 35, "needs": { "energy": 18 } }, "result": "ได้งีบชาร์จแบตไปครึ่งชั่วโมง ตื่นมาสมองใสปิ๊ง (+35 บ.)", "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_med_vaccine",
+      "title": "ตู้แช่ยาอุณหภูมิเริ่มสูง",
+      "trigger": { "phase": "work", "job": "medicine" },
+      "body": "ไฟตกแป๊บเดียวทำให้ตู้แช่วัคซีนร้องเตือน {name} ต้องรีบย้ายกล่องยาไปตู้สำรอง!",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "move_fast", "label": "ยกย้ายเองอย่างไว", "hint": "ได้ +100 บ. และสกิลร่างกาย (แรงลด)", "effects": { "money": 100, "needs": { "energy": -14 }, "skill": { "body": 0.5 } }, "result": "ย้ายทันก่อนยาเสียสักขวดเดียว! ผอ.โรงพยาบาลให้โบนัส +100 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "call_team", "label": "ว.เรียกทีมช่างกับพยาบาลมาช่วย", "hint": "ได้ +55 บ. ใจฟู ไม่เหนื่อย", "effects": { "money": 55, "needs": { "social": 12 } }, "result": "ช่วยกันหลายมือเสร็จใน 3 นาที ทีมเวิร์กยอดเยี่ยม (+55 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_pol_debate",
+      "title": "เวทีดีเบตงบสวนสาธารณะ",
+      "trigger": { "phase": "work", "job": "politics" },
+      "body": "คู่แข่งบนเวทีตั้งคำถามจี้เรื่องงบปลูกต้นไม้ในซอย {name} จะตอบโต้ยังไงให้ชนะใจคนฟัง?",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "speech", "label": "พูดปลุกใจด้วยวิสัยทัศน์สีเขียว", "hint": "ได้ +105 บ. และสกิลเสน่ห์เยอะ", "effects": { "money": 105, "needs": { "energy": -12, "social": 12 }, "skill": { "charisma": 0.65 } }, "result": "คนฟังลุกขึ้นปรบมือทั้งหอประชุม! คะแนนนิยมพุ่งพร้อมเบี้ยประชุม +105 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "numbers", "label": "กางตัวเลขงบจริงให้ดูชัดๆ", "hint": "ได้ +75 บ. และสกิลความรู้", "effects": { "money": 75, "skill": { "wit": 0.6 }, "needs": { "energy": -8 } }, "result": "ข้อมูลแน่นจนคู่แข่งเถียงไม่ออก สื่อชมว่าทำการบ้านมาดี (+75 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "skill.up" } }
+      ]
+    },
+    {
+      "id": "evt_pol_fundraiser",
+      "title": "งานเลี้ยงระดมทุนช่วยห้องสมุด",
+      "trigger": { "phase": "work", "job": "politics" },
+      "body": "แขกผู้ใหญ่ในงานอยากฟัง {name} เล่าแผนพัฒนาซอยระหว่างกินของว่าง",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "mingle", "label": "เดินทักทายครบทุกโต๊ะ", "hint": "ได้ +100 บ. ใจฟู + สกิลเสน่ห์", "effects": { "money": 100, "needs": { "social": 18, "energy": -12 }, "skill": { "charisma": 0.5 } }, "result": "ยอดบริจาคทะลุเป้า! คณะกรรมการมอบค่าตอบแทนพิเศษ +100 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "snacks", "label": "ชวนคุยเบาๆ ตรงโต๊ะขนม", "hint": "อิ่มท้อง + ใจฟู +45 บ.", "effects": { "money": 45, "needs": { "hunger": 22, "social": 12 } }, "result": "ได้ทั้งคอนเนกชันและอิ่มท้องสบายๆ (+45 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "talk" } }
+      ]
+    },
+    {
+      "id": "evt_pol_ribbon",
+      "title": "พิธีตัดริบบิ้นสะพานกระดาษ",
+      "trigger": { "phase": "work", "job": "politics" },
+      "body": "ถึงคิวตัดริบบิ้นเปิดสะพานใหม่ แต่กรรไกรดันติดขัดตอนกล้องกำลังถ่ายทอดสด!",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "joke", "label": "ปล่อยมุกว่าสะพานนี้แข็งแรงเกินไป!", "hint": "สนุก + สกิลเสน่ห์ +80 บ.", "effects": { "money": 80, "needs": { "fun": 14, "social": 12 }, "skill": { "charisma": 0.55 } }, "result": "นักข่าวหัวเราะชอบใจ กลายเป็นคลิปไวรัลน่ารักประจำวัน (+80 บ.)", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "money.in" } },
+        { "id": "untie", "label": "ยิ้มแล้วค่อยๆ แก้โบว์ด้วยมือ", "hint": "ได้ +55 บ. สุขุมไม่เสียแรง", "effects": { "money": 55, "needs": { "fun": 8 } }, "result": "แก้สถานการณ์ได้นุ่มนวล ชาวบ้านชมว่าใจเย็นมาก (+55 บ.)", "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_pol_bill",
+      "title": "ร่างกฎหมายเวลาปิดไฟซอย",
+      "trigger": { "phase": "work", "job": "politics" },
+      "body": "ชาวบ้านแบ่งเป็นสองฝั่งเรื่องเปิดไฟถนนทั้งคืน {name} ต้องช่วยหาทางออกกลางๆ",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "solar", "label": "เสนอติดไฟโซลาร์เซลล์ประหยัดงบ", "hint": "ได้ +95 บ. และสกิลความรู้", "effects": { "money": 95, "skill": { "wit": 0.55 }, "needs": { "energy": -10 } }, "result": "ทั้งสองฝั่งเห็นด้วยหมด! ร่างกฎหมายผ่านเอกฉันท์ (+95 บ.)", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "poll", "label": "เปิดโหวตให้ชาวซอยตัดสินเอง", "hint": "ใจฟู +45 บ. ไม่เหนื่อย", "effects": { "money": 45, "needs": { "social": 16 } }, "result": "ทุกคนพอใจที่ได้มีส่วนร่วม บรรยากาศในซอยอบอุ่นขึ้น (+45 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "talk" } }
+      ]
+    },
+    {
+      "id": "evt_law_cat",
+      "title": "แมวติดบนต้นไม้หน้าสถานี",
+      "trigger": { "phase": "work", "job": "law" },
+      "body": "มีคุณยายมาแจ้งว่าเจ้าเหมียวปีนขึ้นไปบนกิ่งไม้สูงแล้วลงไม่ได้ {name} จะช่วยยังไงดี?",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "climb", "label": "ปีนขึ้นไปอุ้มลงมาเอง", "hint": "ได้ +85 บ. สกิลร่างกาย + ใจฟู (แรงลด)", "effects": { "money": 85, "needs": { "energy": -12, "social": 14 }, "skill": { "body": 0.5 } }, "result": "อุ้มเจ้าเหมียวลงมาปลอดภัย! คุณยายให้ขนมกับค่าน้ำใจ +85 บ.", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "money.in" } },
+        { "id": "fish", "label": "ใช้ปลาทูกระดาษล่อให้ลงมาเอง", "hint": "ได้ +55 บ. และสกิลความรู้ ไม่เหนื่อย", "effects": { "money": 55, "skill": { "wit": 0.5 }, "needs": { "fun": 10 } }, "result": "เจ้าเหมียววิ่งไต่ลงมาทันควัน! แก้ปัญหาแบบฉลาดสุดๆ (+55 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_law_chase",
+      "title": "ไล่จับนักขโมยจักรยาน",
+      "trigger": { "phase": "work", "job": "law" },
+      "body": "เห็นคนปั่นจักรยานตัดหน้าป้อมตำรวจอย่างมีพิรุธ {name} จะสกัดจับทางไหนดี?",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "sprint_catch", "label": "วิ่งลัดซอยไปดักหน้า", "hint": "ได้รางวัล +115 บ. และสกิลร่างกาย (แรงลด)", "effects": { "money": 115, "needs": { "energy": -16 }, "skill": { "body": 0.6 } }, "result": "ดักหน้าทันพอดีเป๊ะ! เจ้าของจักรยานได้รถคืน สถานีให้รางวัล +115 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "radio_block", "label": "วิทยุประสานป้อมถัดไปช่วยล้อม", "hint": "ได้ +70 บ. และสกิลความรู้", "effects": { "money": 70, "skill": { "wit": 0.5 }, "needs": { "social": 8 } }, "result": "จับกุมได้นิ่มๆ โดยไม่ต้องหอบ วางแผนได้เฉียบขาดมาก (+70 บ.)", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "skill.up" } }
+      ]
+    },
+    {
+      "id": "evt_law_paperwork",
+      "title": "แฟ้มคดีค้างเต็มโต๊ะ",
+      "trigger": { "phase": "work", "job": "law" },
+      "body": "ก่อนเลิกเวรยังมีแฟ้มรายงานจราจรตั้งสูงท่วมหัว รอ {name} ช่วยจัดหมวดหมู่",
       "juice": { "anim": "popup_open", "fx": "dust_mote", "sfx": "ui.tap" },
       "choices": [
-        {
-          "id": "restore",
-          "label": "ซ่อมปกแล้วขึ้นทะเบียน",
-          "hint": "ได้ +80 บ. และสกิลความรู้ (สนุกนิดลด)",
-          "effects": { "money": 80, "skill": { "wit": 0.5 }, "needs": { "fun": -8 } },
-          "result": "หัวหน้าห้องสมุดดีใจมากเพราะหาเล่มนี้มานานแล้ว ให้โบนัสพิเศษมา +80 บ.",
-          "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" }
-        },
-        {
-          "id": "copy_recipe",
-          "label": "จดสูตรกับข้าวในเล่มกลับบ้าน",
-          "hint": "ได้สกิลทำอาหาร + สนุกขึ้น",
-          "effects": { "skill": { "cook": 0.5 }, "needs": { "fun": 12 } },
-          "result": "ข้างในมีสูตรซุปโบราณน่ากินมาก จดใส่กระดาษติดมือกลับบ้านมาด้วย",
-          "juice": { "anim": "sway", "fx": "sparkle", "sfx": "skill.up" }
-        }
+        { "id": "finish_all", "label": "อยู่เคลียร์ให้เสร็จเกลี้ยง", "hint": "ได้ +95 บ. และสกิลความรู้ (สนุกนิดลด)", "effects": { "money": 95, "needs": { "fun": -8, "energy": -10 }, "skill": { "wit": 0.6 } }, "result": "สารวัตรเดินมาเห็นโต๊ะโล่งเอี่ยม อนุมัติค่าล่วงเวลาทันที +95 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "sort_top", "label": "คัดเฉพาะคดีด่วนแล้วพักก่อน", "hint": "ได้ +45 บ. ไม่เครียด", "effects": { "money": 45, "needs": { "fun": 8 } }, "result": "งานสำคัญจบเรียบร้อย เหลือแรงกลับบ้านไปพักผ่อน (+45 บ.)", "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_law_patrol",
+      "title": "เดินตรวจตลาดเย็นในซอย",
+      "trigger": { "phase": "work", "job": "law" },
+      "body": "ระหว่างเดินตรวจตลาดเย็น แม่ค้าชวน {name} ชิมลูกชิ้นปิ้งพร้อมเล่าเบาะแสคนแปลกหน้า",
+      "juice": { "anim": "popup_open", "fx": "steam", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "listen", "label": "จดเบาะแสและทักทายชาวตลาด", "hint": "อิ่มนิดหน่อย + ใจฟู +65 บ.", "effects": { "money": 65, "needs": { "hunger": 14, "social": 16 } }, "result": "ได้ข้อมูลสำคัญช่วยป้องกันขโมย แถมได้เบี้ยเลี้ยงตรวจพื้นที่ +65 บ.", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "talk" } },
+        { "id": "direct_traffic", "label": "ช่วยโบกรถหน้าตลาดให้คล่อง", "hint": "ได้ +75 บ. และสกิลร่างกาย", "effects": { "money": 75, "skill": { "body": 0.45 }, "needs": { "energy": -8 } }, "result": "รถไม่ติดเลยสักคัน ชาวซอยบีบแตรขอบคุณกันใหญ่ (+75 บ.)", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } }
+      ]
+    },
+    {
+      "id": "evt_mil_drill",
+      "title": "ซ้อมเดินแถวกลางแดดเปรี้ยง",
+      "trigger": { "phase": "work", "job": "military" },
+      "body": "ครูฝึกสั่งทดสอบความพร้อมเดินแถวรอบค่ายเพิ่มอีก 5 รอบ {name} จะเอาไงดี?",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "lead_march", "label": "อาสานำจังหวะแถวหน้าสุด!", "hint": "ได้ +105 บ. และสกิลร่างกายเยอะ (แรง+สะอาดลด)", "effects": { "money": 105, "needs": { "energy": -16, "clean": -12 }, "skill": { "body": 0.65 } }, "result": "เสียงนับจังหวะกึกก้องเป๊ะทุกคน! ครูฝึกแจกเบี้ยเลี้ยงพิเศษ +105 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "keep_pace", "label": "เดินตามจังหวะเก็บแรงไว้", "hint": "ได้ +55 บ. ไม่หมดแรง", "effects": { "money": 55, "skill": { "body": 0.35 } }, "result": "ผ่านการฝึกแบบนิ่งๆ ไม่เป็นลมแดด (+55 บ.)", "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_mil_parade",
+      "title": "ตรวจเครื่องแบบก่อนสวนสนาม",
+      "trigger": { "phase": "work", "job": "military" },
+      "body": "ก่อนเดินสวนสนาม กระดุมเสื้อของเพื่อนข้างๆ ดันหลุดกลิ้งไปใต้โต๊ะ {name} จะช่วยไหม?",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "sew_quick", "label": "หยิบเข็มด้ายเย็บให้ทันใน 2 นาที", "hint": "ได้ +85 บ. สกิลงานช่าง + ใจฟู", "effects": { "money": 85, "needs": { "social": 14 }, "skill": { "craft": 0.55 } }, "result": "เนี้ยบกริบไม่มีใครจับได้! ผู้บังคับบัญชาชมทั้งหน่วยพร้อมโบนัส +85 บ.", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "skill.up" } },
+        { "id": "lend_pin", "label": "ให้เข็มกลัดสำรองติดแก้ขัด", "hint": "ได้ +50 บ. สบายๆ", "effects": { "money": 50, "needs": { "social": 8 } }, "result": "เอาตัวรอดไปได้สวย เพื่อนเลี้ยงน้ำเย็นหลังเลิกแถว (+50 บ.)", "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_mil_ration",
+      "title": "พ่อครัวค่ายขอคนช่วยจัดเสบียง",
+      "trigger": { "phase": "work", "job": "military" },
+      "body": "เสบียงอาหารแห้งมาส่งเต็มคันรถ โรงครัวต้องการมือดีช่วยขนเข้าคลัง",
+      "juice": { "anim": "popup_open", "fx": "steam", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "haul", "label": "ช่วยขนลังเสบียงเต็มกำลัง", "hint": "ได้ +95 บ. สกิลร่างกาย + อิ่มท้อง", "effects": { "money": 95, "needs": { "hunger": 18, "energy": -14 }, "skill": { "body": 0.5 } }, "result": "ขนเสร็จไวมาก! พ่อครัวตักแกงร้อนๆ ให้กินฟรีพร้อมเบี้ยเลี้ยง +95 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "pack_home", "label": "ช่วยเช็กสต็อกแลกเสบียงกลับบ้าน", "hint": "ได้ของเหลือ +3 มื้อในตู้เย็น +40 บ.", "effects": { "money": 40, "leftovers": 3, "needs": { "fun": 6 } }, "result": "บัญชีเป๊ะทุกกล่อง พ่อครัวแถมกับข้าวกล่องกลับบ้านอีก 3 มื้อ!", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "action.done" } }
+      ]
+    },
+    {
+      "id": "evt_mil_obstacle",
+      "title": "ซ่อมด่านฝึกข้ามสิ่งกีดขวาง",
+      "trigger": { "phase": "work", "job": "military" },
+      "body": "เชือกปีนกำแพงในสนามฝึกเริ่มเปื่อยก่อนวันทดสอบ {name} จะช่วยซ่อมหรือซ้อมด่านอื่น?",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "fix_rope", "label": "เปลี่ยนเชือกและผูกเงื่อนใหม่", "hint": "ได้ +90 บ. และสกิลงานช่างเยอะ", "effects": { "money": 90, "needs": { "energy": -10 }, "skill": { "craft": 0.65 } }, "result": "แน่นหนาปลอดภัยสุดๆ! กองร้อยมอบรางวัลช่างประจำหน่วย +90 บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "climb_test", "label": "ซ้อมวิ่งทำลายสถิติด่านอื่นแทน", "hint": "ได้ +60 บ. และสกิลร่างกาย", "effects": { "money": 60, "skill": { "body": 0.55 }, "needs": { "fun": 10, "energy": -10 } }, "result": "ทำเวลาดีที่สุดในรอบเดือน! เพื่อนในค่ายเฮลั่น (+60 บ.)", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "skill.up" } }
       ]
     },
     {

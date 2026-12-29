@@ -986,3 +986,54 @@ test('phase E: child toys (toybox, dollhouse) are childOnly and build fun + skil
   assert.ok(child.needs.fun > 70, 'dollhouse should raise child fun');
   assert.ok(child.skills.charisma > 0, 'dollhouse should train child charisma');
 });
+
+test('phase F: 52 chance cards cover all 10 Sims 1 careers with at least 4 cards each', () => {
+  const evs = data.narrative.events;
+  assert.ok(evs.length >= 50, `expected >= 50 chance cards, got ${evs.length}`);
+  const jobs = Object.keys(data.people.jobs);
+  assert.equal(jobs.length, 10);
+  for (const jobId of jobs) {
+    const matching = evs.filter(e => e.trigger?.phase === 'work' && e.trigger?.job === jobId);
+    assert.ok(matching.length >= 4, `career ${jobId} should have >= 4 chance cards, got ${matching.length}`);
+    for (const ev of matching) {
+      assert.ok(ev.title && ev.body && Array.isArray(ev.choices) && ev.choices.length >= 2);
+    }
+  }
+});
+
+test('phase F: late-night prank calls and random inheritance windfalls trigger cleanly', () => {
+  const sim = make(120);
+  sim.s.day = 3; sim.s.min = 1360; // 22:40
+  sim.drain();
+  const prank = sim.triggerPrankCall();
+  assert.ok(prank.text && prank.caller);
+  assert.ok(sim.drain().some(e => e.type === 'prankCall'));
+
+  const m0 = sim.s.money;
+  const wf = sim.triggerWindfall();
+  assert.ok(wf.amount >= 150 && wf.amount <= 550);
+  assert.equal(sim.s.money, m0 + wf.amount);
+  assert.ok(sim.drain().some(e => e.type === 'windfall' && e.amount === wf.amount));
+});
+
+test('phase F: Tragic Clown spawns on critically low mood, annoys residents, and can be dismissed', () => {
+  const sim = make(121);
+  sim.s.day = 6; sim.s.min = 600; sim.s.money = 500;
+  const p = sim.person(0);
+  // Drop all needs so mood < 30
+  for (const k of Object.keys(p.needs)) p.needs[k] = 15;
+  sim.drain();
+  sim.advance(1);
+  assert.ok(sim.s.npcs.some(n => n.role === 'clown'), 'Tragic Clown should spawn when resident mood < 30');
+  assert.ok(sim.drain().some(e => e.type === 'clownArrive'));
+
+  // Dismiss clown for 60 baht -> sends clown out and boosts fun
+  const m0 = sim.s.money, f0 = p.needs.fun;
+  const res = sim.dismissClown();
+  assert.equal(res.ok, true);
+  assert.equal(sim.s.money, m0 - 60);
+  assert.ok(p.needs.fun > f0);
+  assert.ok(sim.drain().some(e => e.type === 'clownDismissed'));
+  for (let i = 0; i < 120 && sim.s.npcs.some(n => n.role === 'clown'); i++) sim.advance(1);
+  assert.equal(sim.s.npcs.some(n => n.role === 'clown'), false, 'dismissed clown should walk out');
+});

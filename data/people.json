@@ -77,7 +77,8 @@
     "police": { "name": "คุณตำรวจ", "look": { "skin": 2, "hairColor": 0, "hair": 0, "hat": 0, "top": 5, "topColor": 7, "bottom": 0, "bottomColor": 2, "shoes": 2, "shoeColor": 1, "npcRole": "police" } },
     "firefighter": { "name": "พี่ดับเพลิง", "look": { "skin": 1, "hairColor": 0, "hair": 0, "hat": 4, "top": 5, "topColor": 0, "bottom": 0, "bottomColor": 2, "shoes": 2, "shoeColor": 1, "npcRole": "firefighter" } },
     "grim": { "name": "ยมทูตกระดาษ", "look": { "skin": 0, "hairColor": 0, "hair": 0, "hat": 0, "top": 4, "topColor": 7, "bottom": 0, "bottomColor": 2, "shoes": 2, "shoeColor": 1, "npcRole": "grim" } },
-    "ghost": { "name": "ผีเที่ยงคืน", "look": { "skin": 0, "hairColor": 4, "hair": 3, "hat": 0, "top": 3, "topColor": 6, "bottom": 0, "bottomColor": 0, "shoes": 0, "shoeColor": 0, "npcRole": "ghost" } }
+    "ghost": { "name": "ผีเที่ยงคืน", "look": { "skin": 0, "hairColor": 4, "hair": 3, "hat": 0, "top": 3, "topColor": 6, "bottom": 0, "bottomColor": 0, "shoes": 0, "shoeColor": 0, "npcRole": "ghost" } },
+    "clown": { "name": "ตัวตลกเศร้า", "look": { "skin": 0, "hairColor": 2, "hair": 3, "hat": 0, "top": 0, "topColor": 2, "bottom": 0, "bottomColor": 4, "shoes": 2, "shoeColor": 2, "npcRole": "clown" } }
   },
   "babyNames": ["ถั่วเขียว", "ขนมผิง", "ใบบัว", "ลูกพีช", "ข้าวตู", "มะพร้าว"]
 }

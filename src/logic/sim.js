@@ -792,8 +792,51 @@ export class Sim {
     this.emit('ghostArrive', { name: ghostName });
     return npc;
   }
+  spawnClown() {
+    if (this.s.npcs.some(n => n.role === 'clown')) return null;
+    const npc = this.spawnNpc('clown');
+    if (!npc) return null;
+    this.emit('clownArrive', { name: npc.name });
+    return npc;
+  }
+  dismissClown() {
+    const idx = this.s.npcs.findIndex(n => n.role === 'clown' && !n.leaving);
+    if (idx < 0) return { ok: false, reason: 'ไม่มีตัวตลกเศร้าอยู่ในบ้าน' };
+    const cost = this.data.balance.quirks?.clownDismissCost ?? 60;
+    if (this.s.money < cost) return { ok: false, reason: `เงินไม่พอ (ต้องใช้ ${cost} บ.)` };
+    this.s.money -= cost;
+    const n = this.s.npcs[idx];
+    const gate = this.data.home.gate, f = this.grid.flood(Math.round(n.x), Math.round(n.y));
+    n.leaving = true;
+    n.cur = { action: 'walk', phase: 'walk', t: 0, path: this.grid.path(f, gate.x, gate.y) };
+    for (const p of this.s.people) if (!p.away) p.needs.fun = clamp(p.needs.fun + 10);
+    this.emit('clownDismissed', { cost });
+    return { ok: true, cost };
+  }
+  triggerPrankCall() {
+    const list = this.data.narrative?.prankCalls || [];
+    const pick = list.length ? list[Math.floor(this.rand() * list.length)] : { caller: 'เบอร์ปริศนา', text: 'ฮัลโหล... ตู้เย็นที่บ้านยังทำงานอยู่ไหม? รีบไปจับมันไว้ก่อนมันวิ่งหนีนะ!' };
+    const awake = this.s.people.find(p => !p.away && p.cur?.action !== 'sleep') || this.s.people.find(p => !p.away);
+    if (awake) {
+      awake.needs.energy = clamp(awake.needs.energy - 3);
+      awake.needs.fun = clamp(awake.needs.fun + 2);
+    }
+    this.emit('prankCall', { caller: pick.caller, text: pick.text, pid: awake?.id ?? 0 });
+    return pick;
+  }
+  triggerWindfall() {
+    const q = this.data.balance.quirks || {};
+    const lo = q.windfallMin ?? 150, hi = q.windfallMax ?? 550;
+    const amount = Math.round((lo + this.rand() * (hi - lo)) / 10) * 10;
+    const list = this.data.narrative?.windfalls || [];
+    const pick = list.length ? list[Math.floor(this.rand() * list.length)] : { title: 'มรดกจากญาติห่างๆ', text: 'ได้รับเงินขวัญถุง +{amount} บ.!' };
+    this.earn(amount, 'windfall');
+    this.emit('windfall', { amount, title: pick.title, text: String(pick.text || '').replace('{amount}', amount.toLocaleString('en-US')) });
+    return { amount, title: pick.title };
+  }
   spawnBurglar() {
     if (this.s.npcs.some(n => n.role === 'burglar')) return false;
+    this.s.burglarDay = this.s.min >= 1200 ? this.s.day + 1 : this.s.day;
     const npc = this.spawnNpc('burglar');
     if (!npc) return false;
     const alarm = this.hasAlarm();
@@ -1222,7 +1265,7 @@ export class Sim {
       s.gardenerDay = s.day; this.spawnNpc('gardener');
     }
     const night = s.min >= (bg.startMin ?? 1350) || s.min < (bg.endMin ?? 240);
-    if (night && s.burglarDay !== s.day && s.people.length > 0 && s.people.every(p => p.away || (p.cur?.action === 'sleep' && p.cur.phase === 'do'))) {
+    if (night && (s.burglarDay || 0) < s.day && s.people.length > 0 && s.people.every(p => p.away || (p.cur?.action === 'sleep' && p.cur.phase === 'do'))) {
       s.burglarDay = s.day;
       if (this.rand() < (bg.chance ?? 0.14)) this.spawnBurglar();
     }
@@ -1231,6 +1274,17 @@ export class Sim {
     if (ghostHour && s.ghostDay !== s.day && (s.memorials.length > 0 || s.objects.some(o => o.type === 'tombstone')) && !s.npcs.some(n => n.role === 'ghost')) {
       s.ghostDay = s.day;
       if (this.rand() < (gh.chance ?? 0.65)) this.spawnGhost();
+    }
+    const qk = b.quirks || {};
+    const prankHour = s.min >= (qk.prankStartMin ?? 1320) || s.min < (qk.prankEndMin ?? 180);
+    if (prankHour && s.prankDay !== s.day && s.day >= 2 && s.people.some(p => !p.away) && !s.npcs.some(n => n.role === 'burglar')) {
+      s.prankDay = s.day;
+      if (this.rand() < (qk.prankChance ?? 0.14)) this.triggerPrankCall();
+    }
+    const homeFolks = s.people.filter(p => !p.away && !p.inCrisis);
+    if (homeFolks.length && s.clownDay !== s.day && !s.npcs.some(n => n.role === 'clown') && homeFolks.some(p => this.mood(p) < (qk.clownMoodBelow ?? 30))) {
+      s.clownDay = s.day;
+      this.spawnClown();
     }
     const gate = this.data.home.gate;
     const sendOut = n => {
@@ -1274,6 +1328,18 @@ export class Sim {
           const victims = s.people.filter(p => !p.away && !n.doneIds.includes(p.id));
           if (!victims.length || n.worked >= 2 || (s.min >= (gh.endMin ?? 240) && s.min < 1380)) { sendOut(n); continue; }
           const tgt = victims[Math.floor(this.rand() * victims.length)];
+          n.targetPid = tgt.id;
+          const tx = Math.round(tgt.x), ty = Math.round(tgt.y);
+          const near = this.grid.around(tx, ty).filter(([x, y]) => f.dist[this.grid.k(x, y)] >= 0 && !this.grid.solid[this.grid.k(x, y)]);
+          const dest = near[0] || [tx, ty];
+          n.cur = { action: 'walk', phase: 'walk', t: 0, path: this.grid.path(f, dest[0], dest[1]) };
+          continue;
+        }
+        if (n.role === 'clown') {
+          const home = s.people.filter(p => !p.away);
+          const recovered = home.length > 0 && home.every(p => this.mood(p) >= (qk.clownLeaveMood ?? 55));
+          if (!home.length || recovered || n.worked >= 3) { sendOut(n); continue; }
+          const tgt = home[n.worked % home.length];
           n.targetPid = tgt.id;
           const tx = Math.round(tgt.x), ty = Math.round(tgt.y);
           const near = this.grid.around(tx, ty).filter(([x, y]) => f.dist[this.grid.k(x, y)] >= 0 && !this.grid.solid[this.grid.k(x, y)]);
@@ -1331,6 +1397,15 @@ export class Sim {
             n.worked++;
             this.emit('ghostScare', { pid: tgt.id, name: tgt.name, ghostName: n.ghostName || n.name });
           }
+          n.cur = null; n.targetPid = null;
+        } else if (n.role === 'clown') {
+          const tgt = this.person(n.targetPid);
+          if (tgt && !tgt.away) {
+            tgt.needs.fun = clamp(tgt.needs.fun - (qk.clownFunDrop ?? 6));
+            tgt.needs.social = clamp(tgt.needs.social - (qk.clownSocialDrop ?? 5));
+            this.emit('clownAnnoy', { pid: tgt.id, name: tgt.name });
+          }
+          n.worked++;
           n.cur = null; n.targetPid = null;
         } else if (n.role === 'grim') {
           const tgt = this.person(n.targetPid);
@@ -1409,6 +1484,7 @@ export class Sim {
       else s.bills = { amount: v, daysLeft: b.bills.graceDays ?? 3 };
       this.emit('bill', { amount: s.bills.amount, daysLeft: s.bills.daysLeft, stage: this.billStage() });
     }
+    if (s.day >= 3 && this.rand() < (b.quirks?.windfallChance ?? 0.08)) this.triggerWindfall();
   }
   live(p, dt) {
     const s = this.s, b = this.data.balance, w = b.work, trait = this.data.people.traits[p.trait], act = p.cur?.phase === 'do' ? this.data.actions[p.cur.action] : null;
