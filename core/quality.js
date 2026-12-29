@@ -1,15 +1,15 @@
-// Automatic picture quality: when frames stay slow, draw fewer pixels. Never touches game rules.
-const FULL_GAP = 9.5; // ms: 60 and 90 Hz screens draw every frame, 120 Hz screens every second one
+// Automatic picture quality: global 30 FPS lock for steady mobile battery/thermals; scales resolution when frames drop under ~22 fps.
+export const TARGET_FPS = 30;
+const FRAME_GAP = 30; // ms: global 30 FPS cap across all devices (60/90/120 Hz)
 export const LEVELS = [
-  { resolution: 2, grain: true, gap: FULL_GAP },
-  { resolution: 1.5, grain: false, gap: FULL_GAP },
-  { resolution: 1.25, grain: false, gap: FULL_GAP },
-  { resolution: 1.25, grain: false, gap: 30, boostGap: FULL_GAP }, // steady ~30 fps idle, 60 fps on touch
-  { resolution: 1, grain: false, gap: 33, boostGap: FULL_GAP },    // saver: low-res 30 fps idle, 60 fps on touch
+  { resolution: 2, grain: true, gap: FRAME_GAP },
+  { resolution: 1.5, grain: false, gap: FRAME_GAP },
+  { resolution: 1.25, grain: false, gap: FRAME_GAP },
+  { resolution: 1, grain: false, gap: FRAME_GAP },
 ];
 // Picture modes the player can pick. 'auto' measures; the others stay on one level.
-export const MODES = { auto: null, sharp: 0, smooth: 2, saver: 4 };
-const SLOW_MS = 22;     // a median frame above this is under ~45 fps
+export const MODES = { auto: null, sharp: 0, smooth: 2, saver: 3 };
+const SLOW_MS = 44;     // a median frame above 44ms is under ~22 fps on a 30 fps target
 const WINDOW_MS = 1500;
 const MIN_FRAMES = 12;
 const SETTLE_MS = 1000; // ignore frames right after a change, a page or the first load

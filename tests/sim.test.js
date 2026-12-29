@@ -1537,15 +1537,18 @@ test('v0.8.1 visual cues, floorTap, actionProgress, and socialFeedback events', 
   assert.ok(fbEv && ['+', '++', '-', '--'].includes(fbEv.symbol), 'social finish should emit socialFeedback symbol');
 });
 
-test('v0.8.2 hybrid stop-motion 12 FPS & saver 30 FPS quality mode with touch boost', async () => {
-  const { createQuality, LEVELS, MODES } = await import('../core/quality.js');
-  assert.equal(MODES.saver, 4);
+test('v0.8.2 global 30 FPS lock & hybrid stop-motion quality modes', async () => {
+  const { createQuality, LEVELS, MODES, TARGET_FPS } = await import('../core/quality.js');
+  assert.equal(TARGET_FPS, 30);
+  assert.equal(MODES.saver, 3);
+  for (const lv of LEVELS) assert.ok(lv.gap >= 30, 'every quality level must stay locked at 30 FPS');
   let applied = null;
   const q = createQuality(lv => { applied = lv; });
-  q.setMode('saver', 100);
+  // Steady 30 FPS (33.3ms frames) in auto mode must NOT falsely downgrade resolution
+  for (let i = 0; i < 80; i++) q.sample(i * 33.3, false);
+  assert.equal(q.level.resolution, 2, 'steady 30 FPS should not trigger auto downgrade');
+  q.setMode('saver', 3000);
   assert.equal(q.mode, 'saver');
   assert.equal(applied.resolution, 1);
   assert.equal(applied.grain, false);
-  assert.ok(applied.gap >= 30 && applied.boostGap && applied.boostGap < 15, 'saver mode caps idle at ~30fps and boosts to 60fps on touch');
-  assert.equal(LEVELS[3].boostGap < 15, true, 'auto floor also supports touch boost');
 });

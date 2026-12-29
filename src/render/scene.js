@@ -261,9 +261,9 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     const [x, y] = unIso(wx, wy).map(Math.floor);
     return sim.grid.inside(x, y) ? { x, y } : null;
   }
-  const onDown = e => { if (e.button) return; stage.boost(650); host.setPointerCapture?.(e.pointerId); const [x, y] = at(e); down.set(e.pointerId, [x, y]); if (down.size === 1) { const c = cellUnder(x, y); gest = { x, y, moved: false, drag: ghostHit(x, y) && [c[0] - ghost.x, c[1] - ghost.y] }; } else if (gest) { gest.moved = true; gest.drag = false; } };
+  const onDown = e => { if (e.button) return; host.setPointerCapture?.(e.pointerId); const [x, y] = at(e); down.set(e.pointerId, [x, y]); if (down.size === 1) { const c = cellUnder(x, y); gest = { x, y, moved: false, drag: ghostHit(x, y) && [c[0] - ghost.x, c[1] - ghost.y] }; } else if (gest) { gest.moved = true; gest.drag = false; } };
   const onMove = e => {
-    const old = down.get(e.pointerId); if (!old || !gest) return; stage.boost(650); const [x, y] = at(e);
+    const old = down.get(e.pointerId); if (!old || !gest) return; const [x, y] = at(e);
     if (down.size === 2) { const other = [...down].find(([id]) => id !== e.pointerId)[1], d0 = Math.hypot(old[0] - other[0], old[1] - other[1]), d1 = Math.hypot(x - other[0], y - other[1]); zoomAt((x + other[0]) / 2, (y + other[1]) / 2, d1 / Math.max(20, d0)); pan((x - old[0]) / 2, (y - old[1]) / 2); }
     else { if (Math.hypot(x - gest.x, y - gest.y) > 9) gest.moved = true; if (gest.moved) { if (gest.drag) { const c = cellUnder(x, y); onGhost?.(Math.round(c[0] - gest.drag[0]), Math.round(c[1] - gest.drag[1])); } else pan(x - old[0], y - old[1]); } }
     down.set(e.pointerId, [x, y]);
@@ -294,7 +294,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const onUp = e => { const had = down.delete(e.pointerId); if (had && gest && !gest.moved && !down.size && e.type === 'pointerup') { const hit = pick(gest.x, gest.y), c = cellUnder(gest.x, gest.y); if (hit?.obj) popup.press(objs.get(hit.obj).sp, .6); onPick?.(hit, [Math.floor(c[0]), Math.floor(c[1])], nearestEdge(c[0], c[1])); } if (!down.size) gest = null; };
   const pan = (dx, dy) => { view.tx -= dx / view.z; view.ty -= dy / view.z; clampView(); view.x = view.tx; view.y = view.ty; };
   function zoomAt(px, py, k) { const [wx, wy] = toWorld(px, py); view.tz *= k; clampView(); view.z = view.tz; view.tx = wx - (px - view.w / 2) / view.z; view.ty = wy - (py - mid()) / view.z; clampView(); view.x = view.tx; view.y = view.ty; }
-  const onWheel = e => { e.preventDefault(); stage.boost(650); zoomAt(...at(e), Math.exp(-e.deltaY * .0012)); };
+  const onWheel = e => { e.preventDefault(); zoomAt(...at(e), Math.exp(-e.deltaY * .0012)); };
   host.addEventListener('pointerdown', onDown); host.addEventListener('pointermove', onMove); host.addEventListener('pointerup', onUp); host.addEventListener('pointercancel', onUp); host.addEventListener('wheel', onWheel, { passive: false });
 
   const roomGlow = new Sprite(lamp); roomGlow.anchor.set(.5); roomGlow.blendMode = 'add'; roomGlow.scale.set(5.4, 3); roomGlow.position.set(...iso(4.5, 4, .5)); glow.addChild(roomGlow);

@@ -1,6 +1,6 @@
 // PaperCut Core: WebGPU-first Pixi app (auto-fallback to WebGL2). The scene owns its own camera; the stage only owns the canvas.
 import { Application, UPDATE_PRIORITY } from '../vendor/pixi.min.mjs';
-import { createQuality } from './quality.js';
+import { createQuality, TARGET_FPS } from './quality.js';
 
 const COVERED_GAP = 90; // ms between draws while a sheet hides the scene
 
@@ -8,6 +8,7 @@ export async function createStage(host, { background = '#161b33', prefer = 'webg
   const app = new Application();
   const deviceRes = Math.min(window.devicePixelRatio || 1, 2);
   await app.init({ preference: prefer, background, width: host.clientWidth || 390, height: host.clientHeight || 500, antialias: false, resolution: deviceRes, autoDensity: true });
+  app.ticker.maxFPS = TARGET_FPS;
   app.canvas.setAttribute('aria-hidden', 'true');
   host.appendChild(app.canvas);
   const size = { w: 0, h: 0 };
@@ -21,14 +22,12 @@ export async function createStage(host, { background = '#161b33', prefer = 'webg
   };
   const quality = createQuality((level, save) => { resize(Math.min(deviceRes, level.resolution)); onQuality?.(level, save); }, savedQuality);
   const observer = new ResizeObserver(() => resize());
-  let lastDraw = 0, boostUntil = 0, alive = true;
+  let lastDraw = 0, alive = true;
   app.ticker.remove(app.render, app);
   app.ticker.add(() => {
     const now = performance.now(), covered = isCovered();
     quality.sample(now, covered);
-    const boosting = now < boostUntil && quality.level.boostGap;
-    const gap = covered ? COVERED_GAP : (boosting ? quality.level.boostGap : quality.level.gap);
-    if (now - lastDraw < gap) return;
+    if (covered && now - lastDraw < COVERED_GAP) return;
     lastDraw = now;
     app.render();
   }, undefined, UPDATE_PRIORITY.LOW);
@@ -40,7 +39,6 @@ export async function createStage(host, { background = '#161b33', prefer = 'webg
   return {
     app, quality, size,
     get kind() { return app.renderer.gpu ? 'webgpu' : 'webgl'; },
-    boost(ms = 650) { boostUntil = Math.max(boostUntil, performance.now() + ms); },
     start() { observer.observe(host); resize(Math.min(deviceRes, quality.level.resolution)); },
     destroy() { alive = false; observer.disconnect(); document.removeEventListener('visibilitychange', vis); app.destroy(true, { children: true }); },
   };
