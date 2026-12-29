@@ -35,12 +35,25 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
   lit.addChild(island, rugs, marks, sorted); cam.addChild(lit, glow, notes, fx);
   const stickers = createStickers(fx, { reduced });
   const view = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1, pads: { top: 110, bottom: 150 }, w: 0, h: 0 };
-  const objs = new Map(), actors = new Map(), glows = new Map();
+  const objs = new Map(), actors = new Map(), glows = new Map(), doors = new Map();
   let clock = 0, beat = -1, selected = 0, ghost = null, order = '', hidden = 0, building = false, alive = true;
 
   // ---- fixed pieces ----
   const f = H.islandFrame(home), ground = tex.sprite('island', () => H.bakeIsland(home)); ground.position.set(f.x, f.y); island.addChild(ground);
   const walls = H.lowWalls(home).map(w => { const q = frame(w.model, 0), sp = tex.sprite(w.key, () => bakeModel(w.model, 0, 3), q.ax, q.ay); sp.position.set(...iso(w.box[0], w.box[1])); sorted.addChild(sp); return { node: sp, box: w.box }; });
+  function syncDoors() {
+    for (const d of home.doors || []) {
+      const kind = sim.doorKind(d.id), key = `door|${d.id}|${kind}`;
+      let e = doors.get(d.id);
+      if (e && e.key === key) continue;
+      if (e) { e.node.destroy(); doors.delete(d.id); }
+      const p = H.doorPiece(d, kind), q = frame(p.model, 0);
+      const sp = tex.sprite(p.key, () => bakeModel(p.model, 0, 7), q.ax, q.ay);
+      sp.position.set(...iso(p.box[0], p.box[1]));
+      sorted.addChild(sp);
+      doors.set(d.id, { node: sp, box: p.box, key, d, kind });
+    }
+  }
   const ring = tex.sprite('ring', () => bakeCanvas(56, 34, g => { g.translate(28, 16); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; cut(g, oval(Math.cos(a) * 21, Math.sin(a) * 10.5, 4.6, 2.8, a), '#f6c95f', { depth: 1.4, rim: 1 }); } }), .5, .47); marks.addChild(ring);
   const tiles = new Graphics(), grid = new Graphics(); marks.addChild(grid, tiles);
   for (let x = 0; x <= home.cols; x++) grid.moveTo(...iso(x, 0)).lineTo(...iso(x, home.rows)); for (let y = 0; y <= home.rows; y++) grid.moveTo(...iso(0, y)).lineTo(...iso(home.cols, y)); grid.stroke({ width: 1, color: 0xfff8ee, alpha: .5 }); grid.visible = false;
@@ -150,7 +163,7 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     }
   }
   function sortAll() {
-    const list = [...walls];
+    const list = [...walls, ...[...doors.values()].map(d => ({ node: d.node, box: d.box }))];
     for (const e of objs.values()) if (e.sp.parent === sorted) list.push({ node: e.sp, box: e.box, id: e.o.id, rot: e.o.rot });
     if (ghost && ghost.sp.parent === sorted) list.push({ node: ghost.sp, box: boxOf(ghost, .1) });
     const riders = [];
@@ -202,7 +215,7 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     if (!alive) return;
     const dt = Math.min(.1, tk.deltaMS / 1000); clock += dt; tex.step(); popup.step(dt); stickers.step(dt);
     const b = beatAt(clock), stepped = b !== beat; beat = b;
-    if (stepped) syncObjects();
+    if (stepped) { syncDoors(); syncObjects(); }
     stepActors(b, dt, stepped);
     if (stepped) { sortAll(); const min = sim.s.min, l = lightAt(min), dk = darkAt(min); lit.tint = l; for (const s of [sky, ...hills]) if (s) s.tint = l; threads.tint = blend(l, 0xffffff, .5); sun.visible = min > 360 && min < 1110; moon.visible = !sun.visible; const up = sim.s.people.some(p => !p.away && data.actions[p.cur?.action]?.pose !== 'lie'); roomGlow.alpha += ((up ? dk * .42 : 0) - roomGlow.alpha) * .15; for (const g of glows.values()) g.alpha = dk * .85; }
     const e = 1 - Math.exp(-dt * 10); view.x += (view.tx - view.x) * e; view.y += (view.ty - view.y) * e; view.z += (view.tz - view.z) * e;
@@ -214,16 +227,16 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
   }
   stage.app.ticker.add(tick);
   stage.start();
-  syncObjects(); stepActors(0, 1, true); sortAll();
+  syncDoors(); syncObjects(); stepActors(0, 1, true); sortAll();
   return {
     get kind() { return stage.kind; }, quality: stage.quality, view, ready: () => tex.ready(), stats: () => ({ kind: stage.kind, bytes: tex.bytes, count: tex.count, fps: stage.app.ticker.FPS }),
     select(i) { selected = i; }, focus(i) { const a = actors.get(i); if (a && !a.gone) { view.tx = a.px; view.ty = a.py - 20; clampView(); } },
     build(on) { building = on; grid.visible = on; if (!on) setGhost(null); }, ghost: setGhost,
-    pads(top, bottom) { const m = mid(); view.pads = { top, bottom }; view.y += (mid() - m) / view.z; clampView(); }, home: () => reset(false), zoom: k => { view.tz *= k; clampView(); },
+    pads(top, bottom) { const m = mid(); view.pads = { top, bottom }; const dy = (mid() - m) / view.z; view.y += dy; view.ty += dy; clampView(); }, home: () => reset(false), zoom: k => { view.tz *= k; clampView(); },
     center: () => unIso(...toWorld(view.w / 2, mid())).map(Math.floor),
     unfold(id) { syncObjects(); const e = objs.get(id); if (e) popup.unfold(e.sp); }, screen(x, y, z = 0) { const [a, b] = iso(x, y, z); return [(a - view.x) * view.z + view.w / 2, (b - view.y) * view.z + mid()]; },
     say(pid, text, color) { const a = actors.get(pid); if (a) stickers.pop(text, a.px, a.py - 78, { color, size: 15 }); }, pop(text, x, y, color) { stickers.pop(text, ...iso(x, y, 1), { color, size: 16 }); }, burst(x, y, n) { stickers.burst(...iso(x, y, .6), n); }, sway: v => popup.kickAll(v),
-    reload(next) { sim = next; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncObjects(); stepActors(0, 1, true); sortAll(); },
+    reload(next) { sim = next; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncDoors(); syncObjects(); stepActors(0, 1, true); sortAll(); },
     destroy() { alive = false; stage.destroy(); },
   };
 }

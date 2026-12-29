@@ -84,6 +84,39 @@ export function lowWalls(home) {
   });
 }
 
+// Paper-cut cutaway doorway: 'door' (wood leaf + knob), 'archway' (open pillars + lintel), 'open' (low threshold).
+export function doorPiece(d, kind = 'door') {
+  const h = d.dir === 'h', H = kind === 'open' ? 0.05 : kind === 'archway' ? 0.72 : 0.60;
+  const box = h ? [d.x, d.y - T, 0, d.x + 1, d.y + T, H] : [d.x - T, d.y, 0, d.x + T, d.y + 1, H];
+  const w = box[3] - box[0], dep = box[4] - box[1];
+  const parts = [];
+  if (kind === 'open') {
+    parts.push({ b: [0.06, 0, 0, w - 0.06, dep, 0.04], c: '#e5d1ac', top0: '#f4e6c8' });
+  } else if (kind === 'archway') {
+    if (h) {
+      parts.push({ b: [0, 0, 0, 0.16, dep, 0.66], c: '#d8b98a', top0: '#f6ead0' });
+      parts.push({ b: [0.84, 0, 0, 1, dep, 0.66], c: '#d8b98a', top0: '#f6ead0' });
+      parts.push({ b: [0, 0, 0.54, 1, dep, 0.72], c: '#e7cfa6', top0: '#f8eed9' });
+    } else {
+      parts.push({ b: [0, 0, 0, w, 0.16, 0.66], c: '#d8b98a', top0: '#f6ead0' });
+      parts.push({ b: [0, 0.84, 0, w, 1, 0.66], c: '#d8b98a', top0: '#f6ead0' });
+      parts.push({ b: [0, 0, 0.54, w, 1, 0.72], c: '#e7cfa6', top0: '#f8eed9' });
+    }
+  } else {
+    const knob = (g, W, HH) => { cut(g, rect(3, 3, W - 6, HH - 6, 4, .3), '#c99768', flat); dot(g, W - 7, HH * .55, 2.2, '#f0c25c'); };
+    if (h) {
+      parts.push({ b: [0, 0, 0, 0.11, dep, 0.60], c: '#8d5a3b', top0: '#d8b98a' });
+      parts.push({ b: [0.89, 0, 0, 1, dep, 0.60], c: '#8d5a3b', top0: '#d8b98a' });
+      parts.push({ b: [0.11, 0.02, 0, 0.89, dep - 0.02, 0.55], c: '#b87f52', top0: '#e2bd8c', front: knob });
+    } else {
+      parts.push({ b: [0, 0, 0, w, 0.11, 0.60], c: '#8d5a3b', top0: '#d8b98a' });
+      parts.push({ b: [0, 0.89, 0, w, 1, 0.60], c: '#8d5a3b', top0: '#d8b98a' });
+      parts.push({ b: [0.02, 0.11, 0, w - 0.02, 0.89, 0.55], c: '#b87f52', top0: '#e2bd8c', right: knob });
+    }
+  }
+  return { key: `door|${d.id}|${kind}`, box, model: { w, d: dep, pad: 6, shade: kind === 'open' ? .2 : .45, parts } };
+}
+
 // ---- the box the house sits in ----
 const wave = (w, h, y, a, n, seed) => { const r = rng(seed); let d = `M-10 ${h + 10}V${y}`; const s = (w + 20) / n; for (let i = 0; i < n; i++) d += `q${s / 2} ${-(a * (.7 + r() * .8)) * (i % 2 ? -1 : 1)} ${s} 0`; return path(`${d}V${h + 10}Z`, -10, y - a, w + 20, h - y + a + 10); };
 export const bakeSky = (w, h) => bakeCanvas(w, h, g => {

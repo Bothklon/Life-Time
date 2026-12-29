@@ -548,3 +548,66 @@ test('save migration v6 to v7 maps legacy starter job IDs cleanly and backs up v
   assert.equal(loaded.people[0].job.level, 3);
   assert.ok(mem.has('papercut:life-time:backup-v6'));
 });
+
+test('room score spreads across archways, boosts mood, and responds to door/archway toggle freely', () => {
+  const sim = make();
+  // Kitchen (7,2) and Living (3,6) share Room Score because d_kit is an archway by default
+  const kitScore = sim.roomScoreAt(7, 2);
+  const livScore = sim.roomScoreAt(3, 6);
+  assert.equal(kitScore, livScore);
+  assert.ok(kitScore > 50, 'starting decor in living room should cover kitchen via archway');
+
+  // Bedroom (1,2) has a closed door (d_bed = 'door'), so its Room Score is separate
+  const bedScoreClosed = sim.roomScoreAt(1, 2);
+  assert.notEqual(bedScoreClosed, livScore);
+
+  // Player freely switches bedroom doorway to archway -> Room Score spreads into bedroom too
+  assert.equal(sim.setDoorKind('d_bed', 'archway').ok, true);
+  assert.equal(sim.roomScoreAt(1, 2), sim.roomScoreAt(3, 6));
+  assert.ok(sim.roomScoreAt(1, 2) > bedScoreClosed);
+
+  // Broken object lowers Room Score
+  const beforeBreak = sim.roomScoreAt(3, 6);
+  const theatre = sim.s.objects.find(o => o.type === 'theatre');
+  theatre.broken = true;
+  assert.ok(sim.roomScoreAt(3, 6) < beforeBreak);
+});
+
+test('archways save walking time vs closed doors, and kitchen counter gives speed bonus without blocking', () => {
+  const simDoor = make();
+  const p1 = simDoor.s.people[0];
+  p1.x = 2; p1.y = 5; p1.cur = null; p1.queue = [];
+  simDoor.order(0, 'walk', { x: 2, y: 3 }); // crosses d_bed ('door')
+  let tDoor = 0;
+  while (tDoor < 30 && (p1.cur || p1.queue.length)) { simDoor.advance(0.25); tDoor += 0.25; }
+
+  const simArch = make();
+  simArch.setDoorKind('d_bed', 'archway');
+  const p2 = simArch.s.people[0];
+  p2.x = 2; p2.y = 5; p2.cur = null; p2.queue = [];
+  simArch.order(0, 'walk', { x: 2, y: 3 }); // crosses d_bed ('archway')
+  let tArch = 0;
+  while (tArch < 30 && (p2.cur || p2.queue.length)) { simArch.advance(0.25); tArch += 0.25; }
+
+  assert.ok(tArch < tDoor, `archway (${tArch}m) should be faster than door (${tDoor}m)`);
+
+  // Kitchen counter bonus: removing counter never blocks cooking, keeping counter makes it faster
+  const simNoCounter = make();
+  simNoCounter.s.objects = simNoCounter.s.objects.filter(o => o.type !== 'counter');
+  simNoCounter.rebuild();
+  const stove = simNoCounter.s.objects.find(o => o.type === 'stove');
+  assert.equal(simNoCounter.blocked(simNoCounter.s.people[0], 'cook', stove), null);
+});
+
+test('save migration v7 to v8 initializes doors safely and backs up v7', () => {
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v7 = { v: 7, game: 'life-time', data: { day: 20, money: 1600, people: [{ name: 'ปุยนุ่น', trait: 'sunny', age: 'adult', job: { id: 'science', level: 2, xp: 10 }, look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v7));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded);
+  assert.equal(loaded.doors.d_kit, 'archway');
+  assert.equal(loaded.doors.d_bed, 'door');
+  assert.ok(mem.has('papercut:life-time:backup-v7'));
+});

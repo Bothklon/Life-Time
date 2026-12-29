@@ -47,5 +47,7 @@
   "burglar": { "chance": 0.08, "startMin": 1350, "endMin": 240, "reward": 400 },
   "baby": { "daysToChild": 3, "minBond": 75, "hungerDecay": 0.14, "moodDecay": 0.11, "cryBelow": 30, "neglectMax": 720 },
   "school": { "start": 480, "end": 870, "leave": 30, "carpoolWait": 60, "daysOff": [6, 0], "honorReward": 120, "grades": [{ "min": 85, "id": "A" }, { "min": 65, "id": "B" }, { "min": 45, "id": "C" }, { "min": 25, "id": "D" }, { "min": 0, "id": "F" }] },
-  "crisis": { "starveMin": 180, "rescueFee": 150, "pleadChance": 0.55 }
+  "crisis": { "starveMin": 180, "rescueFee": 150, "pleadChance": 0.55 },
+  "roomScore": { "max": 80, "moodBonus": 12, "brokenPenalty": 18 },
+  "doors": { "doorDelay": 3.5, "kitchenBonus": 0.2 }
 }

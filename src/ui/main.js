@@ -132,26 +132,36 @@ async function main() {
     showTray(`<div class="head"><h2>${esc(p.name)} · ${sim.moodName(p)}</h2>${isChild ? `<span class="grade-badge ${gradeCls}">เกรด ${grade}</span>` : `<button class="fit" data-act="jobs" ${p.away ? 'disabled' : ''}>${icon('bag', 18)}<span>${p.job ? 'เปลี่ยนงาน' : 'สมัครงาน'}</span></button>`}<button class="fit" data-act="wardrobe">${icon('hanger', 18)}<span>แต่งตัว</span></button><button class="sq" data-act="close" aria-label="ปิด">${icon('close')}</button></div>
       ${data.balance.needs.map(n => `<div class="need"><span>${n.name}</span><i><u style="width:${Math.round(p.needs[n.id])}%;background:${n.color}"></u></i><span>${Math.round(p.needs[n.id])}</span></div>`).join('')}
       <p class="note">${isChild ? '' : p.job ? `${esc(sim.jobTitle(p))} (ขั้น ${p.job.level} · ${shiftText} · งาน ${Math.round(p.job.xp)}%) · ` : ''}${esc(promoNote)}</p>
-      <div class="facts"><div><span>${isChild ? 'วัยเรียน' : 'สายงาน'}</span><b>${isChild ? `เกรด ${grade}` : (J ? J.name : 'ว่างงาน')}</b></div><div><span>เพื่อนสนิท</span><b>${sim.familyFriends()} คน</b></div>${spouseName ? `<div><span>คู่สมรส</span><b>${esc(spouseName)} ♥</b></div>` : ''}<div><span>นิสัย</span><b>${data.people.traits[p.trait].name}</b></div><div><span>${sim.bondName()}</span><b>${Math.round(sim.s.bond)}</b></div>${Object.entries(data.balance.skills).map(([k, n]) => `<div><span>${n}</span><b>${Math.floor(p.skills[k])}</b></div>`).join('')}</div>`);
+      <div class="facts"><div><span>${isChild ? 'วัยเรียน' : 'สายงาน'}</span><b>${isChild ? `เกรด ${grade}` : (J ? J.name : 'ว่างงาน')}</b></div><div><span>ความสวยห้อง</span><b>${sim.roomScoreAt(p.x, p.y)}% (+${Math.round((sim.roomScoreAt(p.x, p.y) / 100) * (data.balance.roomScore?.moodBonus ?? 12))})</b></div><div><span>เพื่อนสนิท</span><b>${sim.familyFriends()} คน</b></div>${spouseName ? `<div><span>คู่สมรส</span><b>${esc(spouseName)} ♥</b></div>` : ''}<div><span>นิสัย</span><b>${data.people.traits[p.trait].name}</b></div><div><span>${sim.bondName()}</span><b>${Math.round(sim.s.bond)}</b></div>${Object.entries(data.balance.skills).map(([k, n]) => `<div><span>${n}</span><b>${Math.floor(p.skills[k])}</b></div>`).join('')}</div>`);
   }
 
   // ---- decorating ----
   const T = id => data.catalog.items[id];
-  function startBuild() { closeTray(); build = { group: 'rest', g: null, was: speed }; speed = 0; scene.build(true); buildTray(); scene.home(); refresh(); }
+  const DOOR_LABELS = { door: 'ประตูบานเปิด', archway: 'ซุ้มประตู', open: 'เปิดโล่ง' };
+  function startBuild() { closeTray(); build = { group: 'rest', g: null, door: null, was: speed }; speed = 0; scene.build(true); buildTray(); scene.home(); refresh(); }
   function endBuild() { speed = build.was; build = null; scene.build(false); closeTray(); scene.home(); save(); refresh(); }
   function buildTray() {
     const b = build, g = b.g, t = g && T(g.type), note = g && data.narrative?.catalogNotes?.[g.type];
-    const html = g
-      ? `<div class="head"><h2>${t.name}</h2><b>${g.id ? `ขายได้ ${baht(sim.sellPrice(sim.obj(g.id)))}` : `ราคา ${baht(t.price)}`}</b></div><p class="note ${g.ok ? '' : 'bad'}">${g.ok ? (note || 'ลากชิ้นงานหรือแตะพื้นเพื่อย้าย') : g.reason}</p><div class="row"><button class="sq" data-act="rotate" aria-label="หมุน">${icon('turn')}</button>${g.id ? '<button data-act="sell">ขาย</button>' : ''}<button data-act="drop">ยกเลิก</button><button class="main" data-act="place" ${g.ok ? '' : 'disabled'}>${g.id ? 'วางตรงนี้' : 'ซื้อและวาง'}</button></div>`
-      : `<div class="head"><h2>แต่งบ้าน</h2><b>มี ${baht(sim.s.money)}</b><button class="main" data-act="endBuild">เสร็จแล้ว</button></div><div class="tabs">${data.catalog.groups.map(x => `<button data-act="group" data-id="${x.id}" aria-pressed="${x.id === b.group}">${x.name}</button>`).join('')}</div><div class="shelf">${Object.entries(data.catalog.items).filter(([, i]) => i.group === b.group).map(([id, i]) => `<button data-act="item" data-id="${id}" class="${i.price > sim.s.money ? 'poor' : ''}"><canvas data-item="${id}"></canvas>${i.name}<small>${baht(i.price)}</small></button>`).join('')}</div><p class="note">แตะของในบ้านเพื่อย้าย หมุน หรือขาย</p>`;
+    const doorDef = b.door ? (data.home.doors || []).find(d => d.id === b.door) : null;
+    const html = doorDef
+      ? `<div class="head"><h2>${esc(doorDef.name)}</h2><button data-act="dropDoor">กลับ</button></div><p class="note">สลับได้อิสระฟรี: <b>ซุ้มประตู/เปิดโล่ง</b> เดินทะลุทันทีและแชร์ค่าความสวยห้องข้ามโซน · <b>ประตูบานเปิด</b> แยกโซนห้อง (หยุดเปิด ~4 น.)</p><div class="slots">${Object.entries(DOOR_LABELS).map(([k, label]) => `<button data-act="setDoor" data-id="${doorDef.id}" data-k="${k}" aria-pressed="${sim.doorKind(doorDef.id) === k}">${label}</button>`).join('')}</div>`
+      : g
+        ? `<div class="head"><h2>${t.name}</h2><b>${g.id ? `ขายได้ ${baht(sim.sellPrice(sim.obj(g.id)))}` : `ราคา ${baht(t.price)}`}</b></div><p class="note ${g.ok ? '' : 'bad'}">${g.ok ? (note || 'ลากชิ้นงานหรือแตะพื้นเพื่อย้าย') : g.reason}</p><div class="row"><button class="sq" data-act="rotate" aria-label="หมุน">${icon('turn')}</button>${g.id ? '<button data-act="sell">ขาย</button>' : ''}<button data-act="drop">ยกเลิก</button><button class="main" data-act="place" ${g.ok ? '' : 'disabled'}>${g.id ? 'วางตรงนี้' : 'ซื้อและวาง'}</button></div>`
+        : `<div class="head"><h2>แต่งบ้าน</h2><b>มี ${baht(sim.s.money)}</b><button data-act="doors">ประตู/ซุ้ม</button><button class="main" data-act="endBuild">เสร็จแล้ว</button></div><div class="tabs">${data.catalog.groups.map(x => `<button data-act="group" data-id="${x.id}" aria-pressed="${x.id === b.group}">${x.name}</button>`).join('')}</div><div class="shelf">${Object.entries(data.catalog.items).filter(([, i]) => i.group === b.group).map(([id, i]) => `<button data-act="item" data-id="${id}" class="${i.price > sim.s.money ? 'poor' : ''}"><canvas data-item="${id}"></canvas>${i.name}<small>${baht(i.price)}${i.decor ? ` · ★${i.decor}` : ''}</small></button>`).join('')}</div><p class="note">แตะของในบ้านเพื่อย้าย หมุน หรือขาย</p>`;
     showTray(html);
     for (const c of tray.querySelectorAll('canvas:not([data-done])')) { c.dataset.done = 1; thumb(c, c.dataset.item); }
+  }
+  function doorsSheet() {
+    open(`${head('ประตู & ซุ้มประตู (ปรับได้อิสระ)')}<p class="note"><b>ซุ้มประตู / เปิดโล่ง</b>: เดินทะลุทันทีไม่เสียเวลาเปิดประตู และกระจายค่าความสวยงามห้อง (Room Score) เชื่อมถึงกัน · <b>ประตูบานเปิด</b>: แยกโซนห้องเป็นส่วนตัว</p><div class="mem">${(data.home.doors || []).map(d => {
+      const cur = sim.doorKind(d.id);
+      return `<div><span><b>${esc(d.name)}</b><small>ปัจจุบัน: ${DOOR_LABELS[cur]}</small></span><div class="slots">${Object.entries(DOOR_LABELS).map(([k, label]) => `<button data-act="setDoor" data-id="${d.id}" data-k="${k}" aria-pressed="${cur === k}">${label}</button>`).join('')}</div></div>`;
+    }).join('')}</div>`);
   }
   function thumb(c, id) { const m = model(MODELS.includes(id) ? id : 'lamp', id === 'plot' ? { stage: 3 } : {}), f = frame(m, 0), k = Math.min(100 / f.w, 74 / f.h), r = 2.5, g = (c.width = 100 * r, c.height = 74 * r, c.getContext('2d')); g.scale(r * k, r * k); g.translate(-f.x + (100 / k - f.w) / 2, -f.y + (74 / k - f.h) / 2); drawModel(g, m, 0); }
   function setGhost(g) { if (g) { const f = sim.canPlace(g.type, g.x, g.y, g.rot, g.id || 0); g.ok = f.ok; g.reason = f.reason; if (f.ok && !g.id && sim.s.money < T(g.type).price) { g.ok = false; g.reason = 'เงินไม่พอ'; } } build.g = g; scene.ghost(g); buildTray(); }
   function moveGhost(x, y) { const g = build?.g; if (!g) return; const [w, d] = footprint(T(g.type).w, T(g.type).d, g.rot); x = Math.max(0, Math.min(data.home.cols - w, x)); y = Math.max(0, Math.min(data.home.rows - d, y)); if (x !== g.x || y !== g.y) setGhost({ ...g, x, y }); }
   function freeSpot(type) { const [cx, cy] = scene.center(); let best = null; for (let rot = 0; rot < 4; rot += 3) for (let y = 0; y < data.home.rows; y++) for (let x = 0; x < data.home.cols; x++) { const d = Math.abs(x - cx) + Math.abs(y - cy) + rot * .1; if ((!best || d < best.d) && sim.canPlace(type, x, y, rot).ok) best = { x, y, rot, d }; } return best || { x: 4, y: 6, rot: 0 }; }
-  function buildTap(hit, cell) { if (build.g) return moveGhost(...cell); if (hit?.obj) { const o = sim.obj(hit.obj); setGhost({ id: o.id, type: o.type, x: o.x, y: o.y, rot: o.rot }); } }
+  function buildTap(hit, cell) { if (build.g) return moveGhost(...cell); if (hit?.door) { build.door = hit.door; return buildTray(); } if (hit?.obj) { build.door = null; const o = sim.obj(hit.obj); setGhost({ id: o.id, type: o.type, x: o.x, y: o.y, rot: o.rot }); } }
   function place() { const g = build.g, r = g.id ? sim.move(g.id, g.x, g.y, g.rot) : sim.buy(g.type, g.x, g.y, g.rot); if (!r.ok) return toast(r.reason, true); const id = g.id || r.id; setGhost(null); scene.unfold(id); const o = sim.obj(id); scene.burst(o.x + .5, o.y + .5, 10); events(); save(); buildTray(); }
 
   // ---- pages ----
@@ -319,7 +329,9 @@ async function main() {
       scene.burst(p.x + .5, p.y + .5, 14);
       events(); save(); toast(`เปลี่ยนชุดให้${p.name}แล้ว`);
     },
-    build: startBuild, endBuild, group: d => { build.group = d.id; buildTray(); tray.querySelector('.shelf').scrollLeft = 0; }, item: d => setGhost({ type: d.id, ...freeSpot(d.id) }), drop: () => setGhost(null), place,
+    build: startBuild, endBuild, doors: doorsSheet, dropDoor: () => { build.door = null; buildTray(); },
+    setDoor: d => { const r = sim.setDoorKind(d.id, d.k); if (!r.ok) return toast(r.reason, true); toast(`เปลี่ยนเป็น${DOOR_LABELS[d.k]}แล้ว`); save(); if (sheet.open) doorsSheet(); else if (build) buildTray(); },
+    group: d => { build.group = d.id; buildTray(); tray.querySelector('.shelf').scrollLeft = 0; }, item: d => setGhost({ type: d.id, ...freeSpot(d.id) }), drop: () => setGhost(null), place,
     rotate: () => { const g = build.g; setGhost({ ...g, rot: (g.rot + 1) % 4 }); const n = build.g, [w, h] = footprint(T(n.type).w, T(n.type).d, n.rot); moveGhost(Math.min(n.x, data.home.cols - w), Math.min(n.y, data.home.rows - h)); },
     sell: () => { const id = build.g.id, v = sim.sell(id); setGhost(null); toast(`ขายแล้ว ได้ ${baht(v)}`); events(); save(); },
     resume: enter, new: () => { draft = { i: 0, back: false, list: structuredClone(data.people.start) }; creator(); },

@@ -15,6 +15,12 @@
     { "dir": "h", "x": 0, "y": 8, "len": 5 }, { "dir": "h", "x": 6, "y": 8, "len": 3 }
   ],
   "windows": [{ "wall": "h", "at": 1.5 }, { "wall": "h", "at": 7.5 }, { "wall": "v", "at": 2.4 }, { "wall": "v", "at": 6 }],
+  "doors": [
+    { "id": "d_bed", "name": "ทางเข้าห้องนอน", "dir": "h", "x": 2, "y": 4, "kind": "door" },
+    { "id": "d_bath", "name": "ทางเข้าห้องน้ำ", "dir": "h", "x": 4, "y": 4, "kind": "door" },
+    { "id": "d_kit", "name": "ทางเชื่อมครัว–นั่งเล่น", "dir": "h", "x": 6, "y": 4, "kind": "archway" },
+    { "id": "d_front", "name": "ประตูหน้าบ้าน", "dir": "h", "x": 5, "y": 8, "kind": "door" }
+  ],
   "objects": [
     { "type": "bed", "x": 0, "y": 0, "rot": 0 }, { "type": "bed", "x": 2, "y": 0, "rot": 0 }, { "type": "lamp", "x": 1, "y": 0, "rot": 0 },
     { "type": "wardrobe", "x": 3, "y": 0, "rot": 0 },
