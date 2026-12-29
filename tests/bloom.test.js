@@ -18,7 +18,7 @@ test('mood flower: petals are spread evenly when open and hang lower when wilted
 test('mood flower: good moods are fully open, low is smaller and greyer, only a crisis tips over', () => {
   const [joy, calm, dull, wilt] = BLOOMS;
   for (const b of [joy, calm]) assert.deepEqual([b.droop, b.lean, b.shut, b.grey], [0, 0, 1, 0]);
-  assert.ok(dull.size < calm.size && dull.shut < 1 && dull.grey > 0 && dull.lean === 0);
+  assert.ok(joy.size === calm.size && dull.size < calm.size && dull.size >= .75 && wilt.size > calm.size && dull.shut < 1 && dull.grey > 0 && dull.lean === 0);
   assert.ok(wilt.lean > 0 && wilt.droop > dull.droop);
   assert.equal(LOW, .25);
 });

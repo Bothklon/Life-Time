@@ -43,7 +43,7 @@ export function createThoughtCues(layer, { tex, makeIcon, reduced = () => false,
       ic.y = -28; ic.scale.set(.78);
       node.addChild(disc, ic);
       layer.addChild(node);
-      active.set(pid, { node, kind, icon, t: 0, duration });
+      active.set(pid, { node, ic, kind, icon, t: 0, duration });
     },
     has(pid) { return active.has(pid); },
     clear() { for (const pid of [...active.keys()]) remove(pid); },
@@ -59,7 +59,7 @@ export function createThoughtCues(layer, { tex, makeIcon, reduced = () => false,
         const fade = Math.min(1, (c.duration - qt) * 3.5);
         c.node.scale.set(0.8 + pop * 0.2);
         c.node.alpha = fade;
-        c.node.position.set(pos.x, pos.y);
+        c.node.position.set(pos.x, pos.y); c.node.rotation = pos.tilt || 0; c.ic.rotation = -c.node.rotation;
       }
     },
   };

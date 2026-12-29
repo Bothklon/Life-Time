@@ -49,7 +49,16 @@ async function living({ J, ok, press, hit, at, b, audit, shot, cam }) {
   await hit(...await at(...kitchen, 1)); ok('แตะตู้เย็นแล้วเห็นรายการงาน', await J('!document.querySelector("#tray").hidden')); await audit('รายการงาน'); await shot('actions');
   await press('.acts button:not([disabled])'); await sleep(300); ok('คิวงานไม่ทับปุ่มกล้อง', await J('document.querySelector(".queue button")!==null&&[...document.querySelectorAll("#cam .pill")].every(e=>e.getBoundingClientRect().bottom<=document.querySelector("#dock .queue").getBoundingClientRect().top)')); ok('รับคำสั่งเข้าคิว', await J('(p=>Boolean(p.cur&&!p.cur.auto||p.queue.length))(life.sim.person(0))'));
   await hit(...await at(5.5, 9.4)); ok('แตะพื้นแล้วสั่งเดิน', await J('(p=>[p.cur,...p.queue].some(c=>c?.action==="walk"))(life.sim.person(0))'));
-  const n = await J('life.sim.person(0).queue.length'); await press('.queue button:last-child'); ok('ยกเลิกคิวได้', await J('life.sim.person(0).queue.length') < n || n === 0);
+  const n = await J('life.sim.person(0).queue.length'); await sleep(300); await press('.queue button:last-child'); ok('ยกเลิกคิวได้', await J('life.sim.person(0).queue.length') < n || n === 0);
+  // งานที่กดอยู่จบพอดีก่อนยกนิ้ว: งานถัดไปต้องไม่โดนลบแทน แล้วแตะสองทีติดต้องลบแค่งานเดียว
+  await J(`(()=>{const S=life.sim,p=S.person(0);document.querySelector('[data-v="0"]').click();p.queue.length=0;S.stop(p);for(let i=0;i<30&&p.queue.length<4;i++)S.floorTap(0,2+i%5,6+i%3);S.begin(p,p.queue.shift())})()`); await sleep(500);
+  const ids = () => J('life.sim.person(0).queue.map(q=>q.tid)'), q0 = await ids(), spot = i => J(`(r=>[r.left+20,r.top+r.height/2])(document.querySelectorAll('.queue button')[${i}].getBoundingClientRect())`);
+  const p0 = await spot(0); await b.touch('touchStart', [p0]); await J('(()=>{const S=life.sim,p=S.person(0);S.stop(p);S.begin(p,p.queue.shift())})()'); await sleep(350); await b.touch('touchEnd', []); await sleep(300);
+  ok('งานจบระหว่างกดยกเลิก งานถัดไปไม่โดนลบ', q0.length === 3 && await J('life.sim.person(0).cur?.tid') === q0[0] && (await ids()).join() === q0.slice(1).join(), JSON.stringify([q0, await ids()]));
+  await sleep(200); await J('document.querySelectorAll(".queue button")[1].click();document.querySelectorAll(".queue button")[1].click()'); ok('แตะยกเลิกสองทีติด ลบแค่งานที่แตะ', (await ids()).join() === String(q0[2]), JSON.stringify([q0, await ids()]));
+  await J(`document.querySelector('[data-v="1"]').click()`);
+  await J(`(()=>{const S=life.sim,p=S.person(0);for(let i=0;i<30&&p.queue.length<5;i++)S.floorTap(0,2+i%5,6+i%3)})()`); await sleep(600);
+  ok('คิวเต็ม 5 งานไม่ทับปุ่มกล้องหรือปุ่มเลือกคน', await J('(r=>life.sim.person(0).queue.length===5&&[...document.querySelectorAll("#cam .pill")].every(e=>e.getBoundingClientRect().bottom<=r.top)&&[...document.querySelectorAll(".queue button")].every(e=>e.getBoundingClientRect().bottom<=document.querySelector(".chip").getBoundingClientRect().top))(document.querySelector("#dock .queue").getBoundingClientRect())')); await shot('queue-full');
   await J(`(()=>{const [a,b]=life.sim.s.people;for(const p of [a,b]){p.queue.length=0;p.cur=null;p.on=null}a.x=3;a.y=6;b.x=5;b.y=7})()`); await sleep(700);
   await J(`document.querySelector('[data-v="0"]').click()`); await sleep(400);
   const p = await J('(p=>[p.x+.5,p.y+.5])(life.sim.person(1))'); await hit(...await at(...p, 1)); ok('แตะอีกคนแล้วเห็นวิธีคุย', await J('document.querySelectorAll("#tray .acts button").length') >= 3); await audit('คุยกัน');

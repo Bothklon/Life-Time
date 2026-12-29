@@ -1848,13 +1848,21 @@ export class Sim {
     }
     return { ...this.order(pid, 'walk', { x, y }), kind: 'walk' };
   }
+  // Every task keeps one id from the queue until it ends, so a button always means the same task. Ids live only in memory.
+  taskId(task) { return task.tid ??= this.lastTid = (this.lastTid || 0) + 1; }
+  cancelTask(pid, tid) {
+    const p = this.person(pid); if (!p || !tid) return false;
+    if (p.cur?.tid === tid) { this.stop(p); return true; }
+    const i = p.queue.findIndex(q => q.tid === tid); if (i < 0) return false;
+    p.queue.splice(i, 1); return true;
+  }
   cancel(pid, index) { const p = this.person(pid); if (index < 0) { if (p.cur) this.stop(p); } else p.queue.splice(index, 1); }
   stop(p, requeue = false) {
     const c = p.cur; if (!c) return;
     const wasSleep = c.action === 'sleep';
     p.cur = null; p.on = null; p.idle = 0;
     if (wasSleep && p.outfitSlot === 'sleep') this.wearSlot(p.id, 'everyday', true);
-    if (requeue && !c.auto && !c.lead && c.phase !== undefined) p.queue.unshift({ action: c.action, obj: c.obj, person: c.person, x: c.x, y: c.y, auto: false });
+    if (requeue && !c.auto && !c.lead && c.phase !== undefined) p.queue.unshift({ action: c.action, obj: c.obj, person: c.person, x: c.x, y: c.y, auto: false, tid: c.tid });
     p.x = Math.round(p.x); p.y = Math.round(p.y);
     const mate = c.mate !== undefined ? this.person(c.mate) : null;
     if (mate?.cur?.mate === p.id) { mate.cur = null; mate.on = null; mate.idle = 0; }

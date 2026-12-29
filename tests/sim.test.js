@@ -1554,3 +1554,15 @@ test('v0.8.2 global 30 FPS lock & hybrid stop-motion quality modes', async () =>
   assert.equal(applied.resolution, 1);
   assert.equal(applied.grain, false);
 });
+test('cancel removes the task that was tapped, also after the queue moved', () => {
+  const s = make(6), p = s.person(0); s.stop(p); p.queue = [];
+  const spots = []; s.grid.flood(5, 9).dist.forEach((d, k) => { if (d > 0 && spots.length < 4) spots.push(k); });
+  for (const k of spots) assert.ok(s.order(0, 'walk', { x: k % s.grid.cols, y: Math.floor(k / s.grid.cols) }).ok);
+  const [a, b, c, d] = p.queue.map(q => s.taskId(q)); assert.equal(new Set([a, b, c, d]).size, 4);
+  assert.ok(s.begin(p, p.queue.shift())); assert.equal(p.cur.tid, a, 'the id follows the task out of the queue');
+  s.stop(p); assert.ok(s.begin(p, p.queue.shift()));
+  assert.equal(s.cancelTask(0, a), false, 'a finished task cancels nothing'); assert.equal(p.cur.tid, b); assert.deepEqual(p.queue.map(q => q.tid), [c, d]);
+  assert.ok(s.cancelTask(0, d)); assert.deepEqual(p.queue.map(q => q.tid), [c]);
+  s.stop(p, true); assert.deepEqual(p.queue.map(q => q.tid), [b, c], 'a paused task keeps its id');
+  assert.ok(s.begin(p, p.queue.shift())); assert.ok(s.cancelTask(0, b)); assert.equal(p.cur, null); assert.equal(s.cancelTask(0, undefined), false);
+});

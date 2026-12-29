@@ -176,6 +176,30 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const shadeTex = bakeCanvas(40, 22, g => { softPoly(g, Array.from({ length: 16 }, (_, i) => [20 + Math.cos(i * .3927) * 12, 11 + Math.sin(i * .3927) * 5]), .55, 5); });
   const iconTex = (id, col = '#7a3f34') => tex.sprite(`icon|${id}|${col}`, () => bakeCanvas(24, 24, g => { g.strokeStyle = col; g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(ICONS[id] || ICONS.star)); }, 4), .5, .5);
   const bloom = createBloom(notes, { tex, petals: data.balance.needs, mins: data.balance.moods.map(m => m.min), reduced, stopMotion });
+  notes.sortableChildren = true; bloom.node.zIndex = 1;
+  // The flower keeps its place right above the head. A bubble that would touch it leans to the free side instead.
+  // Places for a thought bubble around its owner: [dx, dy, tilt]. The first free one wins.
+  const SPOTS = [[0, 0, 0], [27, 14, .5], [-27, 14, -.5], [16, 43, 1.3], [-16, 43, -1.3]];
+  const over = (x, y, x2, y2, r) => Math.max(0, r - Math.hypot(x - x2, y - y2));
+  function bubbleSpot(a, id, up) { // keeps clear of the flower, of faces and of other bubbles
+    const now = performance.now(), f = actors.get(selected), flower = f && !f.gone && !building, fresh = now - (a.bAt ?? -1e9) < 250;
+    let best = 0, low = 1e9;
+    for (let n = 0; n < SPOTS.length; n++) {
+      const [dx, dy, r] = SPOTS[n], x = a.px + dx + Math.sin(r) * 23, y = a.py - up + dy - Math.cos(r) * 23;
+      let c = n ? n < 3 ? 2 : 4 : 0; if (fresh && n === a.bSpot) c -= 5; // stay, so that it does not flip back and forth
+      if (flower) c += over(x, y, f.px, f.py - (f.lying ? 48 : 90), 34) * 2;
+      for (const [i, o] of actors) {
+        if (o.gone) continue;
+        c += over(x, y, o.px, o.py - (o.lying ? 16 : 44), 30) * (i === id ? 1 : 2);
+        if (i !== id && now - (o.bAt ?? -1e9) < 250) c += over(x, y, o.bX, o.bY, 30);
+      }
+      if (c < low) { low = c; best = n; }
+    }
+    const [dx, dy, r] = SPOTS[best], k = fresh && !reduced() ? .2 : 1;
+    a.bSpot = best; a.bAt = now; a.bX = a.px + dx + Math.sin(r) * 23; a.bY = a.py - up + dy - Math.cos(r) * 23;
+    a.oX = (a.oX ?? 0) + (dx - (a.oX ?? 0)) * k; a.oY = (a.oY ?? 0) + (dy - (a.oY ?? 0)) * k; a.oR = (a.oR ?? 0) + (r - (a.oR ?? 0)) * k;
+    return { x: a.px + a.oX, y: a.py - up + a.oY, tilt: a.oR };
+  }
   const cues = createThoughtCues(notes, { tex, makeIcon: iconTex, reduced, stopMotion });
   function spot(p) { // where the paper feet go, plus the piece of furniture to sort against
     const c = p.cur, o = c?.phase === 'do' && c.obj !== undefined ? sim.obj(c.obj) : null;
@@ -220,8 +244,9 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       const iconKey = baseIcon ? `${baseIcon}|${iconCol}` : '';
       const hasCue = cues.has(p.id);
       a.bub.visible = Boolean(baseIcon) && !p.away && !hasCue;
-      a.bub.position.set(a.px, a.py - (lying ? 26 : p.age === 'child' ? 54 : 66));
+      if (a.bub.visible) { const q = bubbleSpot(a, p.id, lying ? 26 : p.age === 'child' ? 54 : 66); a.bub.position.set(q.x, q.y); a.bub.rotation = q.tilt; }
       if (baseIcon && iconKey !== a.icon) { const n = iconTex(baseIcon, iconCol); n.y = -23; n.scale.set(.8); a.ic.destroy(); a.bub.addChild(a.ic = n); a.icon = iconKey; }
+      a.ic.rotation = -a.bub.rotation;
       if (tick) {
         let pose = p.cur?.phase === 'walk' ? 'walk' : act ? act.pose : (p.cur?.phase === 'do' && p.role ? 'use' : 'stand');
         if (sit && pose !== 'doze') pose = pose === 'eat' ? 'eat' : 'sit';
@@ -341,7 +366,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       const ac = actors.get(pid);
       if (!ac || ac.gone) return null;
       const pp = sim.person(pid);
-      return { x: ac.px, y: ac.py - (ac.lying ? 28 : pp?.age === 'child' ? 56 : 68) };
+      return bubbleSpot(ac, pid, ac.lying ? 28 : pp?.age === 'child' ? 56 : 68);
     });
     const b = beatAt(clock), stepped = b !== beat; beat = b;
     if (stepped) { syncSurfaces(); syncDoors(); syncObjects(); }
@@ -360,8 +385,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     const a = actors.get(selected), p = sim.person(selected);
     ring.visible = Boolean(a) && !p.away && !a.s && !building;
     if (ring.visible) ring.position.set(a.px, a.py);
-    const hasBubble = Boolean(a && (a.bub.visible || cues.has(selected)));
-    const headTop = a ? a.py - (a.lying ? 32 : p.age === 'child' ? 60 : 74) - (hasBubble ? 42 : 0) : 0;
+    const headTop = a ? a.py - (a.lying ? 32 : p.age === 'child' ? 60 : 74) : 0;
     bloom.set(a?.px || 0, headTop, p ? { id: selected, mood: p.inCrisis ? 0 : sim.mood(p), needs: p.needs } : {}, Boolean(a) && !p.away && !building);
   }
   stage.app.ticker.add(tick);

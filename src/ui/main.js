@@ -8,7 +8,7 @@ import { calcZodiac, freshState, MIGRATIONS, normalizePersonality, OUTFIT_KEYS, 
 import { drawModel, frame } from '../render/kit.js';
 import { model, MODELS } from '../render/furniture.js';
 import { lookKey, portrait } from '../render/doll.js';
-import { LOW, bloomOf, petalAngle } from '../../core/fx/bloom.js';
+import { LOW, bloomOf } from '../../core/fx/bloom.js';
 import { mix } from '../../core/paper.js';
 import { icon } from '../render/icons.js';
 
@@ -49,7 +49,7 @@ async function main() {
   const fill = (s, vars = {}) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
   const bark = (node, trait, vars) => fill(pickOne(node?.[trait] || node?.default || (Array.isArray(node) ? node : [])), vars);
 
-  let saved = store.load(), sim = new Sim(data, saved || freshState(data)), playing = false, speed = 1, sel = 0, target = null, build = null, wiped = false, warned = {}, held = false, activeEvent = null, lastEventDay = 0, rushHold = 0;
+  let saved = store.load(), sim = new Sim(data, saved || freshState(data)), playing = false, speed = 1, sel = 0, target = null, build = null, wiped = false, warned = {}, held = false, cancelAt = -1e9, activeEvent = null, lastEventDay = 0, rushHold = 0;
   const { createScene } = await import('../render/scene.js');
   const scene = await createScene($('scene'), { sim, prefer: q.get('renderer') === 'webgl' ? 'webgl' : 'webgpu', reduced, stopMotion: () => opts.stopMotion !== false, isCovered: () => sheet.open, onPick, onGhost: (x, y) => moveGhost(x, y), onLost: () => { save(); boot.hidden = false; boot.innerHTML = '<div>ภาพหลุดจากการ์ดจอ<br><button onclick="location.reload()">กางฉากใหม่</button></div>'; } });
   await scene.ready(); boot.hidden = true;
@@ -66,9 +66,9 @@ async function main() {
   const PETAL = 'M0-8C-10-13-9.5-33 0-33S10-13 0-8Z';
   const lookOf = p => bloomOf(p.inCrisis ? 0 : sim.mood(p), data.balance.moods.map(m => m.min));
   const flower = (p, b) => `<svg viewBox="-36 -36 72 72" aria-hidden="true">${data.balance.needs.map((n, i, all) => {
-    const v = Math.round(p.needs[n.id] / 5) / 20, k = (.4 + .6 * b.size / 1.1) * (.8 + .2 * v), turn = petalAngle(i, all.length, b.droop) * 180 / Math.PI;
+    const v = Math.round(p.needs[n.id] / 5) / 20, k = b.ring * (.9 + .1 * v), turn = i / all.length * 360; // always six directions, so each need keeps its place
     const low = v < LOW, d = `d="${PETAL}"`;
-    return `<g transform="rotate(${turn.toFixed(1)}) scale(${(k * b.shut).toFixed(2)} ${k.toFixed(2)})"><path ${d} fill="#fff8ee" stroke="#161b33" stroke-opacity=".28" stroke-width="5"/><path ${d} fill="#fff8ee" stroke="#fff8ee" stroke-width="3"/><path ${d} ${low ? 'class="low" ' : ''}fill="${b.grey ? mix(n.color, '#8f8791', b.grey) : n.color}"/></g>`;
+    return `<g transform="rotate(${turn}) scale(${(k * b.shut).toFixed(2)} ${k.toFixed(2)})"><path ${d} fill="#fff8ee" stroke="#161b33" stroke-opacity=".28" stroke-width="5"/><path ${d} fill="#fff8ee" stroke="#fff8ee" stroke-width="3"/><path ${d} ${low ? 'class="low" ' : ''}fill="${b.grey ? mix(n.color, '#8f8791', b.grey) : n.color}"/></g>`;
   }).join('')}</svg>`;
   const needWords = p => data.balance.needs.map(n => `${n.name} ${Math.round(p.needs[n.id] / 10) * 10}`).join(' ');
   const doing = p => p.inCrisis ? 'กำลังวิกฤต!' : p.away ? (p.age === 'child' ? 'ไปโรงเรียน' : 'ไปทำงาน') : p.cur ? (p.cur.phase === 'walk' ? 'กำลังเดิน' : p.cur.phase === 'wait' ? 'รอเพื่อน' : data.actions[p.cur.action].name) : sim.moodName(p);
@@ -105,7 +105,7 @@ async function main() {
         alerts.push(`<button class="alert-pill is-carpool" data-act="goSchool" data-i="${r.id}">${icon('school', 18)}<span>รถโรงเรียนรอ ${esc(r.name)} (${sim.schoolBusLeftMin()} น.)</span></button>`);
       }
     }
-    const redrawn = put(hud, `<div class="bar"><div class="tag"><span>วันที่ ${s.day} ${SHORT[s.day % 7]}</span><b>${clockText(s.min)}</b></div><div class="tag cash"><span>${icon('coin', 20)}</span><b class="${s.money < 0 ? 'neg' : ''}">${baht(s.money)} บ.</b></div><button class="sq" data-act="neighbors" aria-label="เพื่อนบ้าน">${icon('visitor')}</button><button class="sq" data-act="settings" aria-label="ตั้งค่า">${icon('gear')}</button></div>
+    const redrawn = put(hud, `<div class="bar"><div class="tag"><span>วันที่ ${s.day} ${SHORT[s.day % 7]}</span><b>${clockText(s.min)}</b></div><div class="tag cash"><b class="${s.money < 0 ? 'neg' : ''}">${baht(s.money)} บ.</b></div><button class="sq" data-act="neighbors" aria-label="เพื่อนบ้าน">${icon('visitor')}</button><button class="sq" data-act="settings" aria-label="ตั้งค่า">${icon('gear')}</button></div>
       <div class="time"><div class="speed" role="group" aria-label="ความเร็วเวลา">${data.balance.speeds.map(v => `<button data-act="speed" data-v="${v}" aria-pressed="${speed === v}" aria-label="${v ? `เร็ว ${v} เท่า` : 'หยุดเวลา'}">${v ? `${v}x` : '❚❚'}</button>`).join('')}</div><button class="goal" data-act="book" aria-label="หน้าถัดไปในสมุด${next ? ` ${esc(next.hint)}` : ''}">${next ? `${icon('book', 18)}<span>${esc(next.hint)}</span>` : 'สมุดเต็มแล้ว'}</button></div>
       ${alerts.length ? `<div class="alert-strip">${alerts.join('')}</div>` : ''}`);
     if (redrawn) $('toast').style.top = `${hud.offsetHeight + 8}px`; // news never covers the alert buttons
@@ -113,8 +113,8 @@ async function main() {
     const progPct = p.cur ? Math.round(sim.actionProgress(p) * 100) : 0;
     const line = p.away && p.age !== 'child' && p.job
       ? `<div class="queue">${toneButtons(p)}</div>`
-      : `<div class="queue">${p.cur ? `<button class="now ${p.cur.auto ? 'auto is-auto' : 'is-user'}" style="--prog:${progPct}%" data-act="cancel" data-i="-1" aria-label="ยกเลิก ${a.name}">${icon(a.icon, 18)}<span>${p.cur.auto ? 'AI: ' : ''}${a.name}</span><span class="x">${icon('close', 14)}</span></button>` : ''}${p.queue.map((c, i) => `<button class="${c.auto ? 'auto is-auto' : 'is-user'}" data-act="cancel" data-i="${i}" aria-label="ยกเลิก ${data.actions[c.action].name}">${icon(data.actions[c.action].icon, 18)}<span>${data.actions[c.action].name}</span><span class="x">${icon('close', 14)}</span></button>`).join('')}</div>`;
-    const chips = s.people.map(r => { const b = lookOf(r); return `<button class="chip is-${b.id}${r.away ? ' is-away' : ''}" data-act="who" data-i="${r.id}" aria-pressed="${r.id === sel}" aria-label="${esc(r.name)} ${doing(r)} ${needWords(r)}"><span class="bloom">${flower(r, b)}<canvas data-face="${r.id}" data-lk="${lookKey(r.look)}"></canvas></span>${r.away ? `<i class="out">${icon(r.age === 'child' ? 'school' : 'bag', 16)}</i>` : ''}</button>`; }).join('');
+      : `<div class="queue">${p.cur ? `<button class="now ${p.cur.auto ? 'auto is-auto' : 'is-user'}" style="--prog:${progPct}%" data-act="cancel" data-id="${sim.taskId(p.cur)}" aria-label="ยกเลิก ${a.name}">${icon(a.icon, 18)}<span>${p.cur.auto ? 'AI: ' : ''}${a.name}</span><span class="x">${icon('close', 14)}</span></button>` : ''}${p.queue.map(c => `<button class="${c.auto ? 'auto is-auto' : 'is-user'}" data-act="cancel" data-id="${sim.taskId(c)}" aria-label="ยกเลิก ${data.actions[c.action].name}">${icon(data.actions[c.action].icon, 18)}<span>${data.actions[c.action].name}</span><span class="x">${icon('close', 14)}</span></button>`).join('')}</div>`;
+    const chips = s.people.map(r => { const b = lookOf(r); return `<button class="chip is-${b.id}${r.away ? ' is-away' : ''}" data-act="who" data-i="${r.id}" aria-pressed="${r.id === sel}" aria-label="${esc(r.name)} ${doing(r)} ${needWords(r)}${r.id === sel ? ' แตะอีกครั้งเพื่อดูละเอียด' : ''}"><span class="bloom">${flower(r, b)}<canvas data-face="${r.id}" data-lk="${lookKey(r.look)}"></canvas></span>${r.away ? `<i class="out">${icon(r.age === 'child' ? 'school' : 'bag', 16)}</i>` : ''}</button>`; }).join('');
     dock.classList.toggle('is-still', reduced());
     if (!dock.firstElementChild) dock.innerHTML = '<div></div><div class="folk"></div>'; // two parts: job progress redraws often, faces rarely
     put(dock.firstElementChild, line);
@@ -721,7 +721,10 @@ async function main() {
       events(); save();
     },
     who: d => { const i = +d.i; if (i === sel && tray.hidden) profile(); else { sel = i; scene.select(i); scene.focus(i); closeTray(); } },
-    cancel: d => sim.cancel(sel, +d.i), do: d => { const t = target; closeTray(); if (data.actions[d.id]?.wardrobe) return openWardrobe(sel); if (data.actions[d.id]?.jobBoard) return jobsSheet(); if (data.actions[d.id]?.groupJoin && t?.obj !== undefined) { const r = sim.inviteToObject(sel, t.obj); if (!r.ok) return toast(r.reason, true); toast(`ชวน ${r.guestName} มาร่วมวงแล้ว!`); events(); save(); return; } give(d.id, t); },
+    cancel: d => {
+      const now = performance.now(); if (now - cancelAt < 300) return; // a double tap must not hit the task that slides in
+      cancelAt = now; if (!sim.cancelTask(sel, +d.id)) toast('งานนี้จบไปแล้ว');
+    }, do: d => { const t = target; closeTray(); if (data.actions[d.id]?.wardrobe) return openWardrobe(sel); if (data.actions[d.id]?.jobBoard) return jobsSheet(); if (data.actions[d.id]?.groupJoin && t?.obj !== undefined) { const r = sim.inviteToObject(sel, t.obj); if (!r.ok) return toast(r.reason, true); toast(`ชวน ${r.guestName} มาร่วมวงแล้ว!`); events(); save(); return; } give(d.id, t); },
     wardrobe: () => openWardrobe(sel),
     wSlot: d => { for (const k of OUTFIT_KEYS) closet.outfits[closet.slot][k] = closet.look[k]; closet.slot = d.id; Object.assign(closet.look, closet.outfits[d.id]); renderWardrobe(); },
     wTab: d => { closet.tab = d.id; renderWardrobe(); },
@@ -912,7 +915,7 @@ async function main() {
     wipe: () => open(`<h2>ลบบ้านนี้จริงไหม</h2><p>ลบวันที่ ${sim.s.day} เงิน ของในบ้าน และสมุดทั้งหมด กู้คืนไม่ได้</p><div class="foot"><button data-act="settings">เก็บไว้</button><button class="main" data-act="wipeYes">ลบเลย</button></div>`),
     wipeYes: () => { wiped = true; store.clear(); location.reload(); },
   };
-  addEventListener('pointerdown', () => { held = true; }, true); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { held = false; }, 80), true);
+  addEventListener('pointerdown', () => { held = true; }, true); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => setTimeout(() => { held = false; if (!e.target.closest?.('[data-act]')) refresh(); }, 80), true); // an order given on the floor shows at once
   document.addEventListener('click', e => { held = false; const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; foley.emit('ui.tap'); act[b.dataset.act]?.(b.dataset); refresh(); });
   sheet.addEventListener('input', e => {
     if (!draft) return;

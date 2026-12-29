@@ -28,7 +28,7 @@ h1, h2, h3, p { margin: 0; } h1, h2 { font-family: var(--head); font-weight: 700
 @media (max-height: 700px) { #cam { justify-content: space-between; padding: 0 8px; } #cam .pill { flex-direction: column; padding: 0; } #cam .tip { bottom: 0; width: min(280px, calc(100% - 124px)); } }
 .bar { display: flex; gap: 6px; align-items: stretch; }
 .tag { flex: 1 0 auto; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 11px; background: var(--paper) var(--grain); box-shadow: var(--lift); border-radius: 5px 8px 4px 7px; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tag b { font-size: 17px; } .tag .neg { color: var(--bad); }
+.tag b { font-size: 17px; } .tag.cash { justify-content: center; } .tag .neg { color: var(--bad); }
 .sq { padding: 0; width: 44px; display: grid; place-items: center; }
 .time { display: flex; margin-top: 6px; gap: 6px; }
 .speed { display: flex; background: var(--navy); border-radius: 7px; padding: 0; box-shadow: 0 4px 9px #161b3355; }
@@ -50,9 +50,11 @@ h1, h2, h3, p { margin: 0; } h1, h2 { font-family: var(--head); font-weight: 700
 #dock { pointer-events: none; } #dock button { pointer-events: auto; } /* the gap between the buttons still belongs to the house */
 .folk-chips { flex: 1; min-width: 0; display: flex; gap: 6px; }
 .chip { position: relative; flex: 0 1 76px; min-width: 0; aspect-ratio: 1; padding: 0; background: none; box-shadow: none; border-radius: 50%; }
-.chip[aria-pressed=true]::before { content: ''; position: absolute; inset: 5%; border-radius: 50%; background: var(--navy); box-shadow: 0 0 0 3px var(--gold), 0 0 0 4.5px #fff8ee, 0 4px 9px 4px #161b3355; }
+.chip::before { content: ''; position: absolute; inset: 5%; border-radius: 50%; background: #31456a99; box-shadow: 0 0 0 1.5px #fff8eebb, 0 3px 7px 1px #161b3344; }
+.chip[aria-pressed=true]::before { background: var(--navy); box-shadow: 0 0 0 3px var(--gold), 0 0 0 4.5px #fff8ee, 0 4px 9px 4px #161b3355; }
+.chip[aria-pressed=true]::after { content: ''; position: absolute; left: 74%; top: 8%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: var(--gold) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 5.5L15 13H5Z' fill='%233a2600' stroke='%233a2600' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E"); box-shadow: 0 0 0 1.5px #fff8ee, 0 2px 4px #161b3355; } /* tap again for the details */
 .bloom, .bloom svg { position: absolute; inset: 0; } .bloom svg { width: 100%; height: 100%; overflow: visible; }
-.bloom canvas { position: absolute; left: 20%; top: 20%; width: 60%; height: 60%; }
+.bloom canvas { position: absolute; left: 22%; top: 22%; width: 56%; height: 56%; }
 .is-joy svg { animation: bloomTurn 18s linear infinite; } @keyframes bloomTurn { to { transform: rotate(360deg); } }
 .is-wilt .bloom { transform: rotate(16deg) translateY(3px); animation: bloomShake .5s ease-in-out infinite alternate; } @keyframes bloomShake { from { transform: rotate(14deg) translateY(3px); } to { transform: rotate(18deg) translateY(3px); } }
 .low { opacity: .3; animation: petalFade .8s steps(6) infinite alternate; } @keyframes petalFade { from { opacity: 1; } to { opacity: .1; } }
@@ -130,7 +132,7 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .mini-needs .ok { background: var(--teal); } .mini-needs .mid { background: #d69632; } .mini-needs .low { background: var(--bad); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 @media (max-height: 560px) { .goal { display: none; } }
-@media (max-width: 420px) { #hud { padding-left: 8px; padding-right: 8px; } .bar { gap: 4px; } .tag { flex: 1 1 auto; gap: 4px; padding: 2px 6px; font-size: 14px; } .tag b { font-size: 15px; } .tag.cash svg { width: 16px; height: 16px; } }
+@media (max-width: 420px) { #hud { padding-left: 8px; padding-right: 8px; } .bar { gap: 4px; } .tag { flex: 1 1 auto; gap: 4px; padding: 2px 6px; font-size: 14px; } .tag b { font-size: 15px; } }
 .alert-pill.is-baby { background-color: #fae2d0; color: #6b341c; box-shadow: var(--lift), inset 0 0 0 2px #d9825b; }
 .alert-pill.is-spooky { background-color: #282745; color: #c9ebe6; box-shadow: var(--lift), inset 0 0 0 2px #7cbcb5; }
 .grade-badge { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 5px; font-size: 13px; font-weight: 700; line-height: 1.4; }
