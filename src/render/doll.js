@@ -40,6 +40,12 @@ function drawNpcHeadAccent(g, role, { back = false } = {}) {
       cut(g, path('M-6 -6.5Q6 -8.5 16 -4.5Q8 -1.5 -5 -4.5Z', -6, -8.5, 22, 7), '#161b33', o);
       dot(g, 1.5, -13.5, 2.3, '#e6bf62');
     }
+  } else if (role === 'grim') {
+    cut(g, path('M-14 6C-16 -20 16 -20 14 6Q0 11 -14 6Z', -16, -20, 32, 30), '#282540', o);
+    if (!back) {
+      cut(g, oval(0, 1, 9.2, 9.5), '#131120', f);
+      dot(g, -3, 1.5, 1.7, '#f6c95f'); dot(g, 3.8, 1.5, 1.7, '#f6c95f');
+    }
   }
 }
 
@@ -56,6 +62,11 @@ function drawNpcBodyAccent(g, role, { back = false } = {}) {
   } else if (role === 'maid') {
     cut(g, round(-6, -13, 12, 13, 2), '#fffaf0', f);
     line(g, 'M-6 -12.5H6', '#d8cdb8', 1, .8);
+  } else if (role === 'grim') {
+    cut(g, path('M-11 -21Q0 -24 11 -21L13 5Q0 8 -13 5Z', -13, -24, 26, 32), '#232036', o);
+    cut(g, path('M-6 -19H6L8 4H-8Z', -8, -19, 16, 23), '#35314f', f);
+    line(g, 'M10 6L13 -24', '#6f4834', 2.2, .95);
+    cut(g, path('M13 -24Q2 -26 -1 -17Q7 -20 13 -19Z', -1, -26, 15, 10), '#cfd6e2', { depth: 1.2, rim: .8 });
   }
 }
 

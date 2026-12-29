@@ -6,7 +6,7 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const num = (v, d, a = -Infinity, b = Infinity) => (Number.isFinite(v) ? clamp(v, a, b) : d);
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const FRONT = [1, 2, 3, 0]; // object rot -> direction index of its front
-export const VERSION = 5;
+export const VERSION = 7;
 export const OUTFIT_KEYS = ['hat', 'top', 'topColor', 'bottom', 'bottomColor', 'shoes', 'shoeColor'];
 const pickOutfit = look => Object.fromEntries(OUTFIT_KEYS.map(k => [k, look[k] ?? 0]));
 const defaultOutfits = look => ({
@@ -44,18 +44,31 @@ export const MIGRATIONS = {
     const services = raw.services && typeof raw.services === 'object' ? { maid: Boolean(raw.services.maid), gardener: Boolean(raw.services.gardener) } : { maid: false, gardener: false };
     return { ...raw, services };
   },
+  5: raw => {
+    if (!raw || typeof raw !== 'object') return raw;
+    const people = Array.isArray(raw.people) ? raw.people.map(r => (r && typeof r === 'object' ? { ...r, age: r.age === 'child' ? 'child' : 'adult', school: r.school ?? null, crisisMin: r.crisisMin || 0 } : r)) : raw.people;
+    return { ...raw, cozyMode: raw.cozyMode !== undefined ? Boolean(raw.cozyMode) : true, memorials: Array.isArray(raw.memorials) ? raw.memorials : [], people };
+  },
+  6: raw => {
+    if (!raw || typeof raw !== 'object') return raw;
+    const mapJob = j => (j && typeof j === 'object' && LEGACY_JOB[j.id] ? { ...j, id: LEGACY_JOB[j.id] } : j);
+    const people = Array.isArray(raw.people) ? raw.people.map(r => (r && typeof r === 'object' ? { ...r, job: mapJob(r.job) } : r)) : raw.people;
+    return { ...raw, people };
+  },
 };
 
 const defaultNeighbors = data => Object.fromEntries((data.people.visitors || []).map(v => [v.id, { bond: 10, visited: 0, married: false }]));
-const TRAIT_JOB = { sunny: 'bakery', maker: 'cards', foodie: 'florist', sleepy: 'library' };
+const LEGACY_JOB = { bakery: 'military', cards: 'science', florist: 'business', library: 'medicine' };
+const TRAIT_JOB = { sunny: 'entertainment', maker: 'science', foodie: 'business', sleepy: 'medicine' };
+const inWindow = (min, start, dur) => ((min - start + 1440) % 1440) < dur;
 
 export function freshState(data, people = data.people.start, seed = 7) {
   const b = data.balance;
   return {
-    seed, day: 1, min: b.startMin, money: b.money, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: data.home.objects.length + 1,
+    seed, day: 1, min: b.startMin, money: b.money, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: true, memorials: [], memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: data.home.objects.length + 1,
     objects: data.home.objects.map((o, i) => ({ id: i + 1, ...o, ...(data.catalog.items[o.type].grows ? { grow: 0, wet: 0, sown: false } : {}) })),
     people: people.map((p, i) => ({
-      id: i, name: p.name, trait: p.trait, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: p.job ? { id: p.job, level: 1, xp: 0 } : null, workTone: 'normal', missedWork: 0, spouse: null, x: 4 + i * 2, y: 6, dir: 1,
+      id: i, name: p.name, trait: p.trait, age: p.age === 'child' ? 'child' : 'adult', school: p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: p.age === 'child' ? null : (p.job ? { id: p.job, level: 1, xp: 0 } : null), workTone: 'normal', missedWork: 0, spouse: null, x: 4 + i * 2, y: 6, dir: 1,
       needs: Object.fromEntries(b.needs.map((n, j) => [n.id, 72 - ((i * 9 + j * 7) % 20)])), skills: Object.fromEntries(Object.keys(b.skills).map(s => [s, 0])),
     })),
   };
@@ -72,6 +85,8 @@ export function sanitize(data, raw) {
     : null;
   s.services = { maid: Boolean(raw.services?.maid), gardener: Boolean(raw.services?.gardener) };
   s.npcs = [];
+  s.cozyMode = raw.cozyMode !== undefined ? Boolean(raw.cozyMode) : true;
+  s.memorials = Array.isArray(raw.memorials) ? raw.memorials.filter(m => m && typeof m.name === 'string').slice(0, 20).map(m => ({ name: m.name.slice(0, 14), day: Math.floor(num(m.day, 1, 1, 1e6)) })) : [];
   s.nextVisitDay = Math.floor(num(raw.nextVisitDay, s.day + 1, 1, 1e6));
   for (const v of P.visitors || []) {
     const rn = raw.neighbors?.[v.id];
@@ -89,6 +104,9 @@ export function sanitize(data, raw) {
       if (!t || ![o.x, o.y, o.rot].every(Number.isInteger) || o.rot < 0 || o.rot > 3 || !probe.fits(o.type, o.x, o.y, o.rot).ok) continue;
       const c = { id: s.objects.length + 1, type: o.type, x: o.x, y: o.y, rot: o.rot };
       if (t.grows) Object.assign(c, { grow: num(o.grow, 0, 0, 1), wet: num(o.wet, 0, 0, b.grow.wet), sown: Boolean(o.sown) });
+      if (t.crib && o.baby && typeof o.baby === 'object') {
+        c.baby = { name: String(o.baby.name || 'เจ้าตัวน้อย').slice(0, 14), days: Math.floor(num(o.baby.days, 0, 0, 10)), hunger: num(o.baby.hunger, 80, 0, 100), mood: num(o.baby.mood, 80, 0, 100), crying: Boolean(o.baby.crying), neglect: num(o.baby.neglect, 0, 0, 2000) };
+      }
       if (t.break && o.broken) c.broken = true;
       s.objects.push(c); probe.rebuild();
     }
@@ -99,7 +117,7 @@ export function sanitize(data, raw) {
   while (s.people.length < rawPeople.length) {
     const idx = s.people.length, tpl = P.start[0];
     s.people.push({
-      id: idx, name: `สมาชิก ${idx + 1}`, trait: tpl.trait, look: { ...tpl.look }, outfitSlot: 'everyday', outfits: defaultOutfits(tpl.look), job: null, workTone: 'normal', missedWork: 0, spouse: null, x: home.gate.x, y: home.gate.y - 1, dir: 1,
+      id: idx, name: `สมาชิก ${idx + 1}`, trait: tpl.trait, age: 'adult', school: null, crisisMin: 0, look: { ...tpl.look }, outfitSlot: 'everyday', outfits: defaultOutfits(tpl.look), job: null, workTone: 'normal', missedWork: 0, spouse: null, x: home.gate.x, y: home.gate.y - 1, dir: 1,
       needs: Object.fromEntries(b.needs.map(n => [n.id, 65])), skills: Object.fromEntries(Object.keys(b.skills).map(k => [k, 0])),
     });
   }
@@ -107,6 +125,9 @@ export function sanitize(data, raw) {
     const r = rawPeople[i]; if (!r) return;
     if (typeof r.name === 'string' && r.name.trim()) p.name = r.name.trim().slice(0, 14);
     if (Object.hasOwn(P.traits, r.trait)) p.trait = r.trait;
+    p.age = r.age === 'child' ? 'child' : 'adult';
+    p.school = p.age === 'child' ? { gradeXp: num(r.school?.gradeXp, 55, 0, 100), homeworkDone: Boolean(r.school?.homeworkDone), missedSchool: Math.floor(num(r.school?.missedSchool, 0, 0, 20)) } : null;
+    p.crisisMin = num(r.crisisMin, 0, 0, 1000);
     for (const k of Object.keys(L)) if (Number.isInteger(r.look?.[k]) && L[k][r.look[k]]) p.look[k] = r.look[k];
     p.outfits = defaultOutfits(p.look);
     for (const sid of slotIds) {
@@ -114,28 +135,30 @@ export function sanitize(data, raw) {
       for (const k of OUTFIT_KEYS) if (Number.isInteger(ro[k]) && L[k][ro[k]]) p.outfits[sid][k] = ro[k];
     }
     p.outfitSlot = slotIds.includes(r.outfitSlot) ? r.outfitSlot : 'everyday';
-    if (r.job === null) p.job = null;
-    else if (Object.hasOwn(P.jobs, r.job?.id)) p.job = { id: r.job.id, level: Math.floor(num(r.job.level, 1, 1, b.work.maxLevel)), xp: num(r.job.xp, 0, 0, b.work.promote) };
+    const rawJobId = r.job?.id && LEGACY_JOB[r.job.id] ? LEGACY_JOB[r.job.id] : r.job?.id;
+    if (p.age === 'child' || r.job === null) p.job = null;
+    else if (Object.hasOwn(P.jobs, rawJobId)) p.job = { id: rawJobId, level: Math.floor(num(r.job.level, 1, 1, b.work.maxLevel)), xp: num(r.job.xp, 0, 0, b.work.promote) };
     p.workTone = b.work.tones && Object.hasOwn(b.work.tones, r.workTone) ? r.workTone : 'normal';
     p.missedWork = Math.floor(num(r.missedWork, 0, 0, 10));
-    p.spouse = Number.isInteger(r.spouse) && r.spouse >= 0 && r.spouse < s.people.length && r.spouse !== i ? r.spouse : null;
+    p.spouse = p.age === 'adult' && Number.isInteger(r.spouse) && r.spouse >= 0 && r.spouse < s.people.length && r.spouse !== i ? r.spouse : null;
     for (const k of Object.keys(p.needs)) p.needs[k] = num(r.needs?.[k], 60, 0, 100);
     for (const k of Object.keys(p.skills)) p.skills[k] = num(r.skills?.[k], 0, 0, b.skillMax);
-    if (r.away && p.job) { p.x = home.gate.x; p.y = home.gate.y; p.away = true; p.shift = num(r.shift, 0, 0, 1440); }
+    if (r.away && (p.job || p.age === 'child')) { p.x = home.gate.x; p.y = home.gate.y; p.away = true; p.shift = num(r.shift, 0, 0, 1440); }
     else { p.x = Math.round(num(r.x, p.x, 0, home.cols - 1)); p.y = Math.round(num(r.y, p.y, 0, home.rows - 1)); }
   });
   return s;
 }
-export const toSave = s => ({ ...s, visitor: null, npcs: [], bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift }) => ({ id, name, trait, look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
+export const toSave = s => ({ ...s, visitor: null, npcs: [], cozyMode: Boolean(s.cozyMode ?? true), memorials: structuredClone(s.memorials || []), bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, age, school, crisisMin, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift }) => ({ id, name, trait, age: age || 'adult', school: school ? { ...school } : null, crisisMin: crisisMin || 0, look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
 
 export class Sim {
   constructor(data, state) {
     this.data = data; this.s = state; this.events = []; this.acc = 0;
     state.visitor ??= null; state.nextVisitDay ??= state.day + 1; state.bills ??= null;
     state.services ??= { maid: false, gardener: false }; state.npcs ??= [];
+    state.cozyMode ??= true; state.memorials ??= [];
     state.neighbors ??= defaultNeighbors(data);
     for (const v of data.people.visitors || []) { state.neighbors[v.id] ??= { bond: 10, visited: 0, married: false }; state.neighbors[v.id].married = Boolean(state.neighbors[v.id].married); }
-    for (const p of state.people) { p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; p.spouse ??= null; }
+    for (const p of state.people) { p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; p.spouse ??= null; p.age ??= 'adult'; p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0 } : null; p.crisisMin ??= 0; p.inCrisis ??= false; }
     this.rebuild();
     for (const p of state.people) this.unstick(p);
   }
@@ -166,17 +189,140 @@ export class Sim {
   mood(p) { let a = 0, b = 0; for (const n of this.data.balance.needs) { a += p.needs[n.id] * n.weight; b += n.weight; } const low = Math.min(...Object.values(p.needs)); return a / b - (low < 15 ? (15 - low) * 1.5 : 0); }
   moodName(p) { const m = Math.max(0, this.mood(p)); return this.data.balance.moods.find(x => m >= x.min).name; }
   bondName(val = this.s.bond) { return this.data.balance.bonds.find(x => val >= x.min).name; }
-  jobTitle(p) { if (!p?.job) return 'ว่างงาน'; const J = this.data.people.jobs[p.job.id]; return J?.ranks?.[p.job.level - 1] || J?.name || ''; }
+  jobTitle(p) { if (p?.age === 'child') return `นักเรียน (เกรด ${this.schoolGrade(p)})`; if (!p?.job) return 'ว่างงาน'; const J = this.data.people.jobs[p.job.id]; return J?.ranks?.[p.job.level - 1] || J?.name || ''; }
+  householdCount() { return this.s.people.length + this.s.objects.filter(o => o.baby).length; }
+  schoolGrade(p) { const xp = p?.school?.gradeXp ?? 55, g = this.data.balance.school?.grades || []; return (g.find(x => xp >= x.min) || g[g.length - 1] || { id: 'C' }).id; }
+  schoolBusActive(p) {
+    const sc = this.data.balance.school || { start: 480, leave: 30, carpoolWait: 60 }, start = sc.start - sc.leave, end = start + (sc.carpoolWait ?? 60);
+    return Boolean(p?.age === 'child' && !p.away && this.workday() && this.s.min >= start && this.s.min < end && p.attendedDay !== this.s.day);
+  }
+  schoolBusLeftMin() {
+    const sc = this.data.balance.school || { start: 480, leave: 30, carpoolWait: 60 };
+    return Math.max(0, Math.ceil(sc.start - sc.leave + (sc.carpoolWait ?? 60) - this.s.min));
+  }
+  setCozyMode(on) { this.s.cozyMode = Boolean(on); return { ok: true, cozyMode: this.s.cozyMode }; }
+  spawnBaby(o, parent) {
+    if (!o || !this.item(o).crib || o.baby) return { ok: false, reason: 'เปลไม่ว่าง' };
+    if (this.householdCount() >= (this.data.balance.householdMax ?? 4)) return { ok: false, reason: 'บ้านเต็มแล้ว (สูงสุด 4 คน)' };
+    const used = new Set([...this.s.people.map(p => p.name), ...this.s.objects.filter(x => x.baby).map(x => x.baby.name)]);
+    const pool = (this.data.people.babyNames || ['ถั่วเขียว', 'ขนมผิง', 'ใบบัว']).filter(n => !used.has(n));
+    const name = pool.length ? pool[Math.floor(this.rand() * pool.length)] : `น้องน้อย ${this.s.day}`;
+    o.baby = { name, days: 0, hunger: 85, mood: 85, crying: false, neglect: 0, parentLook: parent?.look ? { ...parent.look } : null };
+    this.emit('babyBorn', { id: o.id, name });
+    return { ok: true, name };
+  }
+  growBaby(o) {
+    if (!o?.baby) return false;
+    const b = this.data.balance, cap = b.householdMax ?? 4;
+    if (this.s.people.length >= cap) { o.baby = null; return false; }
+    const bb = o.baby, traits = Object.keys(this.data.people.traits), trait = traits[Math.floor(this.rand() * traits.length)] || 'sunny';
+    const baseLook = bb.parentLook || this.s.people[0]?.look || this.data.people.start[0].look;
+    const look = { ...baseLook, hat: 0, top: 0, bottom: 1, shoes: 0 };
+    const spot = this.access(o)[0] || this.data.home.gate;
+    const child = {
+      id: this.s.people.length, name: bb.name, trait, age: 'child', school: { gradeXp: 55, homeworkDone: false, missedSchool: 0 }, crisisMin: 0, inCrisis: false,
+      look, outfitSlot: 'everyday', outfits: defaultOutfits(look), job: null, workTone: 'normal', missedWork: 0, spouse: null,
+      x: spot.x, y: spot.y, dir: 1,
+      needs: Object.fromEntries(b.needs.map(n => [n.id, 80])), skills: Object.fromEntries(Object.keys(b.skills).map(k => [k, 0])),
+      queue: [], cur: null, idle: 0, on: null, away: false,
+    };
+    this.s.people.push(child);
+    o.baby = null;
+    this.emit('babyGrowUp', { pid: child.id, name: child.name });
+    return true;
+  }
+  stepBabies(dt) {
+    const bbCfg = this.data.balance.baby || {};
+    for (const o of this.s.objects) {
+      const bb = o.baby; if (!bb) continue;
+      bb.hunger = clamp(bb.hunger - (bbCfg.hungerDecay ?? 0.14) * dt);
+      bb.mood = clamp(bb.mood - (bbCfg.moodDecay ?? 0.11) * dt);
+      const low = bb.hunger < (bbCfg.cryBelow ?? 30) || bb.mood < (bbCfg.cryBelow ?? 30);
+      if (low && !bb.crying) { bb.crying = true; this.emit('babyCry', { id: o.id, name: bb.name }); }
+      else if (!low && bb.crying) { bb.crying = false; bb.neglect = 0; }
+      if (bb.crying) {
+        bb.neglect = (bb.neglect || 0) + dt;
+        if (bb.neglect >= (bbCfg.neglectMax ?? 720)) {
+          const name = bb.name; o.baby = null;
+          this.emit('babyTaken', { id: o.id, name });
+        }
+      }
+    }
+  }
+  removePerson(pid) {
+    const idx = this.s.people.findIndex(p => p.id === pid);
+    if (idx < 0 || this.s.people.length <= 1) return false;
+    this.stop(this.s.people[idx]);
+    this.s.people.splice(idx, 1);
+    this.s.people.forEach((p, newIdx) => {
+      if (p.spouse === idx) p.spouse = null;
+      else if (p.spouse !== null && p.spouse > idx) p.spouse--;
+      p.id = newIdx;
+    });
+    return true;
+  }
+  triggerCrisis(p) {
+    const cfg = this.data.balance.crisis || {};
+    const adultsLeft = this.s.people.filter(x => x.age !== 'child').length;
+    if (this.s.cozyMode || adultsLeft <= 1) {
+      const fee = cfg.rescueFee ?? 150;
+      this.s.money -= fee;
+      p.needs.hunger = 45; p.needs.energy = 45; p.crisisMin = 0; p.inCrisis = false;
+      this.stop(p);
+      this.emit('rescue', { pid: p.id, name: p.name, fee });
+      return 'rescue';
+    }
+    if (this.s.npcs.some(n => n.role === 'grim')) return 'busy';
+    p.inCrisis = true; this.stop(p);
+    const grim = this.spawnNpc('grim');
+    if (grim) grim.targetPid = p.id;
+    this.emit('grimArrive', { pid: p.id, name: p.name });
+    return 'grim';
+  }
+  pleadGrim(pid) {
+    const grim = this.s.npcs.find(n => n.role === 'grim' && !n.leaving);
+    if (!grim) return { ok: false, reason: 'ไม่มีใครกำลังเผชิญยมทูต' };
+    if (grim.pleaded) return { ok: false, reason: 'ขอร้องไปแล้ว' };
+    const pleader = this.person(pid), target = this.person(grim.targetPid);
+    if (!pleader || !target || pleader.id === target.id || pleader.away) return { ok: false, reason: 'ต้องให้สมาชิกคนอื่นในบ้านช่วยขอร้อง' };
+    grim.pleaded = true;
+    const chance = (this.data.balance.crisis?.pleadChance ?? 0.55) + this.s.bond * 0.002;
+    const won = this.rand() < chance;
+    if (won) {
+      target.needs.hunger = 45; target.needs.energy = 45; target.crisisMin = 0; target.inCrisis = false;
+      grim.leaving = true;
+      const gate = this.data.home.gate, f = this.grid.flood(Math.round(grim.x), Math.round(grim.y));
+      grim.cur = { action: 'walk', phase: 'walk', t: 0, path: this.grid.path(f, gate.x, gate.y) };
+      this.emit('grimSpared', { pid: target.id, name: target.name, by: pleader.name });
+    } else {
+      this.emit('grimPleadFailed', { pid: target.id, name: target.name, by: pleader.name });
+    }
+    return { ok: true, won };
+  }
   neighborBond(vid) { return this.s.neighbors?.[vid]?.bond ?? 10; }
   relTier(bond) { const tiers = this.data.balance.relTiers || []; return tiers.find(t => bond >= t.min) || tiers[tiers.length - 1] || { id: 'acquaintance', name: 'คนรู้จัก', badge: '' }; }
   familyFriends() { const th = this.data.balance.work.friendBond ?? 50; return Object.values(this.s.neighbors || {}).filter(n => n.bond >= th).length; }
-  carpoolActive(p) {
-    const w = this.data.balance.work, start = w.start - w.leave, end = start + (w.carpoolWait ?? 60);
-    return Boolean(p?.job && !p.away && this.workday() && this.s.min >= start && this.s.min < end && p.attendedDay !== this.s.day);
+  jobSchedule(p) {
+    const w = this.data.balance.work, J = p?.job ? this.data.people.jobs[p.job.id] : null;
+    const start = J?.start ?? w.start, end = J?.end ?? w.end;
+    const dur = ((end - start) + 1440) % 1440 || 420;
+    const leave = w.leave ?? 40, wait = w.carpoolWait ?? 60;
+    return { start, end, dur, carStart: (start - leave + 1440) % 1440, wait };
   }
-  carpoolLeftMin() {
-    const w = this.data.balance.work, end = w.start - w.leave + (w.carpoolWait ?? 60);
-    return Math.max(0, Math.ceil(end - this.s.min));
+  jobPay(jobId, level = 1) {
+    const J = this.data.people.jobs[jobId]; if (!J) return 0;
+    if (Array.isArray(J.pay)) return J.pay[Math.max(0, Math.min(J.pay.length - 1, level - 1))];
+    return (J.pay || 200) + (J.raise || 50) * (level - 1);
+  }
+  carpoolActive(p) {
+    if (!p?.job || p.away || !this.workday() || p.attendedDay === this.s.day) return false;
+    const sc = this.jobSchedule(p);
+    return inWindow(this.s.min, sc.carStart, sc.wait);
+  }
+  carpoolLeftMin(p) {
+    const sc = p ? this.jobSchedule(p) : { carStart: this.data.balance.work.start - this.data.balance.work.leave, wait: this.data.balance.work.carpoolWait ?? 60 };
+    const elapsed = (this.s.min - sc.carStart + 1440) % 1440;
+    return Math.max(0, Math.ceil(sc.wait - elapsed));
   }
   billStage() {
     const b = this.s.bills; if (!b || b.amount <= 0) return null;
@@ -198,6 +344,7 @@ export class Sim {
     let takenValue = 0; const takenNames = [];
     for (const o of sorted) {
       if (this.s.objects.length <= 1) break;
+      if (o.baby) continue;
       if (takenValue >= debt) break;
       for (const p of this.s.people) { if (p.cur?.obj === o.id) this.stop(p); p.queue = p.queue.filter(q => q.obj !== o.id); }
       this.s.objects = this.s.objects.filter(q => q !== o);
@@ -212,10 +359,15 @@ export class Sim {
   promoReq(p) {
     if (!p?.job) return null;
     const w = this.data.balance.work, J = this.data.people.jobs[p.job.id];
-    if (p.job.level >= w.maxLevel) return null;
+    if (!J || p.job.level >= w.maxLevel) return null;
     const r = w.reqs?.[p.job.level] || { skill: 0, friends: 0 };
-    const skillNow = Math.floor(p.skills[J.skill] || 0), friendsNow = this.familyFriends(), moodMin = w.promoMood ?? 65, moodNow = Math.round(this.mood(p));
-    return { skill: r.skill, friends: r.friends, skillId: J.skill, skillNow, friendsNow, moodMin, moodNow, ok: skillNow >= r.skill && friendsNow >= r.friends && moodNow >= moodMin };
+    const maxF = J.maxFriends ?? 3;
+    const friendsNeed = p.job.level === 1 && maxF <= 2 ? 0 : Math.min(maxF, Math.round((maxF * p.job.level) / Math.max(1, w.maxLevel - 1)));
+    const skill2Need = J.skill2 && p.job.level >= 2 ? Math.max(1, Math.floor(r.skill / 2)) : 0;
+    const skillNow = Math.floor(p.skills[J.skill] || 0), skill2Now = J.skill2 ? Math.floor(p.skills[J.skill2] || 0) : 0;
+    const friendsNow = this.familyFriends(), moodMin = w.promoMood ?? 65, moodNow = Math.round(this.mood(p));
+    const ok = skillNow >= r.skill && (!skill2Need || skill2Now >= skill2Need) && friendsNow >= friendsNeed && moodNow >= moodMin;
+    return { skill: r.skill, skillId: J.skill, skillNow, skill2: skill2Need, skill2Id: J.skill2 || null, skill2Now, friends: friendsNeed, friendsNow, moodMin, moodNow, ok };
   }
   setWorkTone(pid, tone) {
     const p = this.person(pid), tones = this.data.balance.work.tones || {};
@@ -378,6 +530,7 @@ export class Sim {
   sellPrice(o) { return Math.round(this.item(o).price * this.data.balance.sellBack); }
   sell(id) {
     const o = this.obj(id); if (!o) return 0;
+    if (o.baby) { this.emit('fail', { pid: 0, why: 'ขายเปลที่มีทารกอยู่ไม่ได้' }); return 0; }
     for (const p of this.s.people) { if (p.cur?.obj === id) this.stop(p); p.queue = p.queue.filter(q => q.obj !== id); }
     const v = this.sellPrice(o);
     this.s.objects = this.s.objects.filter(q => q !== o); this.settle(); this.earn(v, 'sell'); this.emit('sold', { id });
@@ -386,9 +539,20 @@ export class Sim {
   // ---- what can be done ----
   blocked(p, id, o, targetPerson) {
     const a = this.data.actions[id], s = this.s;
+    if (a.adultOnly && p.age === 'child') return 'สำหรับผู้ใหญ่เท่านั้น';
+    if (a.childOnly && p.age !== 'child') return 'สำหรับเด็กเท่านั้น';
     if (a.cost && s.money < a.cost) return 'เงินไม่พอ';
     if (a.when === 'broken') return o?.broken ? null : 'ยังไม่ได้พัง';
     if (o?.broken) return 'ของพัง ต้องซ่อมก่อน';
+    if (a.when === 'cribEmpty') {
+      if (o?.baby) return 'มีทารกอยู่ในเปลแล้ว';
+      if (this.householdCount() >= (this.data.balance.householdMax ?? 4)) return 'บ้านเต็มแล้ว (สูงสุด 4 คน)';
+      const minB = this.data.balance.baby?.minBond ?? 75;
+      if ((p.spouse === null || p.spouse === undefined) && s.bond < minB) return `ต้องสนิทกัน ${minB}+ หรือแต่งงานก่อน`;
+      return null;
+    }
+    if (a.when === 'cribBaby') return o?.baby ? null : 'ยังไม่มีทารกในเปล';
+    if (a.when === 'homework') return p.school?.homeworkDone ? 'ทำการบ้านวันนี้เสร็จแล้ว' : null;
     const bondVal = targetPerson === 'v' && s.visitor ? this.neighborBond(s.visitor.vid) : s.bond;
     if (a.minBond !== undefined && bondVal < a.minBond) return `ต้องสนิทกัน ${a.minBond}`;
     if (a.maxBond !== undefined && bondVal > a.maxBond) return `ต้องเป็นศัตรู (${a.maxBond})`;
@@ -486,6 +650,10 @@ export class Sim {
     if (o && c.action === 'sow') Object.assign(o, { sown: true, grow: 0, wet: 0 });
     if (o && c.action === 'water') o.wet = this.data.balance.grow.wet;
     if (o && c.action === 'harvest') Object.assign(o, { sown: false, grow: 0, wet: 0 });
+    if (o && c.action === 'have_baby') this.spawnBaby(o, p);
+    if (o && o.baby && c.action === 'feed_baby') { o.baby.hunger = 100; o.baby.crying = false; o.baby.neglect = 0; this.emit('babyCared', { kind: 'feed', name: o.baby.name }); }
+    if (o && o.baby && c.action === 'rock_baby') { o.baby.mood = 100; o.baby.crying = false; o.baby.neglect = 0; this.emit('babyCared', { kind: 'rock', name: o.baby.name }); }
+    if (c.action === 'homework' && p.school) { p.school.homeworkDone = true; p.school.gradeXp = clamp(p.school.gradeXp + 18); this.emit('homeworkDone', { pid: p.id, grade: this.schoolGrade(p) }); }
     if (o && (c.action === 'repair' || c.action === 'call_repair')) { o.broken = false; this.emit('repaired', { id: o.id, pid: p.id, paid: c.action === 'call_repair' }); }
     else if (o && !o.broken && this.item(o).break && this.rand() < this.item(o).break / (1 + (p.skills.craft || 0) * 0.12)) { o.broken = true; this.emit('broken', { id: o.id, itemType: o.type }); }
     if (c.mate === 'v') {
@@ -512,7 +680,7 @@ export class Sim {
         const cap = this.data.balance.householdMax ?? 4;
         if (nb.bond >= 100 && goodMood && s.people.length < cap && (p.spouse === null || p.spouse === undefined)) {
           const b = this.data.balance, newId = s.people.length;
-          const jobId = TRAIT_JOB[v.trait] || 'bakery';
+          const jobId = TRAIT_JOB[v.trait] || 'military';
           const spouse = {
             id: newId, name: v.name, trait: v.trait, look: { ...v.look }, outfitSlot: 'everyday', outfits: defaultOutfits(v.look),
             job: { id: jobId, level: 1, xp: 0 }, workTone: 'normal', missedWork: 0, spouse: p.id,
@@ -552,11 +720,21 @@ export class Sim {
       const t = this.item(o); if (!t.actions.length || this.slot(o) < 0) continue;
       const r = this.route(p, flood, o, false); if (!r) continue;
       if (o.broken) {
-        if (p.needs.energy > 35) opts.push({ v: 13 / (1 + r.d * 0.03) * (0.85 + this.rand() * 0.3), q: { action: 'repair', obj: o.id, auto: true } });
+        if (p.age !== 'child' && p.needs.energy > 35) opts.push({ v: 13 / (1 + r.d * 0.03) * (0.85 + this.rand() * 0.3), q: { action: 'repair', obj: o.id, auto: true } });
+        continue;
+      }
+      if (o.baby?.crying && p.age !== 'child') {
+        const actId = o.baby.hunger <= o.baby.mood ? 'feed_baby' : 'rock_baby';
+        opts.push({ v: 42 / (1 + r.d * 0.03), q: { action: actId, obj: o.id, auto: true } });
         continue;
       }
       for (const id of t.actions) {
         const a = this.data.actions[id]; if (this.blocked(p, id, o)) continue;
+        if (id === 'have_baby' || id === 'feed_baby' || id === 'rock_baby') continue;
+        if (id === 'homework') {
+          if (p.age === 'child' && !p.school?.homeworkDone && this.mood(p) > 40) opts.push({ v: 16 / (1 + r.d * 0.03), q: { action: 'homework', obj: o.id, auto: true } });
+          continue;
+        }
         let v = score(a, a.until ? 220 : a.min) * (t.mult || 1);
         if (a.until === 'energy' && p.needs.hunger < this.data.balance.auto.supper && p.needs.energy > 8) v = 0; // eat before a long sleep
         if (a.then) v += score(this.data.actions[a.then], 22) + (id === 'leftover' ? 3 : 0);
@@ -582,6 +760,7 @@ export class Sim {
       if (Math.floor(o.grow * 3) !== was) this.emit('grew', { id: o.id });
     }
     for (const p of s.people) this.live(p, dt);
+    this.stepBabies(dt);
     this.stepVisitor(dt);
     this.stepNpcs(dt);
     this.remember();
@@ -692,12 +871,21 @@ export class Sim {
           n.cur = { action: 'walk', phase: 'walk', t: 0, path: this.grid.path(f, dest[0], dest[1]) };
           continue;
         }
+        if (n.role === 'grim') {
+          const tgt = this.person(n.targetPid);
+          if (!tgt || !tgt.inCrisis) { sendOut(n); continue; }
+          const tx = Math.round(tgt.x), ty = Math.round(tgt.y);
+          const near = this.grid.around(tx, ty).filter(([x, y]) => f.dist[this.grid.k(x, y)] >= 0 && !this.grid.solid[this.grid.k(x, y)]);
+          const dest = near[0] || [tx, ty];
+          n.cur = { action: 'walk', phase: 'walk', t: 0, path: this.grid.path(f, dest[0], dest[1]) };
+          continue;
+        }
         let target = null;
         if (n.role === 'repairman') target = s.objects.find(o => o.broken && !n.doneIds.includes(o.id));
         else if (n.role === 'maid' && n.worked < 3) target = s.objects.find(o => o.dirty && !n.doneIds.includes(o.id)) || s.objects.find(o => this.indoor(o.x, o.y) && !this.item(o).flat && !n.doneIds.includes(o.id));
         else if (n.role === 'gardener' && n.worked < 4) target = s.objects.find(o => o.sown && o.wet < (b.grow.wet * 0.8) && !n.doneIds.includes(o.id)) || s.objects.find(o => !this.indoor(o.x, o.y) && this.item(o).group === 'out' && !n.doneIds.includes(o.id));
         else if (n.role === 'burglar' && !n.stolen) {
-          const ESS = new Set(['bed', 'bed_deluxe', 'fridge', 'stove', 'stove_deluxe', 'shower', 'shower_deluxe']);
+          const ESS = new Set(['bed', 'bed_deluxe', 'crib', 'fridge', 'stove', 'stove_deluxe', 'shower', 'shower_deluxe']);
           const indoor = s.objects.filter(o => this.indoor(o.x, o.y) && !this.item(o).flat && !this.item(o).alarm);
           const nonEss = indoor.filter(o => !ESS.has(o.type));
           const pool = nonEss.length ? nonEss : indoor;
@@ -728,9 +916,21 @@ export class Sim {
         }
         continue;
       }
-      if (c.phase === 'do' && c.t >= (n.role === 'police' ? 6 : 12)) {
+      if (c.phase === 'do' && c.t >= (n.role === 'police' ? 6 : n.role === 'grim' ? 90 : 12)) {
         const obj = n.targetId ? this.obj(n.targetId) : null;
-        if (n.role === 'repairman') {
+        if (n.role === 'grim') {
+          const tgt = this.person(n.targetPid);
+          const adultsLeft = s.people.filter(x => x.age !== 'child').length;
+          if (tgt && tgt.inCrisis && adultsLeft > 1) {
+            const name = tgt.name;
+            s.memorials.push({ name, day: s.day });
+            this.removePerson(tgt.id);
+            this.emit('grimTook', { name, day: s.day });
+          } else if (tgt) {
+            tgt.inCrisis = false; tgt.needs.hunger = 45; tgt.needs.energy = 45; tgt.crisisMin = 0;
+          }
+          sendOut(n);
+        } else if (n.role === 'repairman') {
           if (obj && obj.broken) { obj.broken = false; this.stat('repaired'); this.emit('repaired', { id: obj.id, pid: 0, paid: true }); n.worked++; }
           if (obj) n.doneIds.push(obj.id);
           n.cur = null; n.targetId = null;
@@ -775,6 +975,11 @@ export class Sim {
     const s = this.s, b = this.data.balance;
     s.bond = clamp(s.bond - b.bondDecay);
     this.emit('day', { day: s.day });
+    for (const o of s.objects) if (o.baby) {
+      o.baby.days = (o.baby.days || 0) + 1;
+      if (o.baby.days >= (b.baby?.daysToChild ?? 3)) this.growBaby(o);
+    }
+    for (const p of s.people) if (p.school) p.school.homeworkDone = false;
     if (s.bills && s.bills.amount > 0) {
       s.bills.daysLeft--;
       if (s.bills.daysLeft <= 0) this.runRepo();
@@ -802,22 +1007,56 @@ export class Sim {
     }
     if (p.away) {
       p.shift += dt;
-      if (s.min >= w.end || s.min < w.start - w.leave - 1) this.comeHome(p);
+      if (p.age === 'child') {
+        const sc = b.school || { start: 480, end: 870, leave: 30 };
+        if (s.min >= sc.end || s.min < sc.start - sc.leave - 1) this.comeHome(p);
+      } else {
+        const js = this.jobSchedule(p);
+        if ((p.shift >= 30 && inWindow(s.min, js.end, 60)) || p.shift >= js.dur + 60) this.comeHome(p);
+      }
       return;
     }
-    const carpoolStart = w.start - w.leave, carpoolEnd = carpoolStart + (w.carpoolWait ?? 60);
-    if (p.job && this.workday() && s.min >= carpoolStart && s.min < carpoolEnd && p.workedDay !== s.day && p.cur?.action !== 'work') {
-      p.workedDay = s.day; if (p.cur) this.stop(p); p.queue.unshift({ action: 'work', auto: false });
+    if (p.inCrisis) return;
+    if (p.age === 'adult') {
+      if (p.needs.hunger <= 0) {
+        p.crisisMin = (p.crisisMin || 0) + dt;
+        if (p.crisisMin >= (b.crisis?.starveMin ?? 180)) { this.triggerCrisis(p); return; }
+      } else if (p.needs.hunger > 5) p.crisisMin = 0;
     }
-    if (p.job && this.workday() && s.min >= carpoolEnd && p.workedDay === s.day && p.attendedDay !== s.day && p.missedDay !== s.day) {
-      if (p.cur?.action === 'work') this.stop(p);
-      p.queue = p.queue.filter(q => q.action !== 'work');
-      p.missedDay = s.day; p.missedWork = (p.missedWork || 0) + 1;
-      if (p.missedWork >= (w.missMax ?? 2)) {
-        const oldTitle = this.jobTitle(p);
-        p.job = null; p.missedWork = 0; p.workTone = 'normal';
-        this.emit('workMissed', { pid: p.id, penalty: 'fired', title: oldTitle });
-      } else this.emit('workMissed', { pid: p.id, penalty: 'warn', count: p.missedWork });
+    if (p.age === 'child') {
+      const sc = b.school || { start: 480, end: 870, leave: 30, carpoolWait: 60 };
+      const busStart = sc.start - sc.leave, busEnd = busStart + (sc.carpoolWait ?? 60);
+      if (this.workday() && s.min >= busStart && s.min < busEnd && p.workedDay !== s.day && p.cur?.action !== 'school') {
+        p.workedDay = s.day; if (p.cur) this.stop(p); p.queue.unshift({ action: 'school', auto: false });
+      }
+      if (this.workday() && s.min >= busEnd && p.workedDay === s.day && p.attendedDay !== s.day && p.missedDay !== s.day) {
+        if (p.cur?.action === 'school') this.stop(p);
+        p.queue = p.queue.filter(q => q.action !== 'school');
+        p.missedDay = s.day;
+        if (p.school) {
+          p.school.missedSchool = (p.school.missedSchool || 0) + 1;
+          p.school.gradeXp = clamp(p.school.gradeXp - 14);
+          this.emit('schoolWarn', { pid: p.id, name: p.name, grade: this.schoolGrade(p), missed: p.school.missedSchool });
+        }
+      }
+    }
+    if (p.job && this.workday()) {
+      const js = this.jobSchedule(p);
+      const carActive = inWindow(s.min, js.carStart, js.wait);
+      const carEnded = inWindow(s.min, (js.carStart + js.wait) % 1440, 60);
+      if (carActive && p.workedDay !== s.day && p.cur?.action !== 'work') {
+        p.workedDay = s.day; if (p.cur) this.stop(p); p.queue.unshift({ action: 'work', auto: false });
+      }
+      if (carEnded && p.workedDay === s.day && p.attendedDay !== s.day && p.missedDay !== s.day) {
+        if (p.cur?.action === 'work') this.stop(p);
+        p.queue = p.queue.filter(q => q.action !== 'work');
+        p.missedDay = s.day; p.missedWork = (p.missedWork || 0) + 1;
+        if (p.missedWork >= (w.missMax ?? 2)) {
+          const oldTitle = this.jobTitle(p);
+          p.job = null; p.missedWork = 0; p.workTone = 'normal';
+          this.emit('workMissed', { pid: p.id, penalty: 'fired', title: oldTitle });
+        } else this.emit('workMissed', { pid: p.id, penalty: 'warn', count: p.missedWork });
+      }
     }
     const c = p.cur;
     if (!c) {
@@ -850,17 +1089,37 @@ export class Sim {
     const shift = p.shift;
     p.away = false; p.shift = 0; p.x = this.data.home.gate.x; p.y = this.data.home.gate.y; p.dir = 3; p.idle = 0;
     if (p.outfitSlot === 'work') this.wearSlot(p.id, 'everyday', true);
+    if (p.age === 'child' && p.school) {
+      const sc = this.data.balance.school || {}, mood = this.mood(p);
+      const gain = (p.school.homeworkDone ? 12 : -4) + (mood >= 60 ? 8 : mood < 35 ? -6 : 2);
+      p.school.gradeXp = clamp(p.school.gradeXp + gain);
+      p.school.missedSchool = 0;
+      const grade = this.schoolGrade(p);
+      this.emit('schoolReturn', { pid: p.id, name: p.name, grade });
+      if (grade === 'A') {
+        const reward = sc.honorReward ?? 120;
+        this.earn(reward, 'school'); this.stat('honors');
+        this.emit('schoolHonor', { pid: p.id, name: p.name, reward });
+      } else if (grade === 'F') {
+        this.emit('schoolWarn', { pid: p.id, name: p.name, grade });
+      }
+      return;
+    }
     if (!p.job) { this.emit('home', { pid: p.id, eventChance: 0 }); return; }
-    const w = this.data.balance.work, J = this.data.people.jobs[p.job.id], tone = w.tones?.[p.workTone] || w.tones?.normal || { xp: 1, event: 0.45 };
-    const full = clamp(shift / (w.end - w.start), 0, 1);
+    const w = this.data.balance.work, J = this.data.people.jobs[p.job.id], js = this.jobSchedule(p), tone = w.tones?.[p.workTone] || w.tones?.normal || { xp: 1, event: 0.45 };
+    const full = clamp(shift / js.dur, 0, 1);
     p.missedWork = 0;
     const mood = this.mood(p);
-    this.earn((J.pay + J.raise * (p.job.level - 1)) * full * (0.8 + clamp(mood) / 250), 'work'); this.stat('worked');
+    this.earn(this.jobPay(p.job.id, p.job.level) * full * (0.8 + clamp(mood) / 250), 'work'); this.stat('worked');
     p.job.xp += (12 + clamp(mood) * 0.2 + p.skills[J.skill] * 4) * full * (tone.xp ?? 1);
     if (p.job.xp >= w.promote && p.job.level < w.maxLevel) {
       const req = this.promoReq(p);
       if (!req || req.ok) { p.job.xp = 0; p.job.level++; p.missedWork = 0; this.stat('promoted'); this.emit('promoted', { pid: p.id, level: p.job.level, title: this.jobTitle(p) }); }
-      else this.emit('promoBlocked', { pid: p.id, needSkill: req.skillNow < req.skill ? req.skill : 0, skillId: req.skillId, needFriends: req.friendsNow < req.friends ? req.friends : 0, needMood: req.moodNow < req.moodMin ? req.moodMin : 0 });
+      else this.emit('promoBlocked', { pid: p.id, needSkill: req.skillNow < req.skill ? req.skill : 0, skillId: req.skillId, needSkill2: req.skill2 && req.skill2Now < req.skill2 ? req.skill2 : 0, skill2Id: req.skill2Id, needFriends: req.friendsNow < req.friends ? req.friends : 0, needMood: req.moodNow < req.moodMin ? req.moodMin : 0 });
+    } else if (p.job.level >= w.maxLevel && J.hopTo && this.data.people.jobs[J.hopTo] && this.rand() < (w.hopChance ?? 0.15)) {
+      const fromName = J.name, nextId = J.hopTo, nextJob = this.data.people.jobs[nextId];
+      p.job = { id: nextId, level: 3, xp: 0 }; p.missedWork = 0;
+      this.emit('careerHop', { pid: p.id, from: fromName, to: nextJob.name, job: nextId, level: 3, title: this.jobTitle(p) });
     }
     p.job.xp = Math.min(p.job.xp, w.promote);
     this.emit('home', { pid: p.id, eventChance: tone.event ?? 0.45 });

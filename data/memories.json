@@ -13,5 +13,7 @@
   { "id": "week", "title": "ปฏิทินหมดไปหนึ่งแผ่น", "hint": "อยู่ด้วยกันถึงวันที่ 8", "stat": "day", "goal": 8, "money": 200, "icon": "moon" },
   { "id": "rise", "title": "หัวหน้าจำชื่อได้แล้ว", "hint": "เลื่อนขั้นงาน 1 ครั้ง", "stat": "promoted", "goal": 1, "money": 200, "icon": "bag" },
   { "id": "master", "title": "เก่งขึ้นทีละหน้า", "hint": "ทักษะใดก็ได้ถึงระดับ 5", "stat": "skill", "goal": 5, "money": 250, "icon": "book" },
-  { "id": "soul", "title": "คู่ใจ", "hint": "ความสัมพันธ์ถึง 80", "stat": "bond", "goal": 80, "money": 400, "icon": "heart" }
+  { "id": "soul", "title": "คู่ใจ", "hint": "ความสัมพันธ์ถึง 80", "stat": "bond", "goal": 80, "money": 400, "icon": "heart" },
+  { "id": "baby", "title": "สมาชิกตัวจิ๋วของบ้าน", "hint": "รับขวัญเจ้าตัวน้อยในเปล 1 คน", "stat": "babies", "goal": 1, "money": 250, "icon": "heart" },
+  { "id": "honor", "title": "นักเรียนเกรด A", "hint": "เด็กในบ้านทำเกรด A สำเร็จ", "stat": "honors", "goal": 1, "money": 300, "icon": "star" }
 ]

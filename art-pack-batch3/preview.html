@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Life Time — Batch 3 Paper-Cut Art & UI Pack Preview</title>
+<link rel="stylesheet" href="../assets/fonts/fonts.css">
+<link rel="stylesheet" href="../src/ui/ui.css">
+<link rel="stylesheet" href="./batch3-hud.css">
+<style>
+  html, body { height: auto; overflow: auto; background: #22304d; color: var(--ink); }
+  .board { max-width: 1120px; margin: 0 auto; padding: 20px 16px 40px; display: grid; gap: 18px; }
+  .panel { background: var(--paper) var(--grain); border-radius: 10px 14px 9px 12px; padding: 16px; box-shadow: var(--lift); }
+  .panel h1 { font-size: 26px; color: var(--coral); }
+  .panel h2 { font-size: 19px; margin-bottom: 10px; color: var(--ink); }
+  .sub { font-size: 14px; color: var(--soft); margin-bottom: 12px; }
+  .prop-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  .prop-card { background: var(--cream) var(--grain); border-radius: 8px; padding: 12px; text-align: center; box-shadow: inset 1px 1px 0 #fff8ee; }
+  .prop-card figcaption { font-size: 14px; font-weight: 600; margin-top: 4px; }
+  .char-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .char-card { background: var(--cream) var(--grain); border-radius: 8px; padding: 12px 8px; text-align: center; box-shadow: inset 1px 1px 0 #fff8ee; }
+  .char-card.is-night { background: #283452; color: #f6e8cc; }
+  .char-card.is-night small { color: #b8c6e0; }
+  .char-card canvas { display: block; margin: 0 auto 6px; }
+  .char-card b { display: block; font-size: 15px; }
+  .char-card small { display: block; font-size: 13px; color: var(--soft); }
+  .icon-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .icon-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--cream); border-radius: 6px; font-size: 14px; color: var(--ink); }
+  .icon-chip .ic { color: var(--coral); }
+  .phone-wrap { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; }
+  .phone { width: 390px; max-width: 100%; background: #31456a; border-radius: 22px; padding: 14px; box-shadow: 0 14px 36px #0d1230aa, inset 0 0 0 3px #4b6188; display: grid; gap: 12px; align-content: start; }
+  .phone-label { color: #f6e8cc; font-size: 13px; font-weight: 600; text-align: center; opacity: .9; }
+</style>
+</head>
+<body>
+<main class="board">
+  <section class="panel">
+    <h1>Life Time — ชุดที่ 3: ครอบครัว วัยเด็ก โรงเรียน &amp; ยมทูต/ผี</h1>
+    <p class="sub">ชิ้นงาน Paper-Cut สไตล์อบอุ่นปนแฟนตาซี บนเอนจินจริง (core/paper.js + kit.js + doll.js) พร้อมเสียบเข้าเกม</p>
+  </section>
+
+  <section class="panel">
+    <h2>1. พร็อพและเฟอร์นิเจอร์ใหม่: เปลทารก (หลับ / ร้องไห้) + ป้ายหลุมศพ + โกศอัฐิ</h2>
+    <div id="props" class="prop-row"></div>
+  </section>
+
+  <section class="panel">
+    <h2>2. ตัวละครชุดที่ 3: วัยเด็ก (สะพายเป้) · นักสังคมสงเคราะห์ · ยมทูต · ผีเที่ยงคืน</h2>
+    <div id="chars" class="char-row"></div>
+  </section>
+
+  <section class="panel">
+    <h2>3. ชุดไอคอนเส้นวาดมือใหม่ 6 ตัว (24x24)</h2>
+    <div id="icons" class="icon-row"></div>
+  </section>
+
+  <section class="panel">
+    <h2>4. Mockup HUD มือถือ 390px — ดูแลทารก/เกรดโรงเรียน &amp; แจ้งเตือนเที่ยงคืน</h2>
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="phone-label">HUD ครอบครัว &amp; โรงเรียน (390px)</div>
+        <div class="alert-strip" id="family-alerts"></div>
+        <article class="chance-card">
+          <div class="chance-tape is-baby" aria-hidden="true"></div>
+          <div class="chance-kicker" id="baby-kicker"></div>
+          <h2>เจ้าตัวน้อยเริ่มร้องไห้ในเปล!</h2>
+          <p>เหลืออีก 2 วันจะโตเป็นวัยเด็ก รีบป้อนนม เล่นด้วย หรือกล่อมให้นอนก่อนนักสังคมสงเคราะห์จะมาเตือน</p>
+          <div class="baby-acts">
+            <button>ป้อนนม</button>
+            <button>เล่นด้วย</button>
+            <button>กล่อมนอน</button>
+          </div>
+        </article>
+        <div class="folk" style="grid-template-columns:1fr">
+          <button class="chip" style="grid-template-columns:1fr auto">
+            <span><b>น้องใบบัว (วัยเด็ก)</b><small>กำลังทำการบ้าน · รถโรงเรียน 08:00</small></span>
+            <span class="grade-badge g-a">เกรด A+</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="phone">
+        <div class="phone-label">HUD เหตุการณ์เที่ยงคืน (390px)</div>
+        <div class="alert-strip" id="spooky-alerts"></div>
+        <article class="chance-card">
+          <div class="chance-tape is-spooky" aria-hidden="true"></div>
+          <div class="chance-kicker" id="spooky-kicker"></div>
+          <h2>ผีเที่ยงคืนลอยออกมาทักทาย!</h2>
+          <p>เงาสีเขียวมิ้นต์ลอยผ่านหน้าป้ายหลุมศพในสวน ดูเหมือนอยากให้คนในบ้านแวะมาเยี่ยมสักหน่อย</p>
+          <div class="chance-choices">
+            <button class="is-primary">
+              <b>วางดอกไม้และไว้อาลัยหน้าหลุมศพ</b>
+              <small>ผีสงบลงและกลับไปพักผ่อน · ใจสงบขึ้น</small>
+            </button>
+            <button>
+              <b>คลุมโปงนอนต่อทำเป็นไม่เห็น</b>
+              <small>ประหยัดแรง แต่เช้ามาอาจโดนแกล้งเปิดไฟ</small>
+            </button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { canvas } from '../core/paper.js';
+import people from '../src/people-data.js';
+Object.assign(people, await (await fetch('../data/people.json')).json());
+const { drawModel, frame } = await import('../src/render/kit.js');
+const { cribModel, tombstoneModel, urnModel, BATCH3_PRESETS, drawChildDoll, drawBatch3Doll } = await import('./batch3-art.js');
+const { BATCH3_ICONS, batch3Icon } = await import('./batch3-icons.js');
+
+function renderModelCanvas(mo, rot = 0, scale = 1.15) {
+  const f = frame(mo, rot);
+  const [c, g] = canvas(Math.ceil(f.w * scale), Math.ceil(f.h * scale), 1.5);
+  c.style.width = Math.round(f.w * scale) + 'px';
+  c.style.height = Math.round(f.h * scale) + 'px';
+  g.save();
+  g.scale(scale, scale);
+  g.translate(-f.x, -f.y);
+  drawModel(g, mo, rot, 17);
+  g.restore();
+  return c;
+}
+
+function renderCharCanvas(info) {
+  const [c, g] = canvas(96, 122, 2);
+  c.style.width = '96px';
+  c.style.height = '122px';
+  g.save();
+  g.translate(48, 112);
+  g.scale(1.38, 1.38);
+  if (info.isChild) drawChildDoll(g, info.look);
+  else drawBatch3Doll(g, info.look);
+  g.restore();
+  return c;
+}
+
+// 1. Props
+const propsEl = document.getElementById('props');
+for (const [label, mo] of [
+  ['เปลทารก (กำลังหลับ)', cribModel({ baby: true, crying: false })],
+  ['เปลทารก (ร้องไห้!)', cribModel({ baby: true, crying: true })],
+  ['ป้ายหลุมศพ (สวน)', tombstoneModel()],
+  ['โกศอัฐิ (ในบ้าน)', urnModel()],
+]) {
+  const fig = document.createElement('figure');
+  fig.className = 'prop-card';
+  const cap = document.createElement('figcaption');
+  cap.textContent = label;
+  fig.append(renderModelCanvas(mo, 0, 1.15), cap);
+  propsEl.append(fig);
+}
+
+// 2. Characters
+const charsEl = document.getElementById('chars');
+for (const [key, info] of Object.entries(BATCH3_PRESETS)) {
+  const card = document.createElement('div');
+  card.className = `char-card${key === 'grim_reaper' || key === 'ghost' ? ' is-night' : ''}`;
+  const b = document.createElement('b'); b.textContent = info.label;
+  const sm = document.createElement('small'); sm.textContent = info.sub;
+  card.append(renderCharCanvas(info), b, sm);
+  charsEl.append(card);
+}
+
+// 3. Icons
+const iconsEl = document.getElementById('icons');
+for (const id of Object.keys(BATCH3_ICONS)) {
+  const chip = document.createElement('span');
+  chip.className = 'icon-chip';
+  chip.innerHTML = `${batch3Icon(id, 20)}<span>${id}</span>`;
+  iconsEl.append(chip);
+}
+
+// 4. Phone HUD demos
+document.getElementById('baby-kicker').innerHTML = `${batch3Icon('baby', 18)} ช่วงทารก (วันที่ 1/3)`;
+document.getElementById('spooky-kicker').innerHTML = `${batch3Icon('ghost', 18)} แขกเที่ยงคืน`;
+document.getElementById('family-alerts').innerHTML = [
+  `<button class="alert-pill is-baby">${batch3Icon('baby', 18)} ลูกน้อยร้องไห้!</button>`,
+  `<button class="alert-pill">${batch3Icon('school', 18)} รถโรงเรียนมาแล้ว</button>`,
+].join('');
+document.getElementById('spooky-alerts').innerHTML = [
+  `<button class="alert-pill is-spooky">${batch3Icon('ghost', 18)} ผีโผล่ในสวน!</button>`,
+  `<button class="alert-pill is-spooky">${batch3Icon('reaper', 18)} ยมทูตมาเยือน</button>`,
+].join('');
+
+window.ready = true;
+</script>
+</body>
+</html>

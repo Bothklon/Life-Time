@@ -109,3 +109,9 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 @media (max-height: 560px) { .goal { display: none; } .stack { display: flex; } }
 @media (max-width: 420px) { #hud { padding-left: 8px; padding-right: 8px; } .bar { gap: 4px; } .tag { flex: 1 1 auto; gap: 4px; padding: 2px 6px; font-size: 14px; } .tag b { font-size: 15px; } .tag.cash svg { width: 16px; height: 16px; } }
 @media (max-width: 380px) { .chip { grid-template-columns: 28px 1fr 36px; gap: 3px; padding: 5px 4px; } .chip canvas { width: 28px; height: 28px; } .chip svg { width: 36px; height: 36px; } }
+.alert-pill.is-baby { background-color: #fae2d0; color: #6b341c; box-shadow: var(--lift), inset 0 0 0 2px #d9825b; }
+.alert-pill.is-spooky { background-color: #282745; color: #c9ebe6; box-shadow: var(--lift), inset 0 0 0 2px #7cbcb5; }
+.grade-badge { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 5px; font-size: 13px; font-weight: 700; line-height: 1.4; }
+.grade-badge.g-a { background: #dcebd8; color: #26593a; }
+.grade-badge.g-c { background: #f8e4b4; color: #6b4308; }
+.grade-badge.g-f { background: #f7cfc4; color: #8c1e16; }

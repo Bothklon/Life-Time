@@ -159,3 +159,24 @@ test('Pack 2 service and burglar/police cues exist, stay within safe gain, and p
   }
   audio.destroy();
 });
+
+test('Pack 3 baby/child/school and grim reaper cues exist, stay within safe gain, and play cleanly', () => {
+  const pack3Events = [
+    'baby.born', 'baby.cry', 'baby.care', 'child.grow', 'school.bus', 'homework.done',
+    'grim.arrive', 'grim.saved', 'grim.depart',
+  ];
+  const { MockAudioContext } = makeMockAudioContext();
+  let clock = 15000;
+  const audio = createPaperAudio({ config: sfxConfig, AudioContextCtor: MockAudioContext, now: () => clock });
+  audio.unlock();
+  for (const ev of pack3Events) {
+    const sound = foleyMap[ev];
+    assert.ok(sound, `foley.json maps ${ev}`);
+    const cue = sfxConfig.cues[sound];
+    assert.ok(cue, `sfx-cues.json defines ${sound}`);
+    assert.ok(cue.gain <= 0.35, `${sound} gain stays mobile-safe`);
+    clock += 1000;
+    assert.equal(audio.play(sound), true, `${sound} plays cleanly`);
+  }
+  audio.destroy();
+});

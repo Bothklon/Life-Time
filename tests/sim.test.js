@@ -165,21 +165,21 @@ test('broken event preserves e.type === "broken" and itemType', () => {
 });
 test('career: promotion requirements, work tones, job switching, and missed work penalty', () => {
   const s = make(41), p = s.person(0);
-  // Lv 2->3 requires skill 2 + 1 family friend
-  p.job = { id: 'bakery', level: 2, xp: 95 }; p.skills.cook = 1;
+  // Lv 2->3 requires skill 2 + secondary skill 1 + 1 family friend
+  p.job = { id: 'military', level: 2, xp: 95 }; p.skills.garden = 1;
   assert.equal(s.promoReq(p).ok, false);
-  p.away = true; p.shift = 420; s.comeHome(p);
+  p.away = true; p.shift = 360; s.comeHome(p);
   assert.equal(p.job.level, 2); // blocked
   assert.ok(s.drain().some(e => e.type === 'promoBlocked'));
-  // meet both skill and family friend requirement
-  p.skills.cook = 2.5; s.s.neighbors.mali.bond = 55;
+  // meet both skills and family friend requirement
+  p.skills.garden = 2.5; p.skills.wit = 1.5; s.s.neighbors.mali.bond = 55;
   assert.equal(s.promoReq(p).ok, true);
-  p.away = true; p.shift = 420; s.comeHome(p);
+  p.away = true; p.shift = 360; s.comeHome(p);
   assert.equal(p.job.level, 3);
-  assert.equal(s.jobTitle(p), data.people.jobs.bakery.ranks[2]);
+  assert.equal(s.jobTitle(p), data.people.jobs.military.ranks[2]);
   // changeJob resets to level 1
-  assert.equal(s.changeJob(0, 'florist').ok, true);
-  assert.equal(p.job.id, 'florist'); assert.equal(p.job.level, 1);
+  assert.equal(s.changeJob(0, 'business').ok, true);
+  assert.equal(p.job.id, 'business'); assert.equal(p.job.level, 1);
   // work tone affects social recovery
   assert.equal(s.setWorkTone(0, 'chat').ok, true);
   p.away = true; p.needs.social = 40; s.advance(60);
@@ -188,7 +188,7 @@ test('career: promotion requirements, work tones, job switching, and missed work
   const s2 = make(42), p2 = s2.person(0);
   s2.s.day = 1; s2.s.min = 505; s2.advance(0.5); // queues work before reaching gate
   s2.cancel(0, -1); p2.queue = []; // skip work
-  s2.s.min = 665; s2.advance(5);
+  s2.s.min = 565; s2.advance(5);
   assert.equal(p2.missedWork, 1);
   assert.ok(s2.drain().some(e => e.type === 'workMissed' && e.penalty === 'warn'));
 });
@@ -226,15 +226,15 @@ test('save migration v2 to v3 adds neighbors and workTone safely', () => {
 });
 test('sims 1 career: mood check on promotion, 1-hour carpool, and fired after 2 consecutive missed days', () => {
   const s = make(51), p = s.person(0);
-  p.job = { id: 'bakery', level: 1, xp: 98 }; p.skills.cook = 2;
+  p.job = { id: 'military', level: 1, xp: 98 }; p.skills.garden = 2;
   // low mood blocks promotion
   Object.assign(p.needs, { hunger: 25, energy: 25, clean: 25, fun: 25, social: 25 });
-  p.away = true; p.shift = 420; s.comeHome(p);
+  p.away = true; p.shift = 360; s.comeHome(p);
   assert.equal(p.job.level, 1);
   assert.ok(s.drain().some(e => e.type === 'promoBlocked' && e.needMood > 0));
   // high mood promotes
   Object.assign(p.needs, { hunger: 90, energy: 90, clean: 90, fun: 90, social: 90 });
-  p.away = true; p.shift = 420; s.comeHome(p);
+  p.away = true; p.shift = 360; s.comeHome(p);
   assert.equal(p.job.level, 2);
   // 2 consecutive missed workdays -> fired
   const s2 = make(52), p2 = s2.person(0);
@@ -252,8 +252,8 @@ test('sims 1 career: mood check on promotion, 1-hour carpool, and fired after 2 
   assert.equal(s2.jobTitle(p2), 'ว่างงาน');
   assert.ok(s2.drain().some(e => e.type === 'workMissed' && e.penalty === 'fired'));
   // can re-apply for a job
-  assert.equal(s2.changeJob(0, 'library').ok, true);
-  assert.equal(p2.job.id, 'library');
+  assert.equal(s2.changeJob(0, 'medicine').ok, true);
+  assert.equal(p2.job.id, 'medicine');
 });
 test('social -100..+100 tiers, enemy fight, propose rejection, and marriage moves neighbor in', () => {
   const s = make(53); s.s.day = 6; s.s.min = 600;
@@ -388,4 +388,163 @@ test('save migration v4 to v5 preserves services subscriptions and backs up', ()
   assert.deepEqual(loaded.services, { maid: false, gardener: false });
   assert.equal(loaded.bills.amount, 600);
   assert.ok(mem.has('papercut:life-time:backup-v4'));
+});
+test('baby in crib: have_baby, cry & care, and grows into child after 3 days', () => {
+  const s = make(71); s.s.day = 6; s.s.min = 600; s.s.money = 1000; s.s.bond = 80;
+  const bought = s.buy('crib', 8, 7, 0);
+  assert.equal(bought.ok, true);
+  const crib = s.obj(bought.id);
+  assert.equal(s.blocked(s.person(0), 'have_baby', crib), null);
+  assert.ok(s.order(0, 'have_baby', { obj: crib.id }).ok);
+  s.advance(40);
+  assert.ok(crib.baby && crib.baby.name);
+  assert.ok(s.drain().some(e => e.type === 'babyBorn'));
+  // cannot sell crib while baby inside
+  assert.equal(s.sell(crib.id), 0);
+  // baby cries when hungry and adult feeds it
+  crib.baby.hunger = 20;
+  s.advance(1);
+  assert.equal(crib.baby.crying, true);
+  assert.ok(s.drain().some(e => e.type === 'babyCry'));
+  assert.ok(s.order(0, 'feed_baby', { obj: crib.id }).ok);
+  s.advance(40);
+  assert.equal(crib.baby.crying, false);
+  assert.ok(crib.baby.hunger > 80);
+  // 3 days pass -> grows into a child member
+  s.s.day++; s.newDay();
+  s.s.day++; s.newDay();
+  s.s.day++; s.newDay();
+  assert.equal(crib.baby, null);
+  assert.equal(s.s.people.length, 3);
+  const child = s.s.people[2];
+  assert.equal(child.age, 'child');
+  assert.equal(child.job, null);
+  assert.ok(child.school);
+  assert.ok(s.drain().some(e => e.type === 'babyGrowUp'));
+});
+test('child school: homework raises grade, school bus & grade A honor reward, adultOnly blocked', () => {
+  const s = make(72); s.s.day = 2; s.s.min = 600; s.s.money = 1000; s.s.bond = 85;
+  const bought = s.buy('crib', 8, 7, 0);
+  const crib = s.obj(bought.id);
+  s.spawnBaby(crib, s.person(0));
+  s.growBaby(crib);
+  const child = s.s.people[2];
+  const stove = s.s.objects.find(o => o.type === 'stove');
+  const table = s.s.objects.find(o => o.type === 'table');
+  // child cannot cook on stove
+  assert.ok(s.blocked(child, 'cook', stove));
+  // child does homework on table
+  assert.equal(s.blocked(child, 'homework', table), null);
+  assert.ok(s.order(2, 'homework', { obj: table.id }).ok);
+  s.advance(60);
+  assert.equal(child.school.homeworkDone, true);
+  assert.ok(child.school.gradeXp > 65);
+  assert.ok(s.drain().some(e => e.type === 'homeworkDone'));
+  // school bus & grade A honor reward
+  child.school.gradeXp = 85;
+  Object.assign(child.needs, { hunger: 90, energy: 90, clean: 90, fun: 90, social: 90 });
+  const m0 = s.s.money;
+  child.away = true; child.shift = 390;
+  s.comeHome(child);
+  assert.equal(s.schoolGrade(child), 'A');
+  assert.equal(s.s.money, m0 + 120);
+  assert.ok(s.drain().some(e => e.type === 'schoolHonor'));
+});
+test('crisis & Grim Reaper: cozyMode rescues with fee, classic mode spawns Grim and plead/take works', () => {
+  // Cozy mode (default) -> rescues with fee, nobody dies
+  const s1 = make(73); s1.s.day = 6; s1.s.min = 600; s1.s.money = 500;
+  const p1 = s1.person(0);
+  assert.equal(s1.s.cozyMode, true);
+  assert.equal(s1.triggerCrisis(p1), 'rescue');
+  assert.equal(s1.s.money, 350);
+  assert.equal(p1.needs.hunger, 45);
+  assert.ok(s1.drain().some(e => e.type === 'rescue'));
+  // Classic mode -> spawns Grim Reaper; plead or take
+  const s2 = make(74); s2.s.day = 6; s2.s.min = 600; s2.setCozyMode(false);
+  assert.equal(s2.triggerCrisis(s2.person(0)), 'grim');
+  assert.equal(s2.person(0).inCrisis, true);
+  assert.ok(s2.s.npcs.some(n => n.role === 'grim'));
+  // Advance past Grim's 90 min wait without pleading -> person 0 taken, memorial recorded, 1 adult remains
+  s2.advance(140);
+  assert.equal(s2.s.people.length, 1);
+  assert.equal(s2.s.memorials.length, 1);
+  assert.ok(s2.drain().some(e => e.type === 'grimTook'));
+  // Last remaining person is always rescued (no soft-lock to 0 people)
+  assert.equal(s2.triggerCrisis(s2.person(0)), 'rescue');
+  assert.equal(s2.s.people.length, 1);
+});
+test('save migration v5 to v6 preserves child, crib baby, cozyMode, and backs up v5', () => {
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v5 = { v: 5, game: 'life-time', data: { day: 15, money: 1100, services: { maid: true, gardener: false }, people: [{ name: 'ปุยนุ่น', trait: 'sunny', job: { id: 'bakery', level: 2, xp: 30 }, look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v5));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded);
+  assert.equal(loaded.cozyMode, true);
+  assert.equal(loaded.people[0].age, 'adult');
+  assert.equal(loaded.services.maid, true);
+  assert.ok(mem.has('papercut:life-time:backup-v5'));
+  // round-trip with child & crib baby
+  const s = make(75); s.s.bond = 90; s.s.money = 1000;
+  const bought = s.buy('crib', 8, 7, 0);
+  s.spawnBaby(s.obj(bought.id), s.person(0));
+  const restored = sanitize(data, JSON.parse(JSON.stringify(toSave(s.s))));
+  assert.ok(restored.objects.some(o => o.type === 'crib' && o.baby?.name));
+});
+test('softlock guard: last remaining adult with a child is always rescued even in classic mode', () => {
+  const s = make(76); s.setCozyMode(false); s.s.bond = 85; s.s.money = 1000;
+  const bought = s.buy('crib', 8, 7, 0);
+  const crib = s.obj(bought.id);
+  s.spawnBaby(crib, s.person(0));
+  s.growBaby(crib); // now 2 adults + 1 child
+  s.removePerson(1); // now 1 adult + 1 child
+  assert.equal(s.s.people.filter(p => p.age !== 'child').length, 1);
+  assert.equal(s.s.people.filter(p => p.age === 'child').length, 1);
+  assert.equal(s.triggerCrisis(s.person(0)), 'rescue');
+  assert.equal(s.s.people.filter(p => p.age !== 'child').length, 1);
+});
+test('10 Sims 1 careers: inverse pay curve, 4h Science shift, overnight Medicine shift, and Career Hopping', () => {
+  const s = make(77), p = s.person(0);
+  assert.equal(Object.keys(data.people.jobs).length, 10);
+  // Inverse pay curve: Entertainment starts lowest (100) & ends highest (1400); Military starts highest (250) & ends lowest (650)
+  assert.equal(s.jobPay('entertainment', 1), 100);
+  assert.equal(s.jobPay('entertainment', 5), 1400);
+  assert.equal(s.jobPay('military', 1), 250);
+  assert.equal(s.jobPay('military', 5), 650);
+  // Science works only 4 hours (10:00 - 14:00 = 240 min)
+  p.job = { id: 'science', level: 1, xp: 0 };
+  assert.equal(s.jobSchedule(p).dur, 240);
+  // Medicine works overnight (21:00 - 04:00 = 420 min across midnight)
+  p.job = { id: 'medicine', level: 1, xp: 0 };
+  assert.equal(s.jobSchedule(p).dur, 420);
+  s.s.day = 1; s.s.min = 1230; // 20:30 -> carpool active for 21:00 shift
+  assert.equal(s.carpoolActive(p), true);
+  p.away = true; p.shift = 415; s.s.min = 238; s.advance(5); // crosses 04:00 -> comes home!
+  assert.equal(p.away, false);
+  // Politics requires all 4 neighbors at Lv4->5
+  p.job = { id: 'politics', level: 4, xp: 95 };
+  assert.equal(s.promoReq(p).friends, 4);
+  // Career Hopping at Lv5 transfers to Lv3 of hopTo (military -> law)
+  p.job = { id: 'military', level: 5, xp: 0 };
+  let hopped = false;
+  for (let i = 0; i < 40 && !hopped; i++) {
+    p.away = true; p.shift = 360; s.comeHome(p);
+    if (s.drain().some(e => e.type === 'careerHop')) hopped = true;
+  }
+  assert.equal(hopped, true);
+  assert.equal(p.job.id, 'law');
+  assert.equal(p.job.level, 3);
+});
+test('save migration v6 to v7 maps legacy starter job IDs cleanly and backs up v6', () => {
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v6 = { v: 6, game: 'life-time', data: { day: 18, money: 1400, cozyMode: true, people: [{ name: 'ปุยนุ่น', trait: 'sunny', age: 'adult', job: { id: 'bakery', level: 3, xp: 40 }, look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v6));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded);
+  assert.equal(loaded.people[0].job.id, 'military');
+  assert.equal(loaded.people[0].job.level, 3);
+  assert.ok(mem.has('papercut:life-time:backup-v6'));
 });

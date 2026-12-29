@@ -11,8 +11,8 @@ import { footprint, inBox, iso, turn, turnBox, unIso } from '../../core/iso/proj
 import { isoOrder } from '../../core/iso/order.js';
 import { bakeModel, frame, softPoly } from './kit.js';
 import { model, MODELS } from './furniture.js';
-const safeModel = (type, st) => model(MODELS.includes(type) ? type : 'lamp', st);
-const NPC_ICON = { maid: 'broom', gardener: 'wateringCan', repairman: 'wrench', burglar: 'burglar', police: 'shield' };
+const safeModel = (type, st) => model(MODELS.includes(type) ? type : (type === 'crib' ? 'bed' : 'lamp'), st);
+const NPC_ICON = { maid: 'broom', gardener: 'wateringCan', repairman: 'wrench', burglar: 'burglar', police: 'shield', grim: 'reaper' };
 import { bakePart, lookKey, PARTS } from './doll.js';
 import { ICONS } from './icons.js';
 import * as H from './house.js';
@@ -74,10 +74,11 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     const base = { broken: Boolean(o.broken), dirty: Boolean(o.dirty), fire: Boolean(o.fire) };
     if (o.type === 'plot') return { ...base, stage: !o.sown ? 0 : o.grow >= 1 ? 3 : o.grow > .4 ? 2 : 1, wet: o.wet > 0 };
     if (o.type === 'alarm') return { ...base, alert: Boolean(sim.s.npcs?.some(n => n.role === 'burglar')) };
+    if (o.type === 'crib') return { ...base, baby: Boolean(o.baby), crying: Boolean(o.baby?.crying) };
     if (o.type === 'bed' || o.type === 'bed_deluxe') { const p = sim.s.people.find(q => q.on?.obj === o.id && q.cur?.phase === 'do'); return p ? { ...base, sleeper: p.look } : base; }
     return base;
   };
-  const keyOf = (type, rot, s) => `${type}|${rot}|${s.sleeper ? lookKey(s.sleeper) : ''}${s.stage ?? ''}${s.wet ? 'w' : ''}${s.broken ? 'b' : ''}${s.dirty ? 'd' : ''}${s.fire ? 'f' : ''}${s.alert ? 'a' : ''}`;
+  const keyOf = (type, rot, s) => `${type}|${rot}|${s.sleeper ? lookKey(s.sleeper) : ''}${s.stage ?? ''}${s.wet ? 'w' : ''}${s.broken ? 'b' : ''}${s.dirty ? 'd' : ''}${s.fire ? 'f' : ''}${s.alert ? 'a' : ''}${s.baby ? 'y' : ''}${s.crying ? 'c' : ''}`;
   function dress(sp, type, rot, st) { const m = safeModel(type, st), q = frame(m, rot), [w, d] = footprint(m.w, m.d, rot), [cx, cy] = iso(w / 2, d / 2); sp.anchor.set((-q.x + cx) / q.w, (-q.y + cy) / q.h); tex.show(sp, keyOf(type, rot, st), () => bakeModel(m, rot, type.length * 5 + type.charCodeAt(0))); }
   const seatIn = (sp, o) => { const t = data.catalog.items[o.type], [w, d] = footprint(t.w, t.d, o.rot); sp.position.set(...iso(o.x + w / 2, o.y + d / 2)); };
   const boxOf = (o, inset = .08) => { const t = data.catalog.items[o.type], b = turnBox([inset, inset, 0, t.w - inset, t.d - inset, t.h], t.w, t.d, o.rot); return [b[0] + o.x, b[1] + o.y, b[2], b[3] + o.x, b[4] + o.y, b[5]]; };
@@ -130,11 +131,11 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
       const gx = s ? s.x : p.x + .5, gy = s ? s.y : p.y + .5, k = p.cur?.phase === 'walk' ? 1 - Math.exp(-dt * 14) : 1 - Math.exp(-dt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5;
       a.x += (gx - a.x) * (far ? 1 : k); a.y += (gy - a.y) * (far ? 1 : k); a.z = (a.z || 0) + ((s ? s.z : 0) - (a.z || 0)) * k;
       a.s = s; a.gone = p.away; a.rig.node.visible = !p.away && !lying; a.lying = lying;
-      const [sx, sy] = iso(a.x, a.y, a.z), sit = s && !s.o.type.startsWith('shower'); a.rig.node.position.set(sx, sy + (sit ? 9 : 0)); a.shade.visible = !s;
+      const [sx, sy] = iso(a.x, a.y, a.z), sit = s && !s.o.type.startsWith('shower'); a.rig.node.position.set(sx, sy + (sit ? 9 : 0)); a.rig.node.scale.set(p.age === 'child' ? 0.78 : 1); a.shade.visible = !s;
       a.px = sx; a.py = sy;
       if (lying) { const [w, d] = sim.size(sim.obj(p.on.obj)), o = sim.obj(p.on.obj); [a.px, a.py] = iso(o.x + w / 2, o.y + d / 2, .3); }
       const npcIcon = p.role ? NPC_ICON[p.role] : '';
-      const icon = act && p.cur.action !== 'walk' ? act.icon : npcIcon; a.bub.visible = Boolean(icon) && !p.away; a.bub.position.set(a.px, a.py - (lying ? 26 : 66));
+      const icon = act && p.cur.action !== 'walk' ? act.icon : npcIcon; a.bub.visible = Boolean(icon) && !p.away; a.bub.position.set(a.px, a.py - (lying ? 26 : p.age === 'child' ? 54 : 66));
       if (icon && icon !== a.icon) { const n = iconTex(icon); n.y = -23; n.scale.set(.8); a.ic.destroy(); a.bub.addChild(a.ic = n); a.icon = icon; }
       if (tick) {
         let pose = p.cur?.phase === 'walk' ? 'walk' : act ? act.pose : (p.cur?.phase === 'do' && p.role ? 'use' : 'stand');

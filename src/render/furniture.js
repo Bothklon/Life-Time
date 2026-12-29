@@ -89,6 +89,34 @@ const M = {
   bench: () => ({ w: 2, d: 1, shade: .6, parts: [...legs(2, .9, .34, '#6f4a3a', .1, .14), { b: [.08, .3, .34, 1.92, .84, .41], c: '#c58b5b', top: (g, W, H) => line(g, `M0 ${H / 3}H${W}M0 ${H * .66}H${W}`, '#7a4b30', 1.400, .7) }, { b: [.08, .14, .41, 1.92, .24, .78], c: '#b0754a', front: (g, W, H) => line(g, `M0 ${H / 2}H${W}`, '#7a4b30', 1.600, .7) }] }),
   tree: () => ({ w: 1, d: 1, pad: 34, shade: 1.3, parts: [{ b: [.3, .3, 0, .7, .7, 2.6], free: (g, P) => { const [x, y] = P(.5, .5, 0); cut(g, path(`M${x - 7} ${y}q4 -20 1 -44h12q-3 24 2 44z`, x - 8, y - 44, 18, 44), '#8d5a3b', { depth: 2 }); leafBlob(g, x + 14, y - 52, 24, '#356e5c', 3); leafBlob(g, x - 18, y - 56, 25, '#3f7f66', 5); leafBlob(g, x + 2, y - 78, 28, '#5a9a76', 7); leafBlob(g, x - 6, y - 90, 16, '#82b98c', 9); for (const [a, b] of [[-20, -50], [14, -58], [2, -74], [-8, -92], [20, -44]]) { cut(g, oval(x + a, y + b, 3.600), '#e07a4c', chip); } } }] }),
   bush: () => ({ w: 1, d: 1, pad: 12, parts: [{ b: [.15, .15, 0, .85, .85, .65], free: (g, P) => { const [x, y] = P(.5, .5, 0); leafBlob(g, x - 9, y - 8, 14, '#3f7f66', 4); leafBlob(g, x + 10, y - 7, 13, '#356e5c', 6); leafBlob(g, x, y - 16, 14, '#5a9a76', 8); for (const [a, b, c] of [[-10, -12, '#f0b8a8'], [9, -10, '#f3d793'], [1, -21, '#f0b8a8'], [-2, -8, '#fff3d1']]) { for (let i = 0; i < 5; i++) dot(g, x + a + Math.cos(i * 1.257) * 2.600, y + b + Math.sin(i * 1.257) * 2.400, 1.900, c); dot(g, x + a, y + b, 1.400, '#c4644a'); } } }] }),
+  crib: ({ baby = false, crying = false } = {}) => {
+    const parts = [
+      ...posts(1, 1, .86, WOOD, .08, .06),
+      { b: [.08, .08, .18, .92, .92, .34], c: WOOD },
+      { b: [.12, .12, .34, .88, .88, .44], c: CREAM },
+      { b: [.12, .42, .44, .88, .88, .52], c: '#f2c3a7', top: (g, W) => { cut(g, rect(0, 0, W, 6, 3), '#f7e5b4', flat); for (let i = 0; i < 3; i++) dot(g, 7 + i * 10, 14, 1.8, '#fff8ee', .9); } },
+      { b: [.08, .86, .34, .92, .94, .82], c: '#c99364', front: (g, W, H) => { cut(g, rect(2, 3, W - 4, H - 6, 2), '#fdf4e1', { depth: 0, rim: 0 }); for (let x = 5; x < W - 4; x += 6) line(g, `M${x} 2V${H - 2}`, WOOD, 2.2, .95); } },
+      { b: [.46, .08, .82, .54, .52, 1.24], free: (g, P) => { const [bx, by] = P(.5, .14, .82), [tx, ty] = P(.5, .42, 1.22); line(g, `M${bx} ${by}Q${bx} ${ty} ${tx} ${ty}`, '#8d5a3b', 1.6, .85); line(g, `M${tx} ${ty}V${ty + 9}`, '#fff8ee', 1, .8); cut(g, oval(tx, ty + 11, 4.5, 4.2), '#e6bf62', chip); } },
+    ];
+    if (baby) {
+      parts.push({ b: [.3, .18, .44, .7, .48, .66], free: (g, P) => {
+        const [x, y] = P(.5, .34, .52);
+        cut(g, oval(x, y - 4, 8.5, 8), '#f3cfae', { depth: 1.4, rim: .85 });
+        line(g, `M${x - 2} ${y - 12}q3 -4 5 0`, '#6b4331', 1.6);
+        dot(g, x - 4.5, y - 2, 1.8, '#dd6f63', .45); dot(g, x + 4.5, y - 2, 1.8, '#dd6f63', .45);
+        if (crying) {
+          line(g, `M${x - 4.5} ${y - 5}l2.5 1.5l-2.5 1.5M${x + 4.5} ${y - 5}l-2.5 1.5l2.5 1.5`, INKY, 1.3);
+          cut(g, oval(x, y - 1, 2.8, 2.3), '#c44638', flat);
+          dot(g, x - 7, y - 3, 1.8, '#79b8d1'); dot(g, x + 7.5, y - 2.5, 1.8, '#79b8d1');
+          line(g, `M${x - 13} ${y - 13}q-3 4 0 8M${x + 13} ${y - 13}q3 4 0 8`, '#e88236', 1.7, .9);
+        } else {
+          line(g, `M${x - 4} ${y - 4.5}q1.6 1.5 3.2 0M${x + 1} ${y - 4.5}q1.6 1.5 3.2 0`, INKY, 1.2);
+          line(g, `M${x - 1.5} ${y - 1.5}q1.5 1.5 3 0`, '#7c3f3a', 1.1);
+        }
+      } });
+    }
+    return { w: 1, d: 1, shade: .65, pad: crying ? 22 : 16, parts };
+  },
 };
 // Reusable paper-cut status overlays (broken / dirty / fire) baked into the furniture texture.
 export function withStatus(baseModel, { broken = false, dirty = false, fire = false } = {}) {

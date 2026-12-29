@@ -20,5 +20,11 @@ export const ICONS = {
   burglar: 'M4 10c2-3 14-3 16 0v4c-2 2-5 2-8 0-3 2-6 2-8 0v-4zM8.5 11.5h.01M15.5 11.5h.01',
   shield: 'M12 3l7 3v5c0 5-3.2 8.2-7 10-3.8-1.8-7-5-7-10V6l7-3zM12 8v5M9.5 10.5h5',
   phone: 'M6 4h4l1.5 4-2.5 1.8a11 11 0 0 0 5.2 5.2L16 12.5l4 1.5v4a2 2 0 0 1-2 2C10.5 20 4 13.5 4 6a2 2 0 0 1 2-2z',
+  baby: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM6 15c0-2 2.5-3 6-3s6 1 6 3v3a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-3zM10.5 7.5h.01M13.5 7.5h.01',
+  school: 'M3 10l9-5 9 5-9 5-9-5zM6 12v5c0 1.8 2.7 3 6 3s6-1.2 6-3v-5M21 10v6',
+  homework: 'M5 4h11l3 3v13H5V4zM8 10h8M8 14h6M14 4v4h4',
+  reaper: 'M16 20V5M16 5C10 5 6 7.5 4 11c4-2 8-2.5 12-1.5',
+  ghost: 'M6 19v-7a6 6 0 1 1 12 0v7l-2-1.8L14 19l-2-1.8L10 19l-2-1.8L6 19zM10 11h.01M14 11h.01',
+  urn: 'M8 5h8M9 5c-2 3-3 6-2 10l2 4h6l2-4c1-4 0-7-2-10M8 19h8',
 };
 export const icon = (id, size = 22) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${ICONS[id] || ICONS.star}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
