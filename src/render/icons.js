@@ -54,5 +54,10 @@ export const ICONS = {
   eye: 'M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM12 12a2.5 2.5 0 1 0 0 .1',
   bulldoze: 'M3 16h13l3-6h-5l-2-4H6v10M6 19a2 2 0 1 0 0-.1M14 19a2 2 0 1 0 0-.1M19 10l2 6',
   eyedropper: 'M18 4a2.2 2.2 0 0 1 2 3.5l-2.5 2.5 1 1-1.4 1.4-1-1-7.6 7.6H5v-3.5l7.6-7.6-1-1L13 5.5l1 1L16.5 4A2.2 2.2 0 0 1 18 4z',
+  routeBlocked: 'M4 4l16 16M9 9a2.5 3.2 0 1 1 3-3M14 14a2.5 3.2 0 1 0 3 3M6 15a2 2.5 0 1 0 4 0',
+  toilet: 'M7 4h4v8H7zM6 12h12a6 6 0 0 1-12 0zM9 18h6v2H9z',
+  frown: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM9 10h.01M15 10h.01M8.5 16q3.5-3 7 0',
+  sport: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM6.5 7.5c3 2 3 7 0 9M17.5 7.5c-3 2-3 7 0 9',
+  swap: 'M7 7h11l-3-3M17 17H6l3 3',
 };
 export const icon = (id, size = 22) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${ICONS[id] || ICONS.star}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

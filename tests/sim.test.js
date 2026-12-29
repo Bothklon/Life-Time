@@ -1296,7 +1296,7 @@ test('v0.5.1 swimming pool: digPool, fillPool, pool_ladder adjacency guard, and 
 
 test('v0.5.1 neighborhood view: moveToLot (villa with pool) & evictHousehold keep family intact', () => {
   const sim = make();
-  sim.s.money = 10000;
+  sim.s.money = 25000;
   const origName = sim.s.people[0].name;
   const mv = sim.moveToLot('lot_villa');
   assert.equal(mv.ok, true);
@@ -1316,11 +1316,12 @@ test('v0.7.0 moveToLot deducts unpaid bills, blocks when baby in crib, and fount
   sim.s.money = 12000;
   sim.s.bills = { amount: 500, daysLeft: 2 };
   const eq = sim.houseValue();
+  const megaPrice = data.home.neighborhood.find(l => l.id === 'lot_mega')?.price || 0;
   const mv = sim.moveToLot('lot_mega');
   assert.equal(mv.ok, true);
   assert.equal(mv.billsPaid, 500);
   assert.equal(sim.s.bills, null, 'unpaid bills must be cleared after Move Out deduction');
-  assert.equal(sim.s.money, 12000 + eq - 500);
+  assert.equal(sim.s.money, 12000 + eq - 500 - megaPrice);
   assert.ok(sim.roomScoreAt(5, 5) > 0, 'fountain lot should grant outdoor Room Score bonus');
 
   // Baby in crib blocks moveToLot
@@ -1404,4 +1405,147 @@ test('v0.7.0 removeWall refunds floating wall-mounted items cleanly', () => {
   assert.equal(r2.ok, true);
   assert.equal(r2.removedItems, 1, 'poster with no remaining adjacent wall should be refunded and removed');
   assert.equal(sim.obj(pos.id), undefined);
+});
+
+test('v0.7.2 Sims 1 lot picker start: startingFund 20,000 deducts chosen lot price and builds matching lot', () => {
+  const fund = data.balance.build?.startingFund ?? 20000;
+  const emptyLot = data.home.neighborhood.find(l => l.id === 'lot_empty');
+  const sEmpty = new Sim(data, freshState(data, undefined, 310, 'cozy', { familyName: 'สายสร้าง', lotId: 'lot_empty' }));
+  assert.equal(sEmpty.s.lotId, 'lot_empty');
+  assert.equal(sEmpty.s.money, fund - emptyLot.price);
+  assert.equal(sEmpty.s.objects.length, 0);
+  assert.equal(sEmpty.s.lot.walls.length, 0);
+  assert.equal(sEmpty.s.people[0].y, data.home.rows - 2);
+
+  const cozyLot = data.home.neighborhood.find(l => l.id === 'lot_cozy');
+  const sCozy = new Sim(data, freshState(data, undefined, 311, 'classic', { lotId: 'lot_cozy' }));
+  assert.equal(sCozy.s.lotId, 'lot_cozy');
+  assert.equal(sCozy.s.money, fund - cozyLot.price);
+  assert.ok(sCozy.s.objects.length > 0 && sCozy.s.lot.walls.length > 0);
+  assert.equal(sCozy.s.cozyMode, false);
+
+  const villaLot = data.home.neighborhood.find(l => l.id === 'lot_villa');
+  assert.ok(villaLot.price > fund, 'luxury villa should exceed starting fund as aspirational Sims 1 goal');
+});
+
+test('v0.8.0 living neighborhood: 9 lots, 4 NPC families (all 10 neighbors), marriage move-out, evictNpcLot & Save v15->v16', () => {
+  const lots = data.home.neighborhood;
+  assert.ok(lots.length >= 8 && lots.length <= 10, `expected 8-10 lots, got ${lots.length}`);
+  const fams = data.people.npcFamilies || [];
+  assert.equal(fams.length, 4);
+  const allMemberIds = fams.flatMap(f => f.members);
+  assert.equal(new Set(allMemberIds).size, data.people.visitors.length, 'every neighbor in people.json must belong to an NPC family');
+
+  const sim = make(320);
+  sim.s.money = 30000;
+  // Occupied NPC lot blocks direct moveToLot
+  const artOcc = sim.lotOccupants('lot_studio');
+  assert.ok(artOcc && artOcc.family.id === 'fam_art' && artOcc.members.length === 2);
+  assert.equal(sim.moveToLot('lot_studio').ok, false);
+
+  // Marriage automatically removes NPC from their house; when last member marries, lot becomes vacant
+  sim.s.neighbors.pim.married = true;
+  assert.equal(sim.lotOccupants('lot_studio').members.length, 1);
+  assert.equal(sim.lotOccupants('lot_studio').members[0].id, 'nina');
+  sim.s.neighbors.nina.married = true;
+  assert.equal(sim.lotOccupants('lot_studio'), null, 'empty NPC house must automatically become vacant');
+  assert.equal(sim.moveToLot('lot_studio').ok, true);
+
+  // Evict NPC family to Family Bin makes house immediately buyable
+  assert.ok(sim.lotOccupants('lot_npc_couple'));
+  const ev = sim.evictNpcLot('lot_npc_couple');
+  assert.equal(ev.ok, true);
+  assert.equal(sim.lotOccupants('lot_npc_couple'), null);
+  assert.equal(sim.moveToLot('lot_npc_couple').ok, true);
+
+  // Save migration v15 -> v16 preserves old save and initializes evictedFamilies cleanly
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v15 = { v: 15, game: 'life-time', data: { day: 4, money: 2500, lotId: 'lot_starter', people: [{ name: 'มิ้นต์', trait: 'sunny', age: 'adult', look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v15));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded && Array.isArray(loaded.evictedFamilies) && loaded.evictedFamilies.length === 0);
+  assert.ok(mem.has('papercut:life-time:backup-v15'));
+});
+
+test('v0.8.1 visual cues, floorTap, actionProgress, and socialFeedback events', () => {
+  const sim = new Sim(data, freshState(data));
+  const p = sim.person(0);
+
+  // 1. criticalNeed (< 25%) returns lowest need + icon
+  for (const k of Object.keys(p.needs)) p.needs[k] = 75;
+  assert.equal(sim.criticalNeed(p), null);
+  p.needs.hunger = 18;
+  p.needs.bladder = 12;
+  const crit = sim.criticalNeed(p);
+  assert.ok(crit && crit.id === 'bladder' && crit.icon === 'toilet', 'should pick lowest critical need');
+
+  // 2. actionProgress scales during walk and do
+  assert.equal(sim.actionProgress(p), 0);
+  p.cur = { action: 'read', phase: 'walk', t: 0 };
+  assert.ok(sim.actionProgress(p) > 0 && sim.actionProgress(p) < 0.3);
+  p.cur = { action: 'read', phase: 'do', t: (data.actions.read.min || 10) / 2 };
+  assert.ok(Math.abs(sim.actionProgress(p) - 0.5) < 0.05);
+  p.cur = null;
+
+  // 3. floorTap: walkable -> walk, dirty object -> clean, blocked -> routeFail
+  sim.drain();
+  const walkRes = sim.floorTap(0, 4, 4);
+  assert.equal(walkRes.ok, true);
+  assert.equal(walkRes.kind, 'walk');
+
+  // Find a solid tile (e.g. a wall/object) to trigger routeFail
+  let solidCell = null;
+  for (let y = 0; y < data.home.rows && !solidCell; y++) {
+    for (let x = 0; x < data.home.cols && !solidCell; x++) {
+      if (sim.grid.solid[sim.grid.k(x, y)] && !sim.s.objects.some(o => o.x === x && o.y === y && (o.dirty || o.serving?.spoiled))) {
+        solidCell = [x, y];
+      }
+    }
+  }
+  assert.ok(solidCell, 'should have at least one solid tile');
+  sim.drain();
+  const blockedRes = sim.floorTap(0, solidCell[0], solidCell[1]);
+  assert.equal(blockedRes.ok, false);
+  const rf = sim.drain().find(e => e.type === 'routeFail');
+  assert.ok(rf && rf.pid === 0, 'blocked floorTap should emit routeFail');
+
+  // Dirty object tile -> clean
+  const counter = sim.s.objects.find(o => o.type === 'counter' || o.type === 'table');
+  assert.ok(counter);
+  counter.dirty = true;
+  const cleanRes = sim.floorTap(0, counter.x, counter.y);
+  assert.equal(cleanRes.ok, true);
+  assert.equal(cleanRes.kind, 'clean');
+  counter.dirty = false;
+
+  // 4. Social action emits talk topic + socialFeedback (+/-)
+  sim.s.min = 1080; // evening after work shifts
+  for (const k of Object.keys(p.needs)) p.needs[k] = 85;
+  p.queue = []; p.cur = null;
+  const p1 = sim.person(1);
+  for (const k of Object.keys(p1.needs)) p1.needs[k] = 85;
+  p1.queue = []; p1.cur = null;
+  sim.drain();
+  assert.equal(sim.order(0, 'chat', { person: 1 }).ok, true);
+  for (let i = 0; i < 200; i++) sim.advance(0.25);
+  const evs = sim.drain();
+  const talkEv = evs.find(e => e.type === 'talk' && e.topic);
+  const fbEv = evs.find(e => e.type === 'socialFeedback' && e.symbol);
+  assert.ok(talkEv, 'social start should emit talk with topic icon');
+  assert.ok(fbEv && ['+', '++', '-', '--'].includes(fbEv.symbol), 'social finish should emit socialFeedback symbol');
+});
+
+test('v0.8.2 hybrid stop-motion 12 FPS & saver 30 FPS quality mode with touch boost', async () => {
+  const { createQuality, LEVELS, MODES } = await import('../core/quality.js');
+  assert.equal(MODES.saver, 4);
+  let applied = null;
+  const q = createQuality(lv => { applied = lv; });
+  q.setMode('saver', 100);
+  assert.equal(q.mode, 'saver');
+  assert.equal(applied.resolution, 1);
+  assert.equal(applied.grain, false);
+  assert.ok(applied.gap >= 30 && applied.boostGap && applied.boostGap < 15, 'saver mode caps idle at ~30fps and boosts to 60fps on touch');
+  assert.equal(LEVELS[3].boostGap < 15, true, 'auto floor also supports touch boost');
 });

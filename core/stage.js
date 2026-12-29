@@ -21,12 +21,14 @@ export async function createStage(host, { background = '#161b33', prefer = 'webg
   };
   const quality = createQuality((level, save) => { resize(Math.min(deviceRes, level.resolution)); onQuality?.(level, save); }, savedQuality);
   const observer = new ResizeObserver(() => resize());
-  let lastDraw = 0, alive = true;
+  let lastDraw = 0, boostUntil = 0, alive = true;
   app.ticker.remove(app.render, app);
   app.ticker.add(() => {
     const now = performance.now(), covered = isCovered();
     quality.sample(now, covered);
-    if (now - lastDraw < (covered ? COVERED_GAP : quality.level.gap)) return;
+    const boosting = now < boostUntil && quality.level.boostGap;
+    const gap = covered ? COVERED_GAP : (boosting ? quality.level.boostGap : quality.level.gap);
+    if (now - lastDraw < gap) return;
     lastDraw = now;
     app.render();
   }, undefined, UPDATE_PRIORITY.LOW);
@@ -38,6 +40,7 @@ export async function createStage(host, { background = '#161b33', prefer = 'webg
   return {
     app, quality, size,
     get kind() { return app.renderer.gpu ? 'webgpu' : 'webgl'; },
+    boost(ms = 650) { boostUntil = Math.max(boostUntil, performance.now() + ms); },
     start() { observer.observe(host); resize(Math.min(deviceRes, quality.level.resolution)); },
     destroy() { alive = false; observer.disconnect(); document.removeEventListener('visibilitychange', vis); app.destroy(true, { children: true }); },
   };

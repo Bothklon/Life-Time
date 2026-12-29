@@ -4,6 +4,7 @@ import { createStage } from '../../core/stage.js';
 import { createTextures } from '../../core/textures.js';
 import { createPopup } from '../../core/fx/popup.js';
 import { createStickers } from '../../core/fx/sticker.js';
+import { createCrystal, createThoughtCues } from '../../core/fx/indicator.js';
 import { createRig, POSES } from '../../core/fx/rig.js';
 import { beatAt } from '../../core/fx/puppet.js';
 import { bakeCanvas, cut, noiseTile, oval, toTexture } from '../../core/paper.js';
@@ -32,9 +33,10 @@ const blend = (a, b, t) => [16, 8, 0].reduce((v, s) => v | (Math.round(((a >> s)
 export const lightAt = min => { const i = LIGHT.findIndex(l => l[0] > min), [a, b] = [LIGHT[i - 1] ?? LIGHT[0], LIGHT[i] ?? LIGHT[LIGHT.length - 1]]; return blend(a[1], b[1], (min - a[0]) / (b[0] - a[0] || 1)); };
 export const darkAt = min => (min < 330 || min > 1230 ? 1 : min < 450 ? (450 - min) / 120 : min > 1080 ? (min - 1080) / 150 : 0);
 
-export async function createScene(host, { sim, prefer, reduced, isCovered, onPick, onGhost, onLost }) {
+export async function createScene(host, { sim, prefer, reduced, stopMotion = () => true, isCovered, onPick, onGhost, onLost }) {
   const data = sim.data, home = data.home;
-  const stage = await createStage(host, { prefer, background: '#31456a', onLost, isCovered, onResize: layout });
+  let grain = null;
+  const stage = await createStage(host, { prefer, background: '#31456a', onLost, isCovered, onResize: layout, onQuality: lv => { if (grain) grain.visible = Boolean(lv.grain); } });
   const tex = createTextures({ maxBytes: 90e6 }), popup = createPopup({ reduced });
   const root = stage.app.stage;
   const back = new Container({ isRenderGroup: true }), cam = new Container({ isRenderGroup: true }), front = new Container({ isRenderGroup: true });
@@ -83,11 +85,12 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
   function syncDoors() {}
   syncSurfaces();
   const ring = tex.sprite('ring', () => bakeCanvas(56, 34, g => { g.translate(28, 16); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; cut(g, oval(Math.cos(a) * 21, Math.sin(a) * 10.5, 4.6, 2.8, a), '#f6c95f', { depth: 1.4, rim: 1 }); } }), .5, .47); marks.addChild(ring);
-  const tiles = new Graphics(), grid = new Graphics(); marks.addChild(grid, tiles);
+  const tiles = new Graphics(), grid = new Graphics(), routeFlash = new Graphics(); marks.addChild(grid, tiles, routeFlash);
+  let flashT = 0;
   for (let x = 0; x <= home.cols; x++) grid.moveTo(...iso(x, 0)).lineTo(...iso(x, home.rows)); for (let y = 0; y <= home.rows; y++) grid.moveTo(...iso(0, y)).lineTo(...iso(home.cols, y)); grid.stroke({ width: 1, color: 0xfff8ee, alpha: .5 }); grid.visible = false;
   // ---- box around the house ----
   let hills = [], hang = [], frameSp = null, sky = null;
-  const grain = new TilingSprite({ texture: toTexture(noiseTile(), 1), width: 10, height: 10 }); grain.blendMode = 'multiply'; grain.alpha = .2;
+  grain = new TilingSprite({ texture: toTexture(noiseTile(), 1), width: 10, height: 10 }); grain.blendMode = 'multiply'; grain.alpha = .2; grain.visible = Boolean(stage.quality.level.grain);
   const lamp = H.bakeHalo('255,196,112');
   const threads = new Container();
   const addHang = (key, make, fx0, len, seed, w = 90) => { const c = new Container(), line = new Graphics().moveTo(0, 0).lineTo(0, len).stroke({ width: 1, color: 0xfff8ee, alpha: .65 }), sp = tex.sprite(key, make, .5, .12); sp.y = len - 4; sp.scale.set(w / 120); c.addChild(line, sp); threads.addChild(c); popup.hang(c, { seed, power: .03 }); hang.push({ c, fx0, seed }); return c; };
@@ -161,7 +164,9 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     const a = { rig, bub, ic, lk, shade, x: p.x, y: p.y, seed: (typeof p.id === 'number' ? p.id : 7) * 1.7, make, icon: '' }; actors.set(p.id, a); return a;
   }
   const shadeTex = bakeCanvas(40, 22, g => { softPoly(g, Array.from({ length: 16 }, (_, i) => [20 + Math.cos(i * .3927) * 12, 11 + Math.sin(i * .3927) * 5]), .55, 5); });
-  const iconTex = id => tex.sprite(`icon|${id}`, () => bakeCanvas(24, 24, g => { g.strokeStyle = '#7a3f34'; g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(ICONS[id])); }, 4), .5, .5);
+  const iconTex = (id, col = '#7a3f34') => tex.sprite(`icon|${id}|${col}`, () => bakeCanvas(24, 24, g => { g.strokeStyle = col; g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(ICONS[id] || ICONS.star)); }, 4), .5, .5);
+  const crystal = createCrystal(notes, { tex, reduced, stopMotion });
+  const cues = createThoughtCues(notes, { tex, makeIcon: iconTex, reduced, stopMotion });
   function spot(p) { // where the paper feet go, plus the piece of furniture to sort against
     const c = p.cur, o = c?.phase === 'do' && c.obj !== undefined ? sim.obj(c.obj) : null;
     if (!o || !(p.on || data.actions[c.action].pose === 'wash') || !SEAT[o.type]) return null;
@@ -186,8 +191,12 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
         const m = /^(\d+),(\d+)$/.exec(pk);
         if (m) { gx = +m[1] + .5; gy = +m[2] + .5; }
       }
-      const k = p.cur?.phase === 'walk' ? 1 - Math.exp(-dt * 14) : 1 - Math.exp(-dt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5;
-      a.x += (gx - a.x) * (far ? 1 : k); a.y += (gy - a.y) * (far ? 1 : k); a.z = (a.z || 0) + ((s ? s.z : 0) - (a.z || 0)) * k;
+      const steppedMove = stopMotion();
+      if (!steppedMove || tick) {
+        const effDt = steppedMove ? (1 / 12) : dt;
+        const k = p.cur?.phase === 'walk' ? 1 - Math.exp(-effDt * 14) : 1 - Math.exp(-effDt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5;
+        a.x += (gx - a.x) * (far ? 1 : k); a.y += (gy - a.y) * (far ? 1 : k); a.z = (a.z || 0) + ((s ? s.z : 0) - (a.z || 0)) * k;
+      }
       a.s = s; a.gone = p.away; a.rig.node.visible = !p.away && !lying; a.lying = lying;
       const [sx, sy] = iso(a.x, a.y, a.z), sit = s && !s.o.type.startsWith('shower'), isGhost = p.role === 'ghost';
       const poolBob = p.inPool ? 14 + Math.sin(t * 3 + a.seed) * 1.6 : 0;
@@ -195,8 +204,14 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
       a.px = sx; a.py = sy;
       if (lying) { const [w, d] = sim.size(sim.obj(p.on.obj)), o = sim.obj(p.on.obj); [a.px, a.py] = iso(o.x + w / 2, o.y + d / 2, .3); }
       const npcIcon = p.role ? NPC_ICON[p.role] : '';
-      const icon = p.poolTrapped ? 'broken' : (act && p.cur.action !== 'walk' ? act.icon : npcIcon); a.bub.visible = Boolean(icon) && !p.away; a.bub.position.set(a.px, a.py - (lying ? 26 : p.age === 'child' ? 54 : 66));
-      if (icon && icon !== a.icon) { const n = iconTex(icon); n.y = -23; n.scale.set(.8); a.ic.destroy(); a.bub.addChild(a.ic = n); a.icon = icon; }
+      const crit = !p.role && !p.away ? sim.criticalNeed?.(p) : null;
+      const baseIcon = p.poolTrapped ? 'broken' : (act && p.cur.action !== 'walk' ? act.icon : npcIcon || (crit ? crit.icon : ''));
+      const iconCol = p.poolTrapped || (crit && !act) ? '#a42c22' : '#7a3f34';
+      const iconKey = baseIcon ? `${baseIcon}|${iconCol}` : '';
+      const hasCue = cues.has(p.id);
+      a.bub.visible = Boolean(baseIcon) && !p.away && !hasCue;
+      a.bub.position.set(a.px, a.py - (lying ? 26 : p.age === 'child' ? 54 : 66));
+      if (baseIcon && iconKey !== a.icon) { const n = iconTex(baseIcon, iconCol); n.y = -23; n.scale.set(.8); a.ic.destroy(); a.bub.addChild(a.ic = n); a.icon = iconKey; }
       if (tick) {
         let pose = p.cur?.phase === 'walk' ? 'walk' : act ? act.pose : (p.cur?.phase === 'do' && p.role ? 'use' : 'stand');
         if (sit && pose !== 'doze') pose = pose === 'eat' ? 'eat' : 'sit';
@@ -246,9 +261,9 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     const [x, y] = unIso(wx, wy).map(Math.floor);
     return sim.grid.inside(x, y) ? { x, y } : null;
   }
-  const onDown = e => { if (e.button) return; host.setPointerCapture?.(e.pointerId); const [x, y] = at(e); down.set(e.pointerId, [x, y]); if (down.size === 1) { const c = cellUnder(x, y); gest = { x, y, moved: false, drag: ghostHit(x, y) && [c[0] - ghost.x, c[1] - ghost.y] }; } else if (gest) { gest.moved = true; gest.drag = false; } };
+  const onDown = e => { if (e.button) return; stage.boost(650); host.setPointerCapture?.(e.pointerId); const [x, y] = at(e); down.set(e.pointerId, [x, y]); if (down.size === 1) { const c = cellUnder(x, y); gest = { x, y, moved: false, drag: ghostHit(x, y) && [c[0] - ghost.x, c[1] - ghost.y] }; } else if (gest) { gest.moved = true; gest.drag = false; } };
   const onMove = e => {
-    const old = down.get(e.pointerId); if (!old || !gest) return; const [x, y] = at(e);
+    const old = down.get(e.pointerId); if (!old || !gest) return; stage.boost(650); const [x, y] = at(e);
     if (down.size === 2) { const other = [...down].find(([id]) => id !== e.pointerId)[1], d0 = Math.hypot(old[0] - other[0], old[1] - other[1]), d1 = Math.hypot(x - other[0], y - other[1]); zoomAt((x + other[0]) / 2, (y + other[1]) / 2, d1 / Math.max(20, d0)); pan((x - old[0]) / 2, (y - old[1]) / 2); }
     else { if (Math.hypot(x - gest.x, y - gest.y) > 9) gest.moved = true; if (gest.moved) { if (gest.drag) { const c = cellUnder(x, y); onGhost?.(Math.round(c[0] - gest.drag[0]), Math.round(c[1] - gest.drag[1])); } else pan(x - old[0], y - old[1]); } }
     down.set(e.pointerId, [x, y]);
@@ -279,13 +294,20 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
   const onUp = e => { const had = down.delete(e.pointerId); if (had && gest && !gest.moved && !down.size && e.type === 'pointerup') { const hit = pick(gest.x, gest.y), c = cellUnder(gest.x, gest.y); if (hit?.obj) popup.press(objs.get(hit.obj).sp, .6); onPick?.(hit, [Math.floor(c[0]), Math.floor(c[1])], nearestEdge(c[0], c[1])); } if (!down.size) gest = null; };
   const pan = (dx, dy) => { view.tx -= dx / view.z; view.ty -= dy / view.z; clampView(); view.x = view.tx; view.y = view.ty; };
   function zoomAt(px, py, k) { const [wx, wy] = toWorld(px, py); view.tz *= k; clampView(); view.z = view.tz; view.tx = wx - (px - view.w / 2) / view.z; view.ty = wy - (py - mid()) / view.z; clampView(); view.x = view.tx; view.y = view.ty; }
-  const onWheel = e => { e.preventDefault(); zoomAt(...at(e), Math.exp(-e.deltaY * .0012)); };
+  const onWheel = e => { e.preventDefault(); stage.boost(650); zoomAt(...at(e), Math.exp(-e.deltaY * .0012)); };
   host.addEventListener('pointerdown', onDown); host.addEventListener('pointermove', onMove); host.addEventListener('pointerup', onUp); host.addEventListener('pointercancel', onUp); host.addEventListener('wheel', onWheel, { passive: false });
 
   const roomGlow = new Sprite(lamp); roomGlow.anchor.set(.5); roomGlow.blendMode = 'add'; roomGlow.scale.set(5.4, 3); roomGlow.position.set(...iso(4.5, 4, .5)); glow.addChild(roomGlow);
   function tick(tk) {
     if (!alive) return;
-    const dt = Math.min(.1, tk.deltaMS / 1000); clock += dt; tex.step(); popup.step(dt); stickers.step(dt);
+    const dt = Math.min(.1, tk.deltaMS / 1000); clock += dt; tex.step(); popup.step(dt); stickers.step(dt); crystal.step(dt);
+    if (flashT > 0) { flashT = Math.max(0, flashT - dt); routeFlash.alpha = Math.min(1, flashT * 1.6); if (!flashT) routeFlash.clear(); }
+    cues.step(dt, pid => {
+      const ac = actors.get(pid);
+      if (!ac || ac.gone) return null;
+      const pp = sim.person(pid);
+      return { x: ac.px, y: ac.py - (ac.lying ? 28 : pp?.age === 'child' ? 56 : 68) };
+    });
     const b = beatAt(clock), stepped = b !== beat; beat = b;
     if (stepped) { syncSurfaces(); syncDoors(); syncObjects(); }
     stepActors(b, dt, stepped);
@@ -303,7 +325,12 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     const ox = (view.x - 24) * view.z, oy = (view.y - 140) * view.z;
     hills.forEach((s, i) => { s.x = -45 - Math.max(-44, Math.min(44, ox * .03 * (i + 1))); s.y = -30 - Math.max(-28, Math.min(28, oy * .02 * (i + 1))); });
     for (const h of hang) h.c.position.set(view.w * h.fx0 - ox * .02, -8);
-    const a = actors.get(selected), p = sim.person(selected); ring.visible = Boolean(a) && !p.away && !a.s && !building; if (ring.visible) ring.position.set(a.px, a.py);
+    const a = actors.get(selected), p = sim.person(selected);
+    ring.visible = Boolean(a) && !p.away && !a.s && !building;
+    if (ring.visible) ring.position.set(a.px, a.py);
+    const hasBubble = Boolean(a && (a.bub.visible || cues.has(selected)));
+    const headTop = a ? a.py - (a.lying ? 32 : p.age === 'child' ? 60 : 74) - (hasBubble ? 42 : 0) : 0;
+    crystal.set(a?.px || 0, headTop, p ? sim.mood(p) : 60, Boolean(a) && !p.away && !building);
   }
   stage.app.ticker.add(tick);
   stage.start();
@@ -318,7 +345,14 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     center: () => unIso(...toWorld(view.w / 2, mid())).map(Math.floor),
     unfold(id) { syncObjects(); const e = objs.get(id); if (e) popup.unfold(e.sp); }, screen(x, y, z = 0) { const [a, b] = iso(x, y, z); return [(a - view.x) * view.z + view.w / 2, (b - view.y) * view.z + mid()]; },
     say(pid, text, color) { const a = actors.get(pid); if (a) stickers.pop(text, a.px, a.py - 78, { color, size: 15 }); }, pop(text, x, y, color) { stickers.pop(text, ...iso(x, y, 1), { color, size: 16 }); }, burst(x, y, n) { stickers.burst(...iso(x, y, .6), n); }, sway: v => popup.kickAll(v),
-    reload(next) { sim = next; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncSurfaces(); syncDoors(); syncObjects(); stepActors(0, 1, true); sortAll(); },
+    cue(pid, opts) { cues.show(pid, opts); },
+    flashTile(x, y) {
+      if (!sim.grid.inside(x, y)) return;
+      flashT = 1.25;
+      routeFlash.clear().poly([iso(x, y), iso(x + 1, y), iso(x + 1, y + 1), iso(x, y + 1)].flat())
+        .fill({ color: 0xe05242, alpha: .42 }).stroke({ width: 2.5, color: 0xfff8ee });
+    },
+    reload(next) { sim = next; cues.clear(); routeFlash.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncSurfaces(); syncDoors(); syncObjects(); stepActors(0, 1, true); sortAll(); },
     destroy() { alive = false; stage.destroy(); },
   };
 }

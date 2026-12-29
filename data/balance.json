@@ -58,6 +58,6 @@
   "party": { "cost": 120, "bondGain": 10, "homeBondGain": 8, "socialGain": 28, "funGain": 22, "energyCost": 8, "minHour": 480, "maxHour": 1260 },
   "jealousy": { "homeBondDrop": 35, "visitorBondDrop": 20, "socialDrop": 25, "funDrop": 20 },
   "jobMarket": { "newspaper": 1, "computer": 3 },
-  "build": { "emptyLotMoney": 15000, "wall": 35, "wallRefund": 25, "door": 90, "archway": 70, "window": 65, "floor": 15, "wallPaint": 15, "windowDecor": 3, "pool": 80, "poolRefund": 50 },
+  "build": { "startingFund": 20000, "emptyLotMoney": 15000, "wall": 35, "wallRefund": 25, "door": 90, "archway": 70, "window": 65, "floor": 15, "wallPaint": 15, "windowDecor": 3, "pool": 80, "poolRefund": 50 },
   "quirks": { "prankChance": 0.14, "prankStartMin": 1320, "prankEndMin": 180, "windfallChance": 0.08, "windfallMin": 150, "windfallMax": 550, "clownMoodBelow": 30, "clownLeaveMood": 55, "clownFunDrop": 6, "clownSocialDrop": 5, "clownDismissCost": 60 }
 }

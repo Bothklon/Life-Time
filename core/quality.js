@@ -4,10 +4,11 @@ export const LEVELS = [
   { resolution: 2, grain: true, gap: FULL_GAP },
   { resolution: 1.5, grain: false, gap: FULL_GAP },
   { resolution: 1.25, grain: false, gap: FULL_GAP },
-  { resolution: 1.25, grain: false, gap: 30 }, // steady ~30 fps feels better than an uneven 35
+  { resolution: 1.25, grain: false, gap: 30, boostGap: FULL_GAP }, // steady ~30 fps idle, 60 fps on touch
+  { resolution: 1, grain: false, gap: 33, boostGap: FULL_GAP },    // saver: low-res 30 fps idle, 60 fps on touch
 ];
 // Picture modes the player can pick. 'auto' measures; the others stay on one level.
-export const MODES = { auto: null, sharp: 0, smooth: 2 };
+export const MODES = { auto: null, sharp: 0, smooth: 2, saver: 4 };
 const SLOW_MS = 22;     // a median frame above this is under ~45 fps
 const WINDOW_MS = 1500;
 const MIN_FRAMES = 12;

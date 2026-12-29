@@ -6,7 +6,7 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const num = (v, d, a = -Infinity, b = Infinity) => (Number.isFinite(v) ? clamp(v, a, b) : d);
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const FRONT = [1, 2, 3, 0]; // object rot -> direction index of its front
-export const VERSION = 15;
+export const VERSION = 16;
 export const OPENING_KINDS = new Set(['door', 'archway', 'window']);
 export const edgeKey = (dir, x, y) => `${dir}:${x},${y}`;
 export const parseEdge = k => {
@@ -226,6 +226,10 @@ export const MIGRATIONS = {
     const people = Array.isArray(raw.people) ? raw.people.map(r => (r && typeof r === 'object' ? { ...r, inPool: Boolean(r.inPool) } : r)) : raw.people;
     return { ...raw, lot, people };
   },
+  15: raw => {
+    if (!raw || typeof raw !== 'object') return raw;
+    return { ...raw, evictedFamilies: Array.isArray(raw.evictedFamilies) ? raw.evictedFamilies : [] };
+  },
 };
 
 const defaultNeighbors = data => Object.fromEntries((data.people.visitors || []).map(v => [v.id, { bond: 10, visited: 0, married: false }]));
@@ -237,21 +241,35 @@ const TRAIT_JOB = { sunny: 'entertainment', maker: 'science', foodie: 'business'
 const inWindow = (min, start, dur) => ((min - start + 1440) % 1440) < dur;
 
 export function freshState(data, people = data.people.start, seed = 7, preset = 'cozy', familyMeta = {}) {
-  const b = data.balance, classic = preset === 'classic', emptyLot = Boolean(familyMeta.emptyLot);
+  const b = data.balance, classic = preset === 'classic';
+  const lots = data.home.neighborhood || [];
+  const chosenLot = familyMeta.lotId ? lots.find(l => l.id === familyMeta.lotId) : null;
+  const emptyLot = chosenLot ? chosenLot.kind === 'empty' : Boolean(familyMeta.emptyLot);
+  const built = chosenLot ? presetLot(data, chosenLot.kind) : null;
+  const startFund = b.build?.startingFund ?? 20000;
+  const startMoney = chosenLot
+    ? Math.max(0, startFund - (chosenLot.price || 0))
+    : (emptyLot ? (b.build?.emptyLotMoney ?? 15000) : b.money);
+  const startLot = chosenLot ? built.lot : defaultLot(data, emptyLot);
+  const startLotId = chosenLot ? chosenLot.id : (emptyLot ? 'lot_empty' : 'lot_starter');
+  const startObjects = chosenLot
+    ? built.objects.map((o, i) => ({ ...o, id: i + 1, boughtDay: 1, ...(data.catalog.items[o.type]?.grows ? { grow: 0, wet: 0, sown: false } : {}) }))
+    : (emptyLot ? [] : data.home.objects.map((o, i) => ({ id: i + 1, ...o, boughtDay: 1, ...(data.catalog.items[o.type].grows ? { grow: 0, wet: 0, sown: false } : {}) })));
   const maxPeople = b.householdMax ?? 4;
   const list = (Array.isArray(people) && people.length ? people : data.people.start).slice(0, maxPeople);
   const hasAdult = list.some(p => p.age !== 'child');
+  const yardSpawn = chosenLot ? chosenLot.kind !== 'starter' : emptyLot;
   return {
-    seed, day: 1, min: b.startMin, money: emptyLot ? (b.build?.emptyLotMoney ?? 15000) : b.money, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, memorials: [], doors: defaultDoors(data), rooms: defaultRooms(data), lotId: emptyLot ? 'lot_empty' : 'lot_starter', lot: defaultLot(data, emptyLot), familyName: String(familyMeta.familyName || 'บ้านกระดาษ').trim().slice(0, 18) || 'บ้านกระดาษ', familyBio: String(familyMeta.familyBio || '').trim().slice(0, 80), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: (emptyLot ? 0 : data.home.objects.length) + 1,
-    objects: emptyLot ? [] : data.home.objects.map((o, i) => ({ id: i + 1, ...o, boughtDay: 1, ...(data.catalog.items[o.type].grows ? { grow: 0, wet: 0, sown: false } : {}) })),
+    seed, day: 1, min: b.startMin, money: startMoney, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, memorials: [], doors: defaultDoors(data), rooms: defaultRooms(data), lotId: startLotId, lot: startLot, evictedFamilies: [], familyName: String(familyMeta.familyName || 'บ้านกระดาษ').trim().slice(0, 18) || 'บ้านกระดาษ', familyBio: String(familyMeta.familyBio || '').trim().slice(0, 80), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: startObjects.length + 1,
+    objects: startObjects,
     people: list.map((p, i) => {
       const age = (!hasAdult && i === 0) ? 'adult' : (p.age === 'child' ? 'child' : 'adult');
       const personality = normalizePersonality(data, p.personality, p.trait);
       const zodiac = p.zodiac && data.people.zodiacs?.[p.zodiac] ? p.zodiac : calcZodiac(data, personality);
       const startJob = (age === 'child' || classic) ? null : (p.job ? { id: p.job, level: 1, xp: 0 } : null);
-      const xs = [4, 6, 3, 5];
+      const xs = yardSpawn ? [3, 4, 6, 7] : [4, 6, 3, 5];
       return {
-        id: i, name: p.name, trait: p.trait || 'sunny', gender: p.gender === 'm' || p.gender === 'f' ? p.gender : 'n', age, personality, zodiac, school: age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: startJob, workTone: 'normal', missedWork: 0, spouse: null, x: xs[i] ?? 4, y: emptyLot ? 8 : 6, dir: 1,
+        id: i, name: p.name, trait: p.trait || 'sunny', gender: p.gender === 'm' || p.gender === 'f' ? p.gender : 'n', age, personality, zodiac, school: age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: startJob, workTone: 'normal', missedWork: 0, spouse: null, x: xs[i] ?? 4, y: yardSpawn ? (data.home.rows - 2) : 6, dir: 1,
         needs: Object.fromEntries(b.needs.map((n, j) => [n.id, 72 - ((i * 9 + j * 7) % 20)])), skills: Object.fromEntries(Object.keys(b.skills).map(s => [s, 0])),
       };
     }),
@@ -323,6 +341,8 @@ export function sanitize(data, raw) {
     s.lot = defaultLot(data, false, s.rooms, s.doors);
   }
   s.lotId = typeof raw.lotId === 'string' && raw.lotId ? raw.lotId : 'lot_starter';
+  const famIds = new Set((P.npcFamilies || []).map(f => f.id));
+  s.evictedFamilies = Array.isArray(raw.evictedFamilies) ? [...new Set(raw.evictedFamilies.filter(id => famIds.has(id)))] : [];
   s.nextVisitDay = Math.floor(num(raw.nextVisitDay, s.day + 1, 1, 1e6));
   for (const v of P.visitors || []) {
     const rn = raw.neighbors?.[v.id];
@@ -404,14 +424,14 @@ export function sanitize(data, raw) {
   if (s.people.length && s.people.every(p => p.age === 'child')) { s.people[0].age = 'adult'; s.people[0].school = null; }
   return s;
 }
-export const toSave = s => ({ ...s, visitor: null, npcs: [], cozyMode: Boolean(s.cozyMode ?? true), classicJobMarket: Boolean(s.classicJobMarket), partyDay: s.partyDay || 0, familyName: s.familyName || 'บ้านกระดาษ', familyBio: s.familyBio || '', lotId: s.lotId || 'lot_starter', memorials: structuredClone(s.memorials || []), doors: { ...(s.doors || {}) }, rooms: structuredClone(s.rooms || {}), lot: s.lot ? { walls: [...(s.lot.walls || [])], openings: { ...(s.lot.openings || {}) }, floors: { ...(s.lot.floors || {}) }, wallPaint: { ...(s.lot.wallPaint || {}) }, wallExtPaint: { ...(s.lot.wallExtPaint || {}) }, pool: [...(s.lot.pool || [])] } : null, bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, gender, age, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift }) => ({ id, name, trait, gender: gender || 'n', age: age || 'adult', personality: personality ? { ...personality } : undefined, zodiac: zodiac || undefined, school: school ? { ...school } : null, crisisMin: crisisMin || 0, inPool: Boolean(inPool), look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
+export const toSave = s => ({ ...s, visitor: null, npcs: [], cozyMode: Boolean(s.cozyMode ?? true), classicJobMarket: Boolean(s.classicJobMarket), partyDay: s.partyDay || 0, familyName: s.familyName || 'บ้านกระดาษ', familyBio: s.familyBio || '', lotId: s.lotId || 'lot_starter', evictedFamilies: [...(s.evictedFamilies || [])], memorials: structuredClone(s.memorials || []), doors: { ...(s.doors || {}) }, rooms: structuredClone(s.rooms || {}), lot: s.lot ? { walls: [...(s.lot.walls || [])], openings: { ...(s.lot.openings || {}) }, floors: { ...(s.lot.floors || {}) }, wallPaint: { ...(s.lot.wallPaint || {}) }, wallExtPaint: { ...(s.lot.wallExtPaint || {}) }, pool: [...(s.lot.pool || [])] } : null, bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, gender, age, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift }) => ({ id, name, trait, gender: gender || 'n', age: age || 'adult', personality: personality ? { ...personality } : undefined, zodiac: zodiac || undefined, school: school ? { ...school } : null, crisisMin: crisisMin || 0, inPool: Boolean(inPool), look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
 
 export class Sim {
   constructor(data, state) {
     this.data = data; this.s = state; this.events = []; this.acc = 0;
     state.visitor ??= null; state.nextVisitDay ??= state.day + 1; state.bills ??= null;
     state.services ??= { maid: false, gardener: false }; state.npcs ??= [];
-    state.cozyMode ??= true; state.classicJobMarket ??= false; state.partyDay ??= 0; state.memorials ??= []; state.doors ??= defaultDoors(data); state.rooms ??= defaultRooms(data);
+    state.cozyMode ??= true; state.classicJobMarket ??= false; state.partyDay ??= 0; state.memorials ??= []; state.doors ??= defaultDoors(data); state.rooms ??= defaultRooms(data); state.evictedFamilies ??= [];
     for (const d of data.home.doors || []) if (!DOOR_KINDS.has(state.doors[d.id])) state.doors[d.id] = d.kind || 'door';
     for (const r of data.home.rooms || []) state.rooms[r.id] ??= { floor: r.defaultFloor || 'oak', wall: r.defaultWall || 'rose_leaves' };
     state.lot ??= defaultLot(data, false, state.rooms, state.doors);
@@ -568,6 +588,23 @@ export class Sim {
     const low = Math.min(...Object.values(p.needs));
     const roomBonus = !p.away && this.grid ? (this.roomScoreAt(p.x, p.y) / 100) * (this.data.balance.roomScore?.moodBonus ?? 12) : 0;
     return Math.min(100, a / b + roomBonus - (low < 15 ? (15 - low) * 1.5 : 0));
+  }
+  criticalNeed(p) {
+    if (!p?.needs || p.away) return null;
+    const ICONS_BY_NEED = { hunger: 'bowl', energy: 'moon', clean: 'drop', bladder: 'toilet', fun: 'frown', social: 'visitor' };
+    let worst = null;
+    for (const n of this.data.balance.needs) {
+      const val = p.needs[n.id];
+      if (val < 25 && (!worst || val < worst.val)) worst = { id: n.id, name: n.name, val, icon: ICONS_BY_NEED[n.id] || 'broken' };
+    }
+    return worst;
+  }
+  actionProgress(p) {
+    const c = p?.cur;
+    if (!c) return 0;
+    if (c.phase === 'walk') return 0.12;
+    const dur = Math.max(1, this.data.actions[c.action]?.min || 10);
+    return clamp((c.t || 0) / dur, 0, 1);
   }
   moodName(p) { const m = Math.max(0, this.mood(p)); return this.data.balance.moods.find(x => m >= x.min).name; }
   bondName(val = this.s.bond) { return this.data.balance.bonds.find(x => val >= x.min).name; }
@@ -1269,10 +1306,32 @@ export class Sim {
     this.emit('poolChanged', { x, y, dig: false, refund });
     return { ok: true, refund };
   }
+  lotOccupants(lotId) {
+    const lot = (this.data.home.neighborhood || []).find(l => l.id === lotId);
+    if (!lot?.npcFamily || this.s.lotId === lotId) return null;
+    if ((this.s.evictedFamilies || []).includes(lot.npcFamily)) return null;
+    const fam = (this.data.people.npcFamilies || []).find(f => f.id === lot.npcFamily);
+    if (!fam) return null;
+    const visitors = this.data.people.visitors || [];
+    const members = (fam.members || [])
+      .filter(vid => !this.s.neighbors?.[vid]?.married)
+      .map(vid => visitors.find(v => v.id === vid))
+      .filter(Boolean);
+    return members.length ? { family: fam, members } : null;
+  }
+  evictNpcLot(lotId) {
+    const occ = this.lotOccupants(lotId);
+    if (!occ) return { ok: false, reason: 'แปลงนี้ไม่มีครอบครัวเพื่อนบ้านอาศัยอยู่' };
+    this.s.evictedFamilies ??= [];
+    if (!this.s.evictedFamilies.includes(occ.family.id)) this.s.evictedFamilies.push(occ.family.id);
+    this.emit('npcEvicted', { lotId, familyId: occ.family.id, familyName: occ.family.name });
+    return { ok: true, lotId, familyId: occ.family.id, familyName: occ.family.name };
+  }
   moveToLot(lotId) {
     const list = this.data.home.neighborhood || [];
     const target = list.find(l => l.id === lotId);
     if (!target) return { ok: false, reason: 'ไม่พบแปลงที่ดินนี้' };
+    if (this.lotOccupants(lotId)) return { ok: false, reason: 'บ้านนี้มีเพื่อนบ้านอาศัยอยู่ (กดย้ายครอบครัวนี้ไปกล่องครอบครัวก่อนนะ)' };
     if (this.s.objects.some(o => o.baby)) return { ok: false, reason: 'รอให้น้องในเปลโตเป็นวัยเด็กก่อนค่อยย้ายบ้านนะ' };
     const equity = this.houseValue();
     const billsDue = this.s.bills?.amount || 0;
@@ -1652,6 +1711,24 @@ export class Sim {
     if (p.cur?.auto) this.stop(p);
     return { ok: true };
   }
+  floorTap(pid, x, y) {
+    if (!this.grid.inside(x, y)) return { ok: false, reason: 'อยู่นอกพื้นที่บ้าน' };
+    if (this.isPool(x, y)) {
+      const entry = this.s.objects.find(o => !o.broken && (o.type === 'pool_ladder' || o.type === 'diving_board'));
+      if (!entry) return { ok: false, reason: 'วางบันไดสระหรือสปริงบอร์ดก่อนลงว่ายน้ำ' };
+      return { ...this.order(pid, entry.type === 'diving_board' ? 'dive_pool' : 'swim', { obj: entry.id }), kind: 'pool', obj: entry.id };
+    }
+    const mess = this.s.objects.find(o => o.x === x && o.y === y && (o.serving?.spoiled || o.dirty));
+    if (mess) {
+      const act = mess.serving?.spoiled ? 'clear_spoiled' : 'clean';
+      return { ...this.order(pid, act, { obj: mess.id }), kind: 'clean', obj: mess.id };
+    }
+    if (this.grid.solid[this.grid.k(x, y)]) {
+      this.emit('routeFail', { pid, x, y, why: 'ทางเดินติดขัด' });
+      return { ok: false, reason: 'ทางเดินติดขัด' };
+    }
+    return { ...this.order(pid, 'walk', { x, y }), kind: 'walk' };
+  }
   cancel(pid, index) { const p = this.person(pid); if (index < 0) { if (p.cur) this.stop(p); } else p.queue.splice(index, 1); }
   stop(p, requeue = false) {
     const c = p.cur; if (!c) return;
@@ -1712,18 +1789,19 @@ export class Sim {
       m.cur = { action: q.action, phase: 'wait', t: 0, auto: true, mate: p.id, lead: true };
       go.mate = m.id;
       to = this.grid.around(mx, my).filter(([x, y]) => flood.dist[this.grid.k(x, y)] >= 0 && !this.grid.solid[this.grid.k(x, y)]).map(([x, y]) => ({ x, y, d: flood.dist[this.grid.k(x, y)], dir: DIRS.findIndex(d => d[0] === mx - x && d[1] === my - y) })).sort((u, v) => u.d - v.d)[0];
-      if (!to) { m.cur = null; return fail('เดินไปไม่ถึง'); }
+      if (!to) { m.cur = null; this.emit('routeFail', { pid: p.id, x: mx, y: my, why: 'เดินไปไม่ถึง' }); return fail('เดินไปไม่ถึง'); }
     } else if (q.obj !== undefined) {
       const o = this.obj(q.obj); if (!o) return false;
       const why = this.blocked(p, q.action, o); if (why) return fail(why);
       go.slot = this.slot(o); if (go.slot < 0) return fail('มีคนใช้อยู่');
       to = this.route(p, flood, o, !a.on);
-      if (!to) return fail('เดินไปไม่ถึง');
-    } else if (q.x !== undefined) { to = { x: q.x, y: q.y, dir: p.dir }; if (this.grid.solid[this.grid.k(q.x, q.y)] || flood.dist[this.grid.k(q.x, q.y)] < 0) return fail('เดินไปไม่ถึง'); }
+      if (!to) { this.emit('routeFail', { pid: p.id, x: o.x, y: o.y, objId: o.id, why: 'เดินไปไม่ถึง' }); return fail('เดินไปไม่ถึง'); }
+    } else if (q.x !== undefined) { to = { x: q.x, y: q.y, dir: p.dir }; if (this.grid.solid[this.grid.k(q.x, q.y)] || flood.dist[this.grid.k(q.x, q.y)] < 0) { this.emit('routeFail', { pid: p.id, x: q.x, y: q.y, why: 'เดินไปไม่ถึง' }); return fail('เดินไปไม่ถึง'); } }
     else to = { x: Math.round(p.x), y: Math.round(p.y), dir: p.dir };
     p.x = Math.round(p.x); p.y = Math.round(p.y);
     go.path = this.grid.path(flood, to.x, to.y); go.face = to.dir;
     p.cur = go;
+    if (q.auto && q.action !== 'walk' && !q.lead && a?.icon) this.emit('autoHint', { pid: p.id, action: q.action, icon: a.icon });
     return true;
   }
   arrive(p) {
@@ -1735,7 +1813,14 @@ export class Sim {
     if (o && (a.on || a.seat)) { p.on = { obj: o.id, slot: c.slot }; p.dir = FRONT[o.rot]; }
     if (c.action === 'sleep') this.wearSlot(p.id, 'sleep', true);
     if (a.poolEnter) { p.inPool = true; p.poolTrapped = !this.hasPoolLadder(); }
-    if (c.mate !== undefined) { const m = this.person(c.mate); if (!m.cur || m.cur.mate !== p.id) { this.stop(p); return; } m.cur.phase = 'do'; m.cur.t = 0; m.dir = (p.dir + 2) % 4; this.emit('talk', { pid: p.id }); }
+    if (c.mate !== undefined) {
+      const m = this.person(c.mate);
+      if (!m.cur || m.cur.mate !== p.id) { this.stop(p); return; }
+      m.cur.phase = 'do'; m.cur.t = 0; m.dir = (p.dir + 2) % 4;
+      const TOPICS = ['bowl', 'sport', 'brush', 'coin', 'note', 'heart', 'chat'];
+      const topic = c.action === 'flirt' || c.action === 'propose' ? 'heart' : c.action === 'share_meal' ? 'bowl' : c.action === 'duet' ? 'note' : TOPICS[Math.floor(this.rand() * TOPICS.length)];
+      this.emit('talk', { pid: p.id, mateId: c.mate, topic });
+    }
     this.emit('begin', { pid: p.id, action: c.action });
   }
   finish(p) {
@@ -1860,6 +1945,7 @@ export class Sim {
         const compatMul = compat > 0 ? 1.3 : compat < 0 ? 0.75 : 1;
         const delta = a.bond > 0 ? a.bond * (c.auto ? 0.5 : 1.5) * niceMul * compatMul : a.bond;
         nb.bond = clamp(nb.bond + delta, -100, 100);
+        this.emit('socialFeedback', { pid: p.id, mateId: 'v', delta, symbol: delta >= 8 ? '++' : delta > 0 ? '+' : delta <= -8 ? '--' : '-' });
         if (compat !== 0 && !c.auto && a.bond > 0) this.emit('zodiacCompat', { pid: p.id, name: v.name, compat });
         if (was < th && nb.bond >= th) this.emit('neighborFriend', { vid: v.vid, name: v.name });
         if (was > -50 && nb.bond <= -50) this.emit('neighborEnemy', { vid: v.vid, name: v.name });
@@ -1920,7 +2006,9 @@ export class Sim {
       const niceMul = 0.8 + (p.personality?.nice ?? 5) * 0.05;
       const compat = mate ? zodiacCompat(this.data, p.zodiac, mate.zodiac) : 0;
       const compatMul = compat > 0 ? 1.25 : compat < 0 ? 0.8 : 1;
-      s.bond = clamp(s.bond + a.bond * (this.mood(p) > 40 ? 1 : 0.5) * (c.auto ? this.data.balance.auto.bond : 1) * niceMul * compatMul);
+      const delta = a.bond * (this.mood(p) > 40 ? 1 : 0.5) * (c.auto ? this.data.balance.auto.bond : 1) * niceMul * compatMul;
+      s.bond = clamp(s.bond + delta);
+      if (c.mate !== undefined) this.emit('socialFeedback', { pid: p.id, mateId: c.mate, delta, symbol: delta >= 6 ? '++' : delta > 0 ? '+' : delta <= -6 ? '--' : '-' });
     }
     if (c.action !== 'walk') this.emit('done', { pid: p.id, action: c.action });
     const objMult = o ? (this.item(o).mult || 1) : 1;
