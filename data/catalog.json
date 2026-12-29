@@ -23,6 +23,7 @@
     "easel": { "name": "ขาตั้งวาดรูป", "group": "fun", "price": 310, "w": 1, "d": 1, "h": 1.4, "slots": 1, "place": "any", "decor": 16, "actions": ["paint"] },
     "lamp": { "name": "โคมกระดาษ", "group": "deco", "price": 90, "w": 1, "d": 1, "h": 1.2, "slots": 0, "place": "any", "light": true, "decor": 18, "actions": [] },
     "alarm": { "name": "สัญญาณกันขโมย", "group": "deco", "price": 250, "w": 1, "d": 1, "h": 1.1, "slots": 0, "place": "in", "alarm": true, "actions": [] },
+    "smoke_alarm": { "name": "สัญญาณกันไฟ", "group": "deco", "price": 180, "w": 1, "d": 1, "h": 1.0, "slots": 0, "place": "in", "fireAlarm": true, "actions": [] },
     "plant": { "name": "ไม้กระถาง", "group": "deco", "price": 60, "w": 1, "d": 1, "h": 1.2, "slots": 1, "place": "any", "decor": 20, "actions": ["tend"] },
     "rug": { "name": "พรมลายคลื่น", "group": "deco", "price": 120, "w": 2, "d": 2, "h": 0.03, "slots": 0, "flat": true, "place": "in", "decor": 24, "actions": [] },
     "plot": { "name": "แปลงผัก", "group": "out", "price": 110, "w": 1, "d": 1, "h": 0.5, "slots": 1, "place": "out", "grows": true, "actions": ["sow", "water", "harvest"] },

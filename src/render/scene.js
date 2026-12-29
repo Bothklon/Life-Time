@@ -12,7 +12,7 @@ import { isoOrder } from '../../core/iso/order.js';
 import { bakeModel, frame, softPoly } from './kit.js';
 import { model, MODELS } from './furniture.js';
 const safeModel = (type, st) => model(MODELS.includes(type) ? type : (type === 'crib' ? 'bed' : 'lamp'), st);
-const NPC_ICON = { maid: 'broom', gardener: 'wateringCan', repairman: 'wrench', burglar: 'burglar', police: 'shield', grim: 'reaper' };
+const NPC_ICON = { maid: 'broom', gardener: 'wateringCan', repairman: 'wrench', burglar: 'burglar', police: 'shield', firefighter: 'fire', grim: 'reaper' };
 import { bakePart, lookKey, PARTS } from './doll.js';
 import { ICONS } from './icons.js';
 import * as H from './house.js';
@@ -87,6 +87,7 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     const base = { broken: Boolean(o.broken), dirty: Boolean(o.dirty), fire: Boolean(o.fire) };
     if (o.type === 'plot') return { ...base, stage: !o.sown ? 0 : o.grow >= 1 ? 3 : o.grow > .4 ? 2 : 1, wet: o.wet > 0 };
     if (o.type === 'alarm') return { ...base, alert: Boolean(sim.s.npcs?.some(n => n.role === 'burglar')) };
+    if (o.type === 'smoke_alarm') return { ...base, alert: Boolean(sim.s.objects.some(x => x.fire)) };
     if (o.type === 'crib') return { ...base, baby: Boolean(o.baby), crying: Boolean(o.baby?.crying) };
     if (o.type === 'bed' || o.type === 'bed_deluxe') { const p = sim.s.people.find(q => q.on?.obj === o.id && q.cur?.phase === 'do'); return p ? { ...base, sleeper: p.look } : base; }
     return base;

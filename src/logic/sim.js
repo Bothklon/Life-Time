@@ -118,6 +118,8 @@ export function sanitize(data, raw) {
         c.baby = { name: String(o.baby.name || 'เจ้าตัวน้อย').slice(0, 14), days: Math.floor(num(o.baby.days, 0, 0, 10)), hunger: num(o.baby.hunger, 80, 0, 100), mood: num(o.baby.mood, 80, 0, 100), crying: Boolean(o.baby.crying), neglect: num(o.baby.neglect, 0, 0, 2000) };
       }
       if (t.break && o.broken) c.broken = true;
+      if (o.dirty) c.dirty = true;
+      if (o.fire) { c.fire = true; c.fireMin = num(o.fireMin, 0, 0, 200); }
       s.objects.push(c); probe.rebuild();
     }
     s.nextId = s.objects.length + 1;
@@ -232,12 +234,14 @@ export class Sim {
         seen[nk] = 1; q.push(nk);
       }
     }
-    const cfg = this.data.balance.roomScore || { max: 80, brokenPenalty: 18 };
+    const cfg = this.data.balance.roomScore || { max: 80, brokenPenalty: 18, dirtyPenalty: 12, firePenalty: 40 };
     let pts = 0;
     for (const o of this.s.objects) {
       if (!seen[g.k(o.x, o.y)]) continue;
-      if (o.broken) pts -= (cfg.brokenPenalty ?? 18);
+      if (o.fire) pts -= (cfg.firePenalty ?? 40);
+      else if (o.broken) pts -= (cfg.brokenPenalty ?? 18);
       else pts += (this.item(o).decor || 0);
+      if (o.dirty) pts -= (cfg.dirtyPenalty ?? 12);
     }
     return clamp(Math.round((Math.max(0, pts) / (cfg.max || 80)) * 100));
   }
@@ -540,6 +544,36 @@ export class Sim {
     return bad ? { ok: false, reason: 'ทางเดินตัน' } : f;
   }
   hasAlarm() { return this.s.objects.some(o => this.item(o).alarm); }
+  hasFireAlarm() { return this.s.objects.some(o => this.item(o).fireAlarm); }
+  callFirefighter() {
+    if (!this.s.objects.some(o => o.fire)) return { ok: false, reason: 'ไม่มีไฟไหม้ในบ้าน' };
+    if (this.s.npcs.some(n => n.role === 'firefighter')) return { ok: false, reason: 'พี่ดับเพลิงกำลังมาแล้ว' };
+    this.spawnNpc('firefighter');
+    return { ok: true };
+  }
+  startFire(o) {
+    if (!o || o.fire) return false;
+    o.fire = true; o.fireMin = 0;
+    for (const p of this.s.people) { if (p.cur?.obj === o.id) this.stop(p); }
+    const hasAlarm = this.hasFireAlarm();
+    this.emit('fireStarted', { id: o.id, item: this.item(o).name, hasAlarm });
+    if (hasAlarm) {
+      this.emit('fireAlarmTriggered', { id: o.id });
+      if (!this.s.npcs.some(n => n.role === 'firefighter')) this.spawnNpc('firefighter');
+    }
+    return true;
+  }
+  stepFires(dt) {
+    const burnout = this.data.balance.hazards?.fireBurnout ?? 90;
+    for (const o of this.s.objects) {
+      if (!o.fire) continue;
+      o.fireMin = (o.fireMin || 0) + dt;
+      if (o.fireMin >= burnout) {
+        o.fire = false; o.fireMin = 0; o.broken = true; o.dirty = true;
+        this.emit('fireBurned', { id: o.id, item: this.item(o).name });
+      }
+    }
+  }
   toggleService(role) {
     if (role !== 'maid' && role !== 'gardener') return { ok: false, reason: 'ไม่พบบริการนี้' };
     this.s.services[role] = !this.s.services[role];
@@ -603,6 +637,9 @@ export class Sim {
     if (a.adultOnly && p.age === 'child') return 'สำหรับผู้ใหญ่เท่านั้น';
     if (a.childOnly && p.age !== 'child') return 'สำหรับเด็กเท่านั้น';
     if (a.cost && s.money < a.cost) return 'เงินไม่พอ';
+    if (a.when === 'fire') return o?.fire ? null : 'ไม่มีไฟไหม้';
+    if (o?.fire) return 'ไฟกำลังไหม้! ต้องดับไฟก่อน';
+    if (a.when === 'dirty') return o?.dirty ? null : 'สะอาดอยู่แล้ว';
     if (a.when === 'broken') return o?.broken ? null : 'ยังไม่ได้พัง';
     if (o?.broken) return 'ของพัง ต้องซ่อมก่อน';
     if (a.when === 'cribEmpty') {
@@ -636,7 +673,7 @@ export class Sim {
         if (target.person === 'v') return k !== 'comfort';
         return !a.guestOnly;
       })
-      : o?.broken ? ['repair', 'call_repair'] : this.item(o).actions;
+      : o?.fire ? ['extinguish', 'call_fire'] : o?.broken ? ['repair', 'call_repair'] : [...this.item(o).actions, ...(o?.dirty ? ['clean'] : [])];
     return list.map(id => ({ id, ...this.data.actions[id], blocked: this.blocked(p, id, o, target.person) }));
   }
   order(pid, action, target = {}) {
@@ -715,8 +752,42 @@ export class Sim {
     if (o && o.baby && c.action === 'feed_baby') { o.baby.hunger = 100; o.baby.crying = false; o.baby.neglect = 0; this.emit('babyCared', { kind: 'feed', name: o.baby.name }); }
     if (o && o.baby && c.action === 'rock_baby') { o.baby.mood = 100; o.baby.crying = false; o.baby.neglect = 0; this.emit('babyCared', { kind: 'rock', name: o.baby.name }); }
     if (c.action === 'homework' && p.school) { p.school.homeworkDone = true; p.school.gradeXp = clamp(p.school.gradeXp + 18); this.emit('homeworkDone', { pid: p.id, grade: this.schoolGrade(p) }); }
-    if (o && (c.action === 'repair' || c.action === 'call_repair')) { o.broken = false; this.emit('repaired', { id: o.id, pid: p.id, paid: c.action === 'call_repair' }); }
-    else if (o && !o.broken && this.item(o).break && this.rand() < this.item(o).break / (1 + (p.skills.craft || 0) * 0.12)) { o.broken = true; this.emit('broken', { id: o.id, itemType: o.type }); }
+    if (o && c.action === 'extinguish') { o.fire = false; o.fireMin = 0; o.dirty = true; this.emit('fireOut', { id: o.id, by: p.name }); }
+    if (c.action === 'call_fire') { this.callFirefighter(); }
+    if (o && c.action === 'clean') { o.dirty = false; this.emit('cleaned', { id: o.id, pid: p.id }); }
+    if (o && c.action === 'repair') {
+      const hz = this.data.balance.hazards || {};
+      const shockChance = Math.max(0.03, (hz.shockBase ?? 0.28) - (p.skills.craft || 0) * (hz.shockPerSkill ?? 0.06));
+      if (this.rand() < shockChance) {
+        p.needs.energy = clamp(p.needs.energy - (hz.shockEnergy ?? 35));
+        p.needs.clean = clamp(p.needs.clean - 20);
+        p.needs.fun = clamp(p.needs.fun - 15);
+        const adultsLeft = s.people.filter(x => x.age !== 'child').length;
+        const fatal = p.needs.energy <= 5 && !s.cozyMode && adultsLeft > 1;
+        this.emit('shocked', { pid: p.id, name: p.name, id: o.id, item: this.item(o).name, fatal });
+        if (fatal) this.triggerCrisis(p);
+      } else {
+        o.broken = false; this.emit('repaired', { id: o.id, pid: p.id, paid: false });
+      }
+    } else if (o && c.action === 'call_repair') { o.broken = false; this.emit('repaired', { id: o.id, pid: p.id, paid: true }); }
+    else if (o && !o.broken && !o.fire && this.item(o).break && this.rand() < this.item(o).break / (1 + (p.skills.craft || 0) * 0.12)) {
+      o.broken = true;
+      if (['shower', 'shower_deluxe', 'sink', 'fridge', 'stove', 'stove_deluxe'].includes(o.type)) o.dirty = true;
+      this.emit('broken', { id: o.id, itemType: o.type });
+    }
+    const hz = this.data.balance.hazards || {};
+    if (o && !o.fire && c.action === 'cook') {
+      const cookSkill = p.skills.cook || 0;
+      const fireMax = hz.fireSkillMax ?? 3;
+      const fireChance = cookSkill < fireMax ? ((hz.fireBase ?? 0.22) / (1 + cookSkill * 0.9)) * (o.type === 'stove_deluxe' ? 0.5 : 1) : 0;
+      if (fireChance > 0 && this.rand() < fireChance) this.startFire(o);
+      else if (this.rand() < (hz.dirtCook ?? 0.35)) {
+        const messTarget = s.objects.find(q => (q.type === 'counter' || q.type === 'table') && !q.dirty) || o;
+        messTarget.dirty = true;
+      }
+    } else if (o && (c.action === 'shower' || c.action === 'wash') && this.rand() < (hz.dirtBath ?? 0.30)) {
+      o.dirty = true;
+    }
     if (c.mate === 'v') {
       this.stat('visits');
       const v = s.visitor, nb = v && s.neighbors?.[v.vid];
@@ -780,10 +851,15 @@ export class Sim {
     for (const o of this.s.objects) {
       const t = this.item(o); if (!t.actions.length || this.slot(o) < 0) continue;
       const r = this.route(p, flood, o, false); if (!r) continue;
+      if (o.fire) {
+        if (p.age !== 'child' && !this.s.npcs.some(n => n.role === 'firefighter')) opts.push({ v: 48 / (1 + r.d * 0.03), q: { action: 'extinguish', obj: o.id, auto: true } });
+        continue;
+      }
       if (o.broken) {
         if (p.age !== 'child' && p.needs.energy > 35) opts.push({ v: 13 / (1 + r.d * 0.03) * (0.85 + this.rand() * 0.3), q: { action: 'repair', obj: o.id, auto: true } });
         continue;
       }
+      if (o.dirty && p.needs.energy > 45) opts.push({ v: 10 / (1 + r.d * 0.03) * (0.85 + this.rand() * 0.3), q: { action: 'clean', obj: o.id, auto: true } });
       if (o.baby?.crying && p.age !== 'child') {
         const actId = o.baby.hunger <= o.baby.mood ? 'feed_baby' : 'rock_baby';
         opts.push({ v: 42 / (1 + r.d * 0.03), q: { action: actId, obj: o.id, auto: true } });
@@ -821,6 +897,7 @@ export class Sim {
       if (Math.floor(o.grow * 3) !== was) this.emit('grew', { id: o.id });
     }
     for (const p of s.people) this.live(p, dt);
+    this.stepFires(dt);
     this.stepBabies(dt);
     this.stepVisitor(dt);
     this.stepNpcs(dt);
@@ -942,8 +1019,9 @@ export class Sim {
           continue;
         }
         let target = null;
-        if (n.role === 'repairman') target = s.objects.find(o => o.broken && !n.doneIds.includes(o.id));
-        else if (n.role === 'maid' && n.worked < 3) target = s.objects.find(o => o.dirty && !n.doneIds.includes(o.id)) || s.objects.find(o => this.indoor(o.x, o.y) && !this.item(o).flat && !n.doneIds.includes(o.id));
+        if (n.role === 'firefighter') target = s.objects.find(o => o.fire);
+        else if (n.role === 'repairman') target = s.objects.find(o => o.broken && !n.doneIds.includes(o.id));
+        else if (n.role === 'maid' && n.worked < 6) target = s.objects.find(o => o.dirty && !n.doneIds.includes(o.id)) || (n.worked < 3 ? s.objects.find(o => this.indoor(o.x, o.y) && !this.item(o).flat && !n.doneIds.includes(o.id)) : null);
         else if (n.role === 'gardener' && n.worked < 4) target = s.objects.find(o => o.sown && o.wet < (b.grow.wet * 0.8) && !n.doneIds.includes(o.id)) || s.objects.find(o => !this.indoor(o.x, o.y) && this.item(o).group === 'out' && !n.doneIds.includes(o.id));
         else if (n.role === 'burglar' && !n.stolen) {
           const ESS = new Set(['bed', 'bed_deluxe', 'crib', 'fridge', 'stove', 'stove_deluxe', 'shower', 'shower_deluxe']);
@@ -965,7 +1043,7 @@ export class Sim {
       const c = n.cur;
       c.t += dt;
       if (c.phase === 'walk') {
-        let left = b.walk * (n.role === 'police' ? 1.5 : 1) * dt;
+        let left = b.walk * (n.role === 'police' || n.role === 'firefighter' ? 1.5 : 1) * dt;
         while (left > 0 && c.path.length) {
           const [x, y] = c.path[0], dx = x - n.x, dy = y - n.y, d = Math.abs(dx) + Math.abs(dy);
           if (d > 1e-6) n.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3;
@@ -991,6 +1069,9 @@ export class Sim {
             tgt.inCrisis = false; tgt.needs.hunger = 45; tgt.needs.energy = 45; tgt.crisisMin = 0;
           }
           sendOut(n);
+        } else if (n.role === 'firefighter') {
+          if (obj && obj.fire) { obj.fire = false; obj.fireMin = 0; obj.dirty = true; this.emit('fireOut', { id: obj.id, by: n.name }); }
+          n.cur = null; n.targetId = null;
         } else if (n.role === 'repairman') {
           if (obj && obj.broken) { obj.broken = false; this.stat('repaired'); this.emit('repaired', { id: obj.id, pid: 0, paid: true }); n.worked++; }
           if (obj) n.doneIds.push(obj.id);

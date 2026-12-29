@@ -611,3 +611,54 @@ test('save migration v7 to v8 initializes doors safely and backs up v7', () => {
   assert.equal(loaded.doors.d_bed, 'door');
   assert.ok(mem.has('papercut:life-time:backup-v7'));
 });
+
+test('phase A: kitchen fire triggers smoke alarm and firefighter extinguishes it', () => {
+  const sim = make();
+  sim.s.money = 1000;
+  assert.equal(sim.buy('smoke_alarm', 6, 3, 0).ok, true);
+  const stove = sim.s.objects.find(o => o.type === 'stove');
+  sim.drain();
+  assert.equal(sim.startFire(stove), true);
+  assert.equal(stove.fire, true);
+  const evs = sim.drain();
+  assert.ok(evs.some(e => e.type === 'fireStarted' && e.hasAlarm === true));
+  assert.ok(evs.some(e => e.type === 'fireAlarmTriggered'));
+  assert.ok(sim.s.npcs.some(n => n.role === 'firefighter'));
+
+  // Firefighter walks in and extinguishes the fire
+  for (let i = 0; i < 400 && stove.fire; i++) sim.advance(1);
+  assert.equal(stove.fire, false);
+  assert.equal(stove.dirty, true);
+  assert.ok(sim.drain().some(e => e.type === 'fireOut'));
+});
+
+test('phase A: DIY repair electrocution shocks low-skill sim and keeps item broken', () => {
+  const sim = make();
+  sim.s.day = 6; // weekend so carpool does not interrupt repair
+  const p = sim.s.people[0];
+  p.skills.craft = 0;
+  p.needs.energy = 60;
+  const stove = sim.s.objects.find(o => o.type === 'stove');
+  stove.broken = true;
+  // Force rand() to return 0 so shock triggers deterministically
+  sim.rand = () => 0;
+  sim.drain();
+  sim.order(0, 'repair', { obj: stove.id });
+  for (let i = 0; i < 200 && (p.cur || p.queue.length); i++) sim.advance(0.5);
+  assert.equal(stove.broken, true, 'shocked repair should leave object broken');
+  assert.ok(p.needs.energy <= 30, 'shock should drop energy sharply');
+  assert.ok(sim.drain().some(e => e.type === 'shocked'));
+});
+
+test('phase A: accumulated dirt lowers room score and clean action restores it', () => {
+  const sim = make();
+  const before = sim.roomScoreAt(3, 6);
+  const sofa = sim.s.objects.find(o => o.type === 'sofa');
+  sofa.dirty = true;
+  assert.ok(sim.roomScoreAt(3, 6) < before, 'dirty object should lower Room Score');
+  assert.ok(sim.options(sim.s.people[0], { obj: sofa.id }).some(a => a.id === 'clean'));
+  sim.order(0, 'clean', { obj: sofa.id });
+  for (let i = 0; i < 120 && sofa.dirty; i++) sim.advance(0.5);
+  assert.equal(sofa.dirty, false);
+  assert.equal(sim.roomScoreAt(3, 6), before);
+});

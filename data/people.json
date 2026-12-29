@@ -69,6 +69,7 @@
     "repairman": { "name": "ช่างเอก", "look": { "skin": 1, "hairColor": 1, "hair": 0, "hat": 4, "top": 5, "topColor": 7, "bottom": 0, "bottomColor": 0, "shoes": 2, "shoeColor": 1, "npcRole": "repairman" } },
     "burglar": { "name": "หัวขโมย", "look": { "skin": 1, "hairColor": 0, "hair": 0, "hat": 0, "top": 2, "topColor": 7, "bottom": 0, "bottomColor": 2, "shoes": 2, "shoeColor": 1, "npcRole": "burglar" } },
     "police": { "name": "คุณตำรวจ", "look": { "skin": 2, "hairColor": 0, "hair": 0, "hat": 0, "top": 5, "topColor": 7, "bottom": 0, "bottomColor": 2, "shoes": 2, "shoeColor": 1, "npcRole": "police" } },
+    "firefighter": { "name": "พี่ดับเพลิง", "look": { "skin": 1, "hairColor": 0, "hair": 0, "hat": 4, "top": 5, "topColor": 0, "bottom": 0, "bottomColor": 2, "shoes": 2, "shoeColor": 1, "npcRole": "firefighter" } },
     "grim": { "name": "ยมทูตกระดาษ", "look": { "skin": 0, "hairColor": 0, "hair": 0, "hat": 0, "top": 4, "topColor": 7, "bottom": 0, "bottomColor": 2, "shoes": 2, "shoeColor": 1, "npcRole": "grim" } }
   },
   "babyNames": ["ถั่วเขียว", "ขนมผิง", "ใบบัว", "ลูกพีช", "ข้าวตู", "มะพร้าว"]
