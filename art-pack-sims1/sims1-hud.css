@@ -1,0 +1,175 @@
+/* Sims 1 Paper-Cut HUD Extension (drop-in after src/ui/ui.css)
+ * Mobile 390px first, Thai >= 14px, touch targets >= 44px, zero backdrop-filter blur. */
+
+/* 1. Status Alert Pill Strip (Broken / Fire / Visitor / Bill) */
+.alert-strip {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  contain: layout style;
+}
+.alert-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  border-radius: 6px 9px 5px 8px;
+  background: var(--paper) var(--grain);
+  box-shadow: var(--lift);
+  color: var(--ink);
+}
+.alert-pill.is-fire {
+  background-color: #f7cfc4;
+  color: #7d1e17;
+  box-shadow: var(--lift), inset 0 0 0 2px var(--bad);
+}
+.alert-pill.is-broken {
+  background-color: #f9e4bc;
+  color: #6b3b09;
+  box-shadow: var(--lift), inset 0 0 0 2px #d38b2b;
+}
+.alert-pill.is-visitor {
+  background-color: #d8ebe4;
+  color: #1f4f4a;
+  box-shadow: var(--lift), inset 0 0 0 2px var(--teal);
+}
+
+/* 2. Buy Mode Tier Badge (Economy vs Deluxe) */
+.shelf button {
+  position: relative;
+}
+.tier-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: 4px 6px 4px 5px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: .2px;
+}
+.tier-badge.t1 {
+  background: #e9dec6;
+  color: var(--soft);
+}
+.tier-badge.t2 {
+  background: var(--gold);
+  color: #3a2600;
+  box-shadow: inset 1px 1px 0 #fff8ee;
+}
+
+/* 3. Visitor Chip in Bottom Dock (distinct dashed teal border) */
+.chip.is-visitor {
+  background-color: #e4f0ec;
+  box-shadow: var(--lift), inset 0 0 0 2px var(--teal);
+}
+.chip.is-visitor small {
+  color: var(--teal);
+  font-weight: 600;
+}
+
+/* 4. Sims 1 Chance Card Modal (Washi-Tape Paper-Cut Event Card) */
+.chance-card {
+  position: relative;
+  padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--paper) var(--grain);
+  border-radius: 9px 13px 8px 12px;
+  box-shadow: inset 1px 2px 0 #fff8ee, 0 14px 34px #161b3388;
+  contain: layout style;
+}
+.chance-tape {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-1.5deg);
+  width: 84px;
+  height: 18px;
+  background: #f0c25c;
+  opacity: .88;
+  border-radius: 2px;
+  box-shadow: 0 2px 4px #161b3333;
+}
+.chance-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 5px;
+  background: var(--cream);
+  color: var(--coral);
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.chance-card h2 {
+  font-size: 20px;
+  line-height: 1.5;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.chance-card p {
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--soft);
+  margin-bottom: 14px;
+}
+.chance-choices {
+  display: grid;
+  gap: 8px;
+}
+.chance-choices button {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 12px;
+  min-height: 54px;
+  line-height: 1.5;
+  background: #fffaf0 var(--grain);
+}
+.chance-choices button b {
+  font-size: 15px;
+  color: var(--ink);
+}
+.chance-choices button small {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--soft);
+}
+.chance-choices button.is-primary {
+  background-color: #f8e4b4;
+  box-shadow: var(--lift), inset 0 0 0 2px var(--gold);
+}
+
+/* 5. Compact 5-Need Mini Meter inside Character Chip */
+.mini-needs {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+  margin-top: 4px;
+}
+.mini-needs i {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: #dfd1b5;
+  overflow: hidden;
+}
+.mini-needs u {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+.mini-needs .ok { background: var(--teal); }
+.mini-needs .mid { background: #d69632; }
+.mini-needs .low { background: var(--bad); }

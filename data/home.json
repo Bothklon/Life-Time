@@ -17,6 +17,7 @@
   "windows": [{ "wall": "h", "at": 1.5 }, { "wall": "h", "at": 7.5 }, { "wall": "v", "at": 2.4 }, { "wall": "v", "at": 6 }],
   "objects": [
     { "type": "bed", "x": 0, "y": 0, "rot": 0 }, { "type": "bed", "x": 2, "y": 0, "rot": 0 }, { "type": "lamp", "x": 1, "y": 0, "rot": 0 },
+    { "type": "wardrobe", "x": 3, "y": 0, "rot": 0 },
     { "type": "bookshelf", "x": 0, "y": 3, "rot": 3 },
     { "type": "shower", "x": 4, "y": 0, "rot": 0 }, { "type": "sink", "x": 5, "y": 0, "rot": 0 },
     { "type": "fridge", "x": 6, "y": 0, "rot": 0 }, { "type": "stove", "x": 7, "y": 0, "rot": 0 }, { "type": "counter", "x": 8, "y": 0, "rot": 0 },

@@ -9,9 +9,40 @@
   ],
   "moods": [{ "min": 75, "name": "เบิกบาน" }, { "min": 55, "name": "สบายใจ" }, { "min": 35, "name": "เนือยๆ" }, { "min": 0, "name": "เหี่ยวเฉา" }],
   "skills": { "cook": "ทำอาหาร", "craft": "ศิลปะ", "garden": "ทำสวน", "wit": "ความรู้" }, "skillPerMin": 0.012, "skillMax": 10,
-  "bills": { "every": 3, "base": 420, "perValue": 0.06 }, "sellBack": 0.6,
+  "bills": { "every": 3, "base": 560, "perValue": 0.09, "graceDays": 3 }, "sellBack": 0.6, "householdMax": 4,
   "grow": { "minutes": 1600, "wet": 720, "dryRate": 0.25 },
-  "work": { "start": 540, "end": 960, "leave": 40, "daysOff": [6, 0], "needDrift": { "hunger": 0.6, "energy": 1.25, "clean": 1, "fun": 0.8, "social": 0.2 }, "promote": 100, "maxLevel": 5 },
-  "bonds": [{ "min": 80, "name": "คู่ใจ" }, { "min": 50, "name": "เพื่อนซี้" }, { "min": 25, "name": "เพื่อนกัน" }, { "min": 0, "name": "เพิ่งย้ายมา" }], "bondDecay": 1.5,
-  "auto": { "care": 9, "supper": 28, "bond": 0.25 }
+  "work": {
+    "start": 540, "end": 960, "leave": 40, "carpoolWait": 60, "daysOff": [6, 0],
+    "needDrift": { "hunger": 0.6, "energy": 1.25, "clean": 1, "fun": 0.8, "social": 0.2 },
+    "promote": 100, "promoMood": 65, "maxLevel": 5, "friendBond": 50, "missMax": 2,
+    "reqs": [
+      { "skill": 0, "friends": 0 },
+      { "skill": 1, "friends": 0 },
+      { "skill": 2, "friends": 1 },
+      { "skill": 4, "friends": 2 },
+      { "skill": 6, "friends": 3 }
+    ],
+    "tones": {
+      "normal": { "name": "ทำตามปกติ", "xp": 1, "energy": 1, "social": 1, "event": 0.45 },
+      "hard": { "name": "ตั้งใจทำ", "xp": 1.45, "energy": 1.35, "social": 0.85, "event": 0.5 },
+      "easy": { "name": "ทำสบายๆ", "xp": 0.72, "energy": 0.65, "social": 1, "event": 0.3 },
+      "chat": { "name": "คุยเพื่อนร่วมงาน", "xp": 0.85, "energy": 0.9, "social": -1.4, "event": 0.75 }
+    }
+  },
+  "bonds": [{ "min": 80, "name": "คู่ใจ" }, { "min": 50, "name": "เพื่อนซี้" }, { "min": 25, "name": "เพื่อนกัน" }, { "min": 0, "name": "เพิ่งย้ายมา" }], "bondDecay": 1,
+  "relTiers": [
+    { "min": 90, "id": "love", "name": "รักแท้", "badge": "♥" },
+    { "min": 70, "id": "crush", "name": "คนรัก", "badge": "♡" },
+    { "min": 50, "id": "friend", "name": "เพื่อน", "badge": "☺" },
+    { "min": 0, "id": "acquaintance", "name": "คนรู้จัก", "badge": "" },
+    { "min": -49, "id": "cool", "name": "ไม่ค่อยถูกชะตา", "badge": "" },
+    { "min": -100, "id": "enemy", "name": "ศัตรู", "badge": "⚡" }
+  ],
+  "auto": { "care": 9, "supper": 28, "bond": 0.4 },
+  "services": {
+    "maid": { "name": "แม่บ้าน", "rate": 40, "hour": 600, "every": 1, "note": "มาทำความสะอาดทุกวัน 10:00 น." },
+    "gardener": { "name": "คนสวน", "rate": 40, "hour": 570, "every": 3, "note": "มารดน้ำดูแลสวนทุก 3 วัน 09:30 น." },
+    "repairman": { "name": "ช่างซ่อม", "rate": 80, "note": "เดินเข้ามาซ่อมของพังในบ้าน" }
+  },
+  "burglar": { "chance": 0.08, "startMin": 1350, "endMin": 240, "reward": 400 }
 }

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from '../tools/load.mjs';
-import { Sim, freshState, sanitize, toSave } from '../src/logic/sim.js';
+import { Sim, freshState, sanitize, toSave, MIGRATIONS, VERSION } from '../src/logic/sim.js';
+import { createStorage } from '../core/storage.js';
 import { isoOrder } from '../core/iso/order.js';
 import { iso, unIso, turn, inBox } from '../core/iso/project.js';
 const data = load(), make = seed => new Sim(data, freshState(data, undefined, seed));
@@ -45,4 +46,346 @@ test('save round trip and broken saves', () => {
 });
 test('30 days on their own stay finite and sane', () => {
   for (const seed of [11, 12, 13]) { const s = make(seed); for (let i = 0; i < 30 * 48; i++) { s.advance(30); for (const p of s.s.people) { assert.ok(Object.values(p.needs).every(v => v >= 0 && v <= 100)); assert.ok(p.x >= 0 && p.x < 11 && p.y >= 0 && p.y < 10); } assert.ok(Number.isFinite(s.s.money)); } assert.ok(s.s.stats.worked > 20); }
+});
+test('wardrobe: buy, equip, outfit slots, and auto sleep/work switch', () => {
+  const s = make(21), p = s.person(0);
+  const beretIdx = data.people.looks.hat.indexOf('beret');
+  assert.equal(s.ownsCloth('hat', beretIdx), false);
+  assert.equal(s.applyLook(0, { ...p.look, hat: beretIdx }, 'everyday').ok, false);
+  s.s.money = 10;
+  assert.equal(s.buyCloth('hat', beretIdx).reason, 'เงินไม่พอ');
+  s.s.money = 200;
+  const bought = s.buyCloth('hat', beretIdx);
+  assert.equal(bought.ok, true);
+  assert.equal(s.ownsCloth('hat', beretIdx), true);
+  assert.equal(s.s.money, 200 - bought.price);
+  assert.equal(s.applyLook(0, { ...p.look, hat: beretIdx }, 'everyday').ok, true);
+  assert.equal(p.look.hat, beretIdx);
+  assert.equal(s.s.stats.dressed, 1);
+  // auto switch to sleepwear on bed and back to everyday on wake
+  s.s.day = 6; p.needs.energy = 10;
+  const bed = s.s.objects.find(o => o.type === 'bed');
+  s.order(0, 'sleep', { obj: bed.id }); s.advance(30);
+  assert.equal(p.outfitSlot, 'sleep');
+  s.stop(p);
+  assert.equal(p.outfitSlot, 'everyday');
+  assert.equal(p.look.hat, beretIdx);
+});
+test('save migration v1 to v2 preserves old looks and backs up', () => {
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v1 = { v: 1, game: 'life-time', data: { day: 4, money: 555, people: [{ name: 'เดิม', trait: 'sunny', job: 'bakery', look: { skin: 2, hairColor: 3, hair: 1, outfit: 2, outfitColor: 4 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v1));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded);
+  assert.equal(loaded.day, 4);
+  assert.equal(loaded.money, 555);
+  assert.equal(loaded.people[0].look.top, 2);
+  assert.equal(loaded.people[0].look.topColor, 4);
+  assert.equal(loaded.people[0].look.hat, 0);
+  assert.equal(loaded.people[0].outfitSlot, 'everyday');
+  assert.ok(mem.has('papercut:life-time:backup-v1'));
+});
+test('breakage blocks use until repaired by hand or paid technician, and survives save', () => {
+  const s = make(31), p = s.person(0), shower = s.s.objects.find(o => o.type === 'shower');
+  s.s.day = 6; shower.broken = true;
+  assert.equal(s.blocked(p, 'shower', shower), 'ของพัง ต้องซ่อมก่อน');
+  assert.deepEqual(s.options(p, { obj: shower.id }).map(o => o.id), ['repair', 'call_repair']);
+  // broken flag survives save/sanitize
+  const restored = sanitize(data, JSON.parse(JSON.stringify(toSave(s.s))));
+  assert.equal(restored.objects.find(o => o.type === 'shower').broken, true);
+  // call technician costs 80 and fixes
+  const m0 = s.s.money;
+  assert.ok(s.order(0, 'call_repair', { obj: shower.id }).ok);
+  s.advance(40);
+  assert.equal(shower.broken, false);
+  assert.equal(s.s.stats.repaired, 1);
+  assert.ok(s.s.memories.fix); // unlocked +80 reward
+  assert.equal(s.s.money, m0 - 80 + 80);
+});
+test('deluxe furniture recovers needs faster than basic tier', () => {
+  const s1 = make(32), s2 = make(32);
+  s1.s.day = s2.s.day = 6;
+  s1.person(0).needs.energy = s2.person(0).needs.energy = 20;
+  const bed1 = s1.s.objects.find(o => o.type === 'bed');
+  const bed2 = s2.s.objects.find(o => o.type === 'bed');
+  bed2.type = 'bed_deluxe';
+  s1.order(0, 'sleep', { obj: bed1.id }); s2.order(0, 'sleep', { obj: bed2.id });
+  s1.advance(90); s2.advance(90);
+  assert.ok(s2.person(0).needs.energy > s1.person(0).needs.energy + 4);
+});
+test('neighbor visitor arrives, chats, and leaves through the gate', () => {
+  const s = make(33); s.s.day = 6; s.s.min = 1000;
+  assert.equal(s.spawnVisitor(0), true);
+  assert.ok(s.s.visitor);
+  s.advance(25); // visitor walks indoors
+  assert.ok(s.order(0, 'chat', { person: 'v' }).ok);
+  s.advance(60);
+  assert.equal(s.s.stats.visits, 1);
+  s.advance(180); // past leaveAt -> walks back to gate and leaves
+  assert.equal(s.s.visitor, null);
+});
+test('applyEffect hook updates money, bond, needs, skills, and repairOne safely', () => {
+  const s = make(34); const m0 = s.s.money;
+  assert.equal(s.applyEffect({ money: 150, bond: 10, needs: { fun: 20 }, skill: { cook: 1.5 }, pid: 0 }).ok, true);
+  assert.equal(s.s.money, m0 + 150);
+  assert.equal(s.s.bond, 15);
+  assert.ok(s.person(0).skills.cook >= 1.5);
+  // repairOne refuses when nothing broken (does not deduct money)
+  const m1 = s.s.money;
+  assert.equal(s.applyEffect({ money: -40, repairOne: true }).ok, false);
+  assert.equal(s.s.money, m1);
+  // repairOne refuses when money insufficient
+  const stove = s.s.objects.find(o => o.type === 'stove'); stove.broken = true;
+  s.s.money = 10;
+  assert.equal(s.applyEffect({ money: -40, repairOne: true }).ok, false);
+  assert.equal(stove.broken, true);
+  // repairOne succeeds and repairs broken item
+  s.s.money = 100;
+  assert.equal(s.applyEffect({ money: -40, repairOne: true }).ok, true);
+  assert.equal(stove.broken, false);
+  assert.equal(s.s.money, 60);
+});
+test('broken event preserves e.type === "broken" and itemType', () => {
+  const s = make(35); s.s.day = 6;
+  const origBreak = data.catalog.items.shower.break;
+  data.catalog.items.shower.break = 1; // force break on finish
+  try {
+    const shower = s.s.objects.find(o => o.type === 'shower');
+    s.order(0, 'shower', { obj: shower.id });
+    s.advance(60);
+    const ev = s.drain().find(e => e.type === 'broken');
+    assert.ok(ev, 'broken event must be emitted with type === "broken"');
+    assert.equal(ev.id, shower.id);
+    assert.equal(ev.itemType, 'shower');
+  } finally {
+    data.catalog.items.shower.break = origBreak;
+  }
+});
+test('career: promotion requirements, work tones, job switching, and missed work penalty', () => {
+  const s = make(41), p = s.person(0);
+  // Lv 2->3 requires skill 2 + 1 family friend
+  p.job = { id: 'bakery', level: 2, xp: 95 }; p.skills.cook = 1;
+  assert.equal(s.promoReq(p).ok, false);
+  p.away = true; p.shift = 420; s.comeHome(p);
+  assert.equal(p.job.level, 2); // blocked
+  assert.ok(s.drain().some(e => e.type === 'promoBlocked'));
+  // meet both skill and family friend requirement
+  p.skills.cook = 2.5; s.s.neighbors.mali.bond = 55;
+  assert.equal(s.promoReq(p).ok, true);
+  p.away = true; p.shift = 420; s.comeHome(p);
+  assert.equal(p.job.level, 3);
+  assert.equal(s.jobTitle(p), data.people.jobs.bakery.ranks[2]);
+  // changeJob resets to level 1
+  assert.equal(s.changeJob(0, 'florist').ok, true);
+  assert.equal(p.job.id, 'florist'); assert.equal(p.job.level, 1);
+  // work tone affects social recovery
+  assert.equal(s.setWorkTone(0, 'chat').ok, true);
+  p.away = true; p.needs.social = 40; s.advance(60);
+  assert.ok(p.needs.social > 40);
+  // missed work warning then penalty
+  const s2 = make(42), p2 = s2.person(0);
+  s2.s.day = 1; s2.s.min = 505; s2.advance(0.5); // queues work before reaching gate
+  s2.cancel(0, -1); p2.queue = []; // skip work
+  s2.s.min = 665; s2.advance(5);
+  assert.equal(p2.missedWork, 1);
+  assert.ok(s2.drain().some(e => e.type === 'workMissed' && e.penalty === 'warn'));
+});
+test('neighbors: invite, share meal, per-neighbor bond, and close friend gift', () => {
+  const s = make(43); s.s.day = 6; s.s.min = 600;
+  assert.equal(s.inviteVisitor('mali').ok, true);
+  assert.equal(s.s.visitor.vid, 'mali');
+  s.advance(25);
+  s.s.leftovers = 2;
+  for (const r of s.s.people) r.needs.hunger = 90;
+  const b0 = s.neighborBond('mali');
+  assert.ok(s.order(0, 'share_meal', { person: 'v' }).ok);
+  s.advance(60);
+  assert.equal(s.s.leftovers, 1);
+  assert.ok(s.neighborBond('mali') > b0);
+  // close friend brings gift on visit
+  s.s.visitor = null; s.s.neighbors.tonkla.bond = 60;
+  const lo0 = s.s.leftovers;
+  assert.equal(s.inviteVisitor('tonkla').ok, true);
+  assert.equal(s.s.leftovers, lo0 + 1);
+  assert.ok(s.drain().some(e => e.type === 'visitorGift'));
+});
+test('save migration v2 to v3 adds neighbors and workTone safely', () => {
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v2 = { v: 2, game: 'life-time', data: { day: 9, money: 1200, wardrobe: ['hat:beret'], people: [{ name: 'ปุยนุ่น', trait: 'sunny', job: { id: 'bakery', level: 2, xp: 30 }, look: { skin: 0, hairColor: 1, hair: 2, hat: 3, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v2));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded);
+  assert.equal(loaded.day, 9);
+  assert.equal(loaded.people[0].workTone, 'normal');
+  assert.equal(loaded.neighbors.mali.bond, 10);
+  assert.ok(mem.has('papercut:life-time:backup-v2'));
+});
+test('sims 1 career: mood check on promotion, 1-hour carpool, and fired after 2 consecutive missed days', () => {
+  const s = make(51), p = s.person(0);
+  p.job = { id: 'bakery', level: 1, xp: 98 }; p.skills.cook = 2;
+  // low mood blocks promotion
+  Object.assign(p.needs, { hunger: 25, energy: 25, clean: 25, fun: 25, social: 25 });
+  p.away = true; p.shift = 420; s.comeHome(p);
+  assert.equal(p.job.level, 1);
+  assert.ok(s.drain().some(e => e.type === 'promoBlocked' && e.needMood > 0));
+  // high mood promotes
+  Object.assign(p.needs, { hunger: 90, energy: 90, clean: 90, fun: 90, social: 90 });
+  p.away = true; p.shift = 420; s.comeHome(p);
+  assert.equal(p.job.level, 2);
+  // 2 consecutive missed workdays -> fired
+  const s2 = make(52), p2 = s2.person(0);
+  s2.s.day = 1; s2.s.min = 505; s2.advance(0.5);
+  assert.equal(s2.carpoolActive(p2), true);
+  s2.cancel(0, -1); p2.queue = [];
+  s2.s.min = 565; s2.advance(1);
+  assert.equal(p2.missedWork, 1);
+  assert.ok(s2.drain().some(e => e.type === 'workMissed' && e.penalty === 'warn'));
+  // day 2 miss -> fired!
+  s2.s.day = 2; s2.s.min = 505; s2.advance(0.5);
+  s2.cancel(0, -1); p2.queue = [];
+  s2.s.min = 565; s2.advance(1);
+  assert.equal(p2.job, null);
+  assert.equal(s2.jobTitle(p2), 'ว่างงาน');
+  assert.ok(s2.drain().some(e => e.type === 'workMissed' && e.penalty === 'fired'));
+  // can re-apply for a job
+  assert.equal(s2.changeJob(0, 'library').ok, true);
+  assert.equal(p2.job.id, 'library');
+});
+test('social -100..+100 tiers, enemy fight, propose rejection, and marriage moves neighbor in', () => {
+  const s = make(53); s.s.day = 6; s.s.min = 600;
+  assert.equal(s.relTier(-60).id, 'enemy');
+  assert.equal(s.relTier(55).id, 'friend');
+  assert.equal(s.relTier(75).id, 'crush');
+  assert.equal(s.relTier(95).id, 'love');
+  // enemy fight
+  s.s.neighbors.mali.bond = -55;
+  assert.equal(s.inviteVisitor('mali').ok, true);
+  s.advance(25);
+  assert.equal(s.blocked(s.person(0), 'fight', null, 'v'), null);
+  assert.ok(s.order(0, 'fight', { person: 'v' }).ok);
+  s.advance(40);
+  assert.ok(s.drain().some(e => e.type === 'fightResult'));
+  // propose rejected if bond < 100
+  s.s.neighbors.mali.bond = 95;
+  assert.ok(s.order(0, 'propose', { person: 'v' }).ok);
+  s.advance(35);
+  assert.ok(s.drain().some(e => e.type === 'proposeRejected'));
+  assert.equal(s.s.people.length, 2);
+  // propose accepted at bond 100 + good visitor mood
+  s.s.neighbors.mali.bond = 100;
+  Object.assign(s.s.visitor.needs, { hunger: 80, energy: 80, clean: 80, fun: 80, social: 80 });
+  assert.ok(s.order(0, 'propose', { person: 'v' }).ok);
+  s.advance(35);
+  assert.ok(s.drain().some(e => e.type === 'married'));
+  assert.equal(s.s.people.length, 3);
+  assert.equal(s.s.people[2].name, 'มะลิ');
+  assert.equal(s.s.people[0].spouse, 2);
+  assert.equal(s.s.neighbors.mali.married, true);
+  assert.equal(s.s.visitor, null);
+  // 3-person household survives save/sanitize
+  const restored = sanitize(data, JSON.parse(JSON.stringify(toSave(s.s))));
+  assert.equal(restored.people.length, 3);
+  assert.equal(restored.people[2].name, 'มะลิ');
+  assert.equal(restored.neighbors.mali.married, true);
+});
+test('bills 3-day grace (white -> yellow -> red), payBills, and Repo Man', () => {
+  const s = make(54);
+  s.s.day = 4; s.newDay(); // day 4 -> (4-1)%3 === 0 -> new bill arrives
+  assert.ok(s.s.bills && s.s.bills.amount > 0);
+  assert.equal(s.billStage(), 'white');
+  assert.equal(s.s.bills.daysLeft, 3);
+  s.s.day = 5; s.newDay();
+  assert.equal(s.billStage(), 'yellow');
+  assert.equal(s.s.bills.daysLeft, 2);
+  s.s.day = 6; s.newDay();
+  assert.equal(s.billStage(), 'red');
+  assert.equal(s.s.bills.daysLeft, 1);
+  // unpaid on day 7 -> Repo Man takes furniture!
+  const beforeCount = s.s.objects.length;
+  s.s.day = 7; s.newDay();
+  assert.ok(s.s.objects.length < beforeCount);
+  assert.ok(s.drain().some(e => e.type === 'repo'));
+  // payBills works cleanly when paid on time
+  assert.ok(s.s.bills); // day 7 also issued a new bill
+  s.s.money = 5000;
+  const amt = s.s.bills.amount;
+  assert.equal(s.payBills().ok, true);
+  assert.equal(s.s.bills, null);
+  assert.equal(s.s.money, 5000 - amt);
+});
+test('save migration v3 to v4 preserves negative neighbor bond and bills', () => {
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v3 = { v: 3, game: 'life-time', data: { day: 10, money: 800, neighbors: { mali: { bond: -60, visited: 2 } }, people: [{ name: 'ปุยนุ่น', trait: 'sunny', job: null, look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v3));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded);
+  assert.equal(loaded.neighbors.mali.bond, -60);
+  assert.equal(loaded.people[0].job, null);
+  assert.equal(loaded.bills, null);
+  assert.ok(mem.has('papercut:life-time:backup-v3'));
+});
+test('service NPCs: maid cleans, gardener waters, and repairman walks in to fix broken items', () => {
+  // Repairman walking NPC
+  const s = make(61); s.s.day = 6; s.s.min = 600; s.s.money = 500;
+  const stove = s.s.objects.find(o => o.type === 'stove'); stove.broken = true;
+  assert.equal(s.callRepairman().ok, true);
+  assert.ok(s.s.npcs.some(n => n.role === 'repairman'));
+  s.advance(120);
+  assert.equal(stove.broken, false);
+  assert.equal(s.s.npcs.length, 0);
+  assert.ok(s.drain().some(e => e.type === 'servicePaid' && e.role === 'repairman' && e.amount === 80));
+  // Maid & Gardener subscriptions
+  const s2 = make(62); s2.s.day = 4; s2.s.min = 560; s2.s.money = 500;
+  const plot = s2.s.objects.find(o => o.type === 'plot'); plot.sown = true; plot.wet = 0;
+  const sink = s2.s.objects.find(o => o.type === 'sink'); sink.dirty = true;
+  assert.equal(s2.toggleService('maid').active, true);
+  assert.equal(s2.toggleService('gardener').active, true);
+  s2.advance(180);
+  assert.equal(sink.dirty, false);
+  assert.ok(plot.wet > 0);
+  const evs = s2.drain();
+  assert.ok(evs.some(e => e.type === 'servicePaid' && e.role === 'maid'));
+  assert.ok(evs.some(e => e.type === 'servicePaid' && e.role === 'gardener'));
+});
+test('burglar steals without alarm, and police catches burglar with reward when alarm installed', () => {
+  // Without alarm -> steals an indoor item
+  const s1 = make(63); s1.s.day = 6; s1.s.min = 1360;
+  const count0 = s1.s.objects.length;
+  assert.equal(s1.spawnBurglar(), true);
+  s1.advance(120);
+  assert.equal(s1.s.objects.length, count0 - 1);
+  assert.ok(s1.drain().some(e => e.type === 'burglarStole'));
+  assert.equal(s1.s.npcs.length, 0);
+  // With alarm -> alarm triggers, police catches burglar and pays bounty
+  const s2 = make(64); s2.s.day = 6; s2.s.min = 1360; s2.s.money = 500;
+  const placed = s2.buy('alarm', 8, 7, 0);
+  assert.equal(placed.ok, true);
+  assert.equal(s2.hasAlarm(), true);
+  const m0 = s2.s.money, objCount = s2.s.objects.length;
+  assert.equal(s2.spawnBurglar(), true);
+  s2.advance(120);
+  const evs = s2.drain();
+  assert.ok(evs.some(e => e.type === 'alarmTriggered'));
+  assert.ok(evs.some(e => e.type === 'burglarCaught'));
+  assert.equal(s2.s.objects.length, objCount);
+  assert.equal(s2.s.money, m0 + 400);
+  assert.equal(s2.s.npcs.length, 0);
+});
+test('save migration v4 to v5 preserves services subscriptions and backs up', () => {
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v4 = { v: 4, game: 'life-time', data: { day: 12, money: 950, bills: { amount: 600, daysLeft: 2 }, people: [{ name: 'ปุยนุ่น', trait: 'sunny', job: { id: 'bakery', level: 1, xp: 10 }, look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v4));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded);
+  assert.deepEqual(loaded.services, { maid: false, gardener: false });
+  assert.equal(loaded.bills.amount, 600);
+  assert.ok(mem.has('papercut:life-time:backup-v4'));
 });

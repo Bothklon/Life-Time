@@ -10,12 +10,14 @@ import { bakeCanvas, cut, noiseTile, oval, toTexture } from '../../core/paper.js
 import { footprint, inBox, iso, turn, turnBox, unIso } from '../../core/iso/project.js';
 import { isoOrder } from '../../core/iso/order.js';
 import { bakeModel, frame, softPoly } from './kit.js';
-import { model } from './furniture.js';
+import { model, MODELS } from './furniture.js';
+const safeModel = (type, st) => model(MODELS.includes(type) ? type : 'lamp', st);
+const NPC_ICON = { maid: 'broom', gardener: 'wateringCan', repairman: 'wrench', burglar: 'burglar', police: 'shield' };
 import { bakePart, lookKey, PARTS } from './doll.js';
 import { ICONS } from './icons.js';
 import * as H from './house.js';
 
-const SEAT = { sofa: s => [.62 + s * .76, .62, .4], armchair: () => [.5, .6, .4], chair: () => [.5, .52, .42], bench: s => [.6 + s * .8, .6, .41], shower: () => [.5, .55, .1] };
+const SEAT = { sofa: s => [.62 + s * .76, .62, .4], sofa_deluxe: s => [.62 + s * .76, .62, .43], armchair: () => [.5, .6, .4], chair: () => [.5, .52, .42], bench: s => [.6 + s * .8, .6, .41], shower: () => [.5, .55, .1], shower_deluxe: () => [.5, .55, .12] };
 const JOINT = { hip: { x: 4, y: -16 }, arm: { x: 8.5, y: -33 }, head: { y: -47 } };
 const LIGHT = [[0, 0x737cb6], [320, 0x737cb6], [400, 0xe8b9a6], [490, 0xffffff], [1000, 0xffffff], [1090, 0xffd2a4], [1180, 0xab93c2], [1270, 0x737cb6], [1440, 0x737cb6]];
 const blend = (a, b, t) => [16, 8, 0].reduce((v, s) => v | (Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t) << s), 0);
@@ -68,22 +70,37 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
   const toWorld = (px, py) => [(px - view.w / 2) / view.z + view.x, (py - mid()) / view.z + view.y];
 
   // ---- furniture ----
-  const stateOf = o => { if (o.type === 'plot') return { stage: !o.sown ? 0 : o.grow >= 1 ? 3 : o.grow > .4 ? 2 : 1, wet: o.wet > 0 }; if (o.type === 'bed') { const p = sim.s.people.find(q => q.on?.obj === o.id && q.cur?.phase === 'do'); return p ? { sleeper: p.look } : {}; } return {}; };
-  const keyOf = (type, rot, s) => `${type}|${rot}|${s.sleeper ? lookKey(s.sleeper) : ''}${s.stage ?? ''}${s.wet ? 'w' : ''}`;
-  function dress(sp, type, rot, st) { const m = model(type, st), q = frame(m, rot), [w, d] = footprint(m.w, m.d, rot), [cx, cy] = iso(w / 2, d / 2); sp.anchor.set((-q.x + cx) / q.w, (-q.y + cy) / q.h); tex.show(sp, keyOf(type, rot, st), () => bakeModel(m, rot, type.length * 5 + type.charCodeAt(0))); }
+  const stateOf = o => {
+    const base = { broken: Boolean(o.broken), dirty: Boolean(o.dirty), fire: Boolean(o.fire) };
+    if (o.type === 'plot') return { ...base, stage: !o.sown ? 0 : o.grow >= 1 ? 3 : o.grow > .4 ? 2 : 1, wet: o.wet > 0 };
+    if (o.type === 'alarm') return { ...base, alert: Boolean(sim.s.npcs?.some(n => n.role === 'burglar')) };
+    if (o.type === 'bed' || o.type === 'bed_deluxe') { const p = sim.s.people.find(q => q.on?.obj === o.id && q.cur?.phase === 'do'); return p ? { ...base, sleeper: p.look } : base; }
+    return base;
+  };
+  const keyOf = (type, rot, s) => `${type}|${rot}|${s.sleeper ? lookKey(s.sleeper) : ''}${s.stage ?? ''}${s.wet ? 'w' : ''}${s.broken ? 'b' : ''}${s.dirty ? 'd' : ''}${s.fire ? 'f' : ''}${s.alert ? 'a' : ''}`;
+  function dress(sp, type, rot, st) { const m = safeModel(type, st), q = frame(m, rot), [w, d] = footprint(m.w, m.d, rot), [cx, cy] = iso(w / 2, d / 2); sp.anchor.set((-q.x + cx) / q.w, (-q.y + cy) / q.h); tex.show(sp, keyOf(type, rot, st), () => bakeModel(m, rot, type.length * 5 + type.charCodeAt(0))); }
   const seatIn = (sp, o) => { const t = data.catalog.items[o.type], [w, d] = footprint(t.w, t.d, o.rot); sp.position.set(...iso(o.x + w / 2, o.y + d / 2)); };
   const boxOf = (o, inset = .08) => { const t = data.catalog.items[o.type], b = turnBox([inset, inset, 0, t.w - inset, t.d - inset, t.h], t.w, t.d, o.rot); return [b[0] + o.x, b[1] + o.y, b[2], b[3] + o.x, b[4] + o.y, b[5]]; };
+  const brokenBadge = () => {
+    const c = new Container(), disc = tex.sprite('discBad', () => bakeCanvas(34, 34, g => cut(g, oval(17, 17, 14, 14), '#c44638', { depth: 2, rim: 1, wash: .35 }), 3), .5, .5);
+    const ic = tex.sprite('icon|wrenchW', () => bakeCanvas(24, 24, g => { g.strokeStyle = '#fff8ee'; g.lineWidth = 2.1; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(ICONS.wrench)); }, 4), .5, .5);
+    ic.scale.set(.75); c.addChild(disc, ic); notes.addChild(c); return c;
+  };
   function syncObjects() {
     const seen = new Set();
     for (const o of sim.s.objects) {
       seen.add(o.id); let e = objs.get(o.id); const st = stateOf(o), key = keyOf(o.type, o.rot, st);
-      if (!e) { e = { sp: tex.sprite(key, () => bakeModel(model(o.type, st), o.rot, o.type.length * 5 + o.type.charCodeAt(0))) }; objs.set(o.id, e); (data.catalog.items[o.type].flat ? rugs : sorted).addChild(e.sp); }
+      if (!e) { e = { sp: tex.sprite(key, () => bakeModel(safeModel(o.type, st), o.rot, o.type.length * 5 + o.type.charCodeAt(0))), bad: null }; objs.set(o.id, e); (data.catalog.items[o.type].flat ? rugs : sorted).addChild(e.sp); }
       if (e.key !== key) { e.key = key; dress(e.sp, o.type, o.rot, st); }
       e.box = boxOf(o); e.o = o; seatIn(e.sp, o); e.sp.visible = o.id !== hidden;
+      e.sp.tint = o.broken ? 0xd9b8b0 : 0xffffff;
+      if (o.broken && !e.bad) e.bad = brokenBadge();
+      else if (!o.broken && e.bad) { e.bad.destroy({ children: true }); e.bad = null; }
+      if (e.bad) { e.bad.visible = o.id !== hidden; e.bad.position.set(e.sp.x, e.sp.y - 34); }
       if (data.catalog.items[o.type].light && !glows.has(o.id)) { const g = new Sprite(lamp); g.anchor.set(.5); g.blendMode = 'add'; g.scale.set(1.7); glow.addChild(g); glows.set(o.id, g); }
       const g = glows.get(o.id); if (g) g.position.set(e.sp.x, e.sp.y - 38);
     }
-    for (const [id, e] of objs) if (!seen.has(id)) { objs.delete(id); glows.get(id)?.destroy(); glows.delete(id); popup.fold(e.sp, () => e.sp.destroy()); e.sp.zIndex = 0; }
+    for (const [id, e] of objs) if (!seen.has(id)) { objs.delete(id); e.bad?.destroy({ children: true }); glows.get(id)?.destroy(); glows.delete(id); popup.fold(e.sp, () => e.sp.destroy()); e.sp.zIndex = 0; }
   }
   // ---- people ----
   function actor(p) {
@@ -91,7 +108,7 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     const rig = createRig(make, JOINT), shade = new Sprite(shadeTex); shade.anchor.set(.5); rig.node.addChildAt(shade, 0);
     const bub = new Container(), disc = tex.sprite('disc', () => bakeCanvas(38, 44, g => cut(g, { path: new Path2D('M19 3a16 16 0 0 1 5 31l-5 6-5-6a16 16 0 0 1 5-31z'), box: [3, 3, 32, 37] }, '#fff6e2', { depth: 2.5, rim: 1, wash: .5 }), 3), .5, .92), ic = new Sprite(Texture.EMPTY); ic.anchor.set(.5); ic.y = -23; ic.scale.set(.8); bub.addChild(disc, ic); notes.addChild(bub);
     sorted.addChild(rig.node);
-    const a = { rig, bub, ic, lk, shade, x: p.x, y: p.y, seed: p.id * 1.7, make, icon: '' }; actors.set(p.id, a); return a;
+    const a = { rig, bub, ic, lk, shade, x: p.x, y: p.y, seed: (typeof p.id === 'number' ? p.id : 7) * 1.7, make, icon: '' }; actors.set(p.id, a); return a;
   }
   const shadeTex = bakeCanvas(40, 22, g => { softPoly(g, Array.from({ length: 16 }, (_, i) => [20 + Math.cos(i * .3927) * 12, 11 + Math.sin(i * .3927) * 5]), .55, 5); });
   const iconTex = id => tex.sprite(`icon|${id}`, () => bakeCanvas(24, 24, g => { g.strokeStyle = '#7a3f34'; g.lineWidth = 2; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(ICONS[id])); }, 4), .5, .5);
@@ -102,7 +119,10 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     return { o, x: o.x + x, y: o.y + y, z };
   }
   function stepActors(t, dt, tick) {
-    for (const p of sim.s.people) {
+    const cast = [...sim.s.people, ...(sim.s.visitor ? [sim.s.visitor] : []), ...(sim.s.npcs || [])];
+    const activeIds = new Set(cast.map(p => p.id));
+    for (const [id, old] of actors) if (!activeIds.has(id)) { old.rig.node.destroy({ children: true }); old.bub.destroy({ children: true }); actors.delete(id); }
+    for (const p of cast) {
       let a = actors.get(p.id);
       if (a && a.lk !== lookKey(p.look)) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); actors.delete(p.id); a = null; }
       a ??= actor(p);
@@ -110,13 +130,14 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
       const gx = s ? s.x : p.x + .5, gy = s ? s.y : p.y + .5, k = p.cur?.phase === 'walk' ? 1 - Math.exp(-dt * 14) : 1 - Math.exp(-dt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5;
       a.x += (gx - a.x) * (far ? 1 : k); a.y += (gy - a.y) * (far ? 1 : k); a.z = (a.z || 0) + ((s ? s.z : 0) - (a.z || 0)) * k;
       a.s = s; a.gone = p.away; a.rig.node.visible = !p.away && !lying; a.lying = lying;
-      const [sx, sy] = iso(a.x, a.y, a.z), sit = s && s.o.type !== 'shower'; a.rig.node.position.set(sx, sy + (sit ? 9 : 0)); a.shade.visible = !s;
+      const [sx, sy] = iso(a.x, a.y, a.z), sit = s && !s.o.type.startsWith('shower'); a.rig.node.position.set(sx, sy + (sit ? 9 : 0)); a.shade.visible = !s;
       a.px = sx; a.py = sy;
       if (lying) { const [w, d] = sim.size(sim.obj(p.on.obj)), o = sim.obj(p.on.obj); [a.px, a.py] = iso(o.x + w / 2, o.y + d / 2, .3); }
-      const icon = act && p.cur.action !== 'walk' ? act.icon : ''; a.bub.visible = Boolean(icon) && !p.away; a.bub.position.set(a.px, a.py - (lying ? 26 : 66));
+      const npcIcon = p.role ? NPC_ICON[p.role] : '';
+      const icon = act && p.cur.action !== 'walk' ? act.icon : npcIcon; a.bub.visible = Boolean(icon) && !p.away; a.bub.position.set(a.px, a.py - (lying ? 26 : 66));
       if (icon && icon !== a.icon) { const n = iconTex(icon); n.y = -23; n.scale.set(.8); a.ic.destroy(); a.bub.addChild(a.ic = n); a.icon = icon; }
       if (tick) {
-        let pose = p.cur?.phase === 'walk' ? 'walk' : act ? act.pose : 'stand';
+        let pose = p.cur?.phase === 'walk' ? 'walk' : act ? act.pose : (p.cur?.phase === 'do' && p.role ? 'use' : 'stand');
         if (sit && pose !== 'doze') pose = pose === 'eat' ? 'eat' : 'sit';
         const q = reduced() ? POSES[pose === 'walk' || pose === 'lie' ? 'stand' : pose](.2) : (POSES[pose] ?? POSES.stand)(t + a.seed);
         if (sit) { q.ll = -1.1; q.rl = -1; q.legs = 0; }
@@ -142,7 +163,7 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
   function setGhost(g) {
     if (!g) { ghost?.sp.destroy(); ghost = null; hidden = 0; tiles.clear(); return; }
     const flat = data.catalog.items[g.type].flat;
-    if (!ghost || ghost.type !== g.type) { ghost?.sp.destroy(); ghost = { sp: tex.sprite(keyOf(g.type, g.rot, {}), () => bakeModel(model(g.type, {}), g.rot, g.type.length * 5 + g.type.charCodeAt(0))) }; (flat ? rugs : sorted).addChild(ghost.sp); }
+    if (!ghost || ghost.type !== g.type) { ghost?.sp.destroy(); ghost = { sp: tex.sprite(keyOf(g.type, g.rot, {}), () => bakeModel(safeModel(g.type, {}), g.rot, g.type.length * 5 + g.type.charCodeAt(0))) }; (flat ? rugs : sorted).addChild(ghost.sp); }
     Object.assign(ghost, g); hidden = g.id || 0; dress(ghost.sp, g.type, g.rot, {}); seatIn(ghost.sp, ghost);
     ghost.sp.alpha = .88; ghost.sp.tint = g.ok ? 0xffffff : 0xff9a86;
     const [w, d] = footprint(data.catalog.items[g.type].w, data.catalog.items[g.type].d, g.rot);
@@ -155,7 +176,8 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
   const ghostHit = (px, py) => { if (!ghost) return false; const [wx, wy] = toWorld(px, py), b = boxOf(ghost, -.15); return inBox(wx, wy, [b[0], b[1], 0, b[3], b[4], Math.max(.5, b[5])]); };
   function pick(px, py) {
     const [wx, wy] = toWorld(px, py);
-    if (!building) for (const p of [...sim.s.people].reverse()) { const a = actors.get(p.id); if (a && !p.away && Math.abs(wx - a.px) < 17 && wy < a.py + 8 && wy > a.py - (a.lying ? 44 : 92)) return { person: p.id }; }
+    const cast = sim.s.visitor ? [...sim.s.people, sim.s.visitor] : sim.s.people;
+    if (!building) for (const p of [...cast].reverse()) { const a = actors.get(p.id); if (a && !p.away && Math.abs(wx - a.px) < 17 && wy < a.py + 8 && wy > a.py - (a.lying ? 44 : 92)) return { person: p.id }; }
     const hits = [...objs.values()].filter(e => e.sp.visible && inBox(wx, wy, e.box)).sort((a, b) => sorted.children.indexOf(b.sp) - sorted.children.indexOf(a.sp));
     if (hits[0]) return { obj: hits[0].o.id };
     const [x, y] = unIso(wx, wy).map(Math.floor);
@@ -200,7 +222,7 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
     center: () => unIso(...toWorld(view.w / 2, mid())).map(Math.floor),
     unfold(id) { syncObjects(); const e = objs.get(id); if (e) popup.unfold(e.sp); }, screen(x, y, z = 0) { const [a, b] = iso(x, y, z); return [(a - view.x) * view.z + view.w / 2, (b - view.y) * view.z + mid()]; },
     say(pid, text, color) { const a = actors.get(pid); if (a) stickers.pop(text, a.px, a.py - 78, { color, size: 15 }); }, pop(text, x, y, color) { stickers.pop(text, ...iso(x, y, 1), { color, size: 16 }); }, burst(x, y, n) { stickers.burst(...iso(x, y, .6), n); }, sway: v => popup.kickAll(v),
-    reload(next) { sim = next; for (const e of objs.values()) e.sp.destroy(); objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncObjects(); stepActors(0, 1, true); sortAll(); },
+    reload(next) { sim = next; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncObjects(); stepActors(0, 1, true); sortAll(); },
     destroy() { alive = false; stage.destroy(); },
   };
 }

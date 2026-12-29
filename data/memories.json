@@ -1,5 +1,8 @@
 [
   { "id": "meal", "title": "มื้อแรกของบ้าน", "hint": "ทำกับข้าว 1 ครั้ง", "stat": "cooked", "goal": 1, "money": 60, "icon": "pot" },
+  { "id": "style", "title": "ลองชุดใหม่หน้ากระจก", "hint": "เปลี่ยนชุด 1 ครั้ง", "stat": "dressed", "goal": 1, "money": 60, "icon": "hanger" },
+  { "id": "fix", "title": "ช่างประจำบ้าน", "hint": "ซ่อมของที่พัง 1 ครั้ง", "stat": "repaired", "goal": 1, "money": 80, "icon": "wrench" },
+  { "id": "guest", "title": "เพื่อนบ้านแวะจิบชา", "hint": "คุยกับเพื่อนบ้านที่มาเยี่ยม 1 ครั้ง", "stat": "visits", "goal": 1, "money": 80, "icon": "chat" },
   { "id": "hello", "title": "คุยกันจนกาแฟเย็น", "hint": "คุยกัน 3 ครั้ง", "stat": "chats", "goal": 3, "money": 60, "icon": "chat" },
   { "id": "payday", "title": "เงินเดือนก้อนแรก", "hint": "กลับจากทำงาน 1 ครั้ง", "stat": "worked", "goal": 1, "money": 80, "icon": "bag" },
   { "id": "veg", "title": "ผักต้นแรกที่ไม่ตาย", "hint": "เก็บผัก 1 ครั้ง", "stat": "harvested", "goal": 1, "money": 100, "icon": "basket" },

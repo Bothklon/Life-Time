@@ -28,7 +28,8 @@ h1, h2, h3, p { margin: 0; } h1, h2 { font-family: var(--head); font-weight: 700
 #dock { bottom: 0; padding: 0 14px calc(13px + env(safe-area-inset-bottom)); }
 .queue { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px 2px 8px; }
 .queue button { flex: none; display: flex; align-items: center; gap: 6px; font-size: 14px; padding: 2px 10px; } .queue .now { background-color: #d9ead7; } .queue .auto { background-color: #e8dfec; font-weight: 400; } .queue .x { opacity: .7; }
-.folk { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
+.folk { display: flex; gap: 6px; align-items: stretch; }
+.folk-chips { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
 .chip { display: grid; grid-template-columns: 40px 1fr 44px; align-items: center; gap: 4px; padding: 5px 5px; text-align: left; min-width: 0; line-height: 1.55; }
 .chip[aria-pressed=true] { box-shadow: var(--lift), inset 0 0 0 3px var(--gold); }
 .chip canvas { width: 40px; height: 40px; } .chip b, .chip small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chip small { font-size: 14px; font-weight: 400; color: var(--soft); } .chip > span { min-width: 0; }
@@ -50,10 +51,61 @@ dialog { border: 0; padding: 0; width: min(94vw, 460px); max-height: 92dvh; back
 .make { display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: center; } .make canvas { width: 112px; height: 158px; background: #cfe0d8 var(--grain); border-radius: 6px; } .make input { width: 100%; min-height: 44px; border: 0; border-bottom: 2px solid var(--line); background: #fffaf0; padding: 4px 10px; font-size: 16px; border-radius: 4px; }
 fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { font-weight: 600; padding: 0; }
 .pick { display: flex; flex-wrap: wrap; gap: 6px; } .pick button { font-size: 14px; } .pick [aria-pressed=true] { box-shadow: var(--lift), inset 0 0 0 3px var(--teal); } .pick .dot { width: 44px; padding: 0; background-image: none; } .pick .wide { flex: 1 1 47%; text-align: left; line-height: 1.5; padding: 5px 10px; } .pick .wide small { display: block; font-weight: 400; color: var(--soft); font-size: 14px; }
+.pick .shop small { display: block; font-size: 14px; font-weight: 400; color: var(--teal); line-height: 1.4; } .pick .shop.poor small { color: var(--bad); }
+.slots { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .slots button { flex: 1 1 auto; font-size: 14px; } .slots [aria-pressed=true] { background: var(--teal); color: #fff; }
+.wside { display: grid; gap: 8px; } .wside button { width: 100%; }
+.cash-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; background: var(--cream); border-radius: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fit { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
 .foot { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); margin: 14px -16px calc(-16px - env(safe-area-inset-bottom)); padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--cream); display: flex; gap: 8px; } .foot button { flex: 1; }
 .need { display: grid; grid-template-columns: 74px 1fr 34px; align-items: center; gap: 8px; } .need i { height: 11px; background: #dfcfae; border-radius: 6px; overflow: hidden; } .need u { display: block; height: 100%; border-radius: 6px; } .need span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; margin-top: 8px; } .facts div { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); }
 .mem { display: grid; gap: 7px; } .mem div { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 7px 10px; background: #f3e6ca; border-radius: 5px; } .mem .got { background: #dcebd8; } .mem b, .mem small { display: block; } .mem small { font-size: 14px; color: var(--soft); } .mem .ic { color: var(--coral); }
+/* Sims 1 HUD extensions: alert strip, tier badges, visitor chip, washi-tape chance card, mini-needs */
+.alert-strip { display: flex; gap: 6px; margin-top: 6px; overflow-x: auto; scrollbar-width: none; contain: layout style; }
+.alert-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 11px; font-size: 14px; font-weight: 600; line-height: 1.5; border-radius: 6px 9px 5px 8px; background: var(--paper) var(--grain); box-shadow: var(--lift); color: var(--ink); }
+.alert-pill.is-fire { background-color: #f7cfc4; color: #7d1e17; box-shadow: var(--lift), inset 0 0 0 2px var(--bad); }
+.alert-pill.is-broken { background-color: #f9e4bc; color: #6b3b09; box-shadow: var(--lift), inset 0 0 0 2px #d38b2b; }
+.alert-pill.is-visitor { background-color: #d8ebe4; color: #1f4f4a; box-shadow: var(--lift), inset 0 0 0 2px var(--teal); }
+.alert-pill.is-bill-white { background-color: #fffaf0; color: var(--ink); box-shadow: var(--lift), inset 0 0 0 2px var(--line); }
+.alert-pill.is-bill-yellow { background-color: #f9e4bc; color: #6b3b09; box-shadow: var(--lift), inset 0 0 0 2px #d38b2b; }
+.alert-pill.is-bill-red { background-color: #f7cfc4; color: #7d1e17; box-shadow: var(--lift), inset 0 0 0 2px var(--bad); }
+.alert-pill.is-carpool { background-color: #dce9f5; color: #1f3c63; box-shadow: var(--lift), inset 0 0 0 2px #5f7fb8; }
+.alert-pill.is-burglar { background-color: #2e2744; color: #fff3d1; box-shadow: var(--lift), inset 0 0 0 2px #e84c3d; }
+.alert-pill.is-police { background-color: #d6e4f2; color: #1f3354; box-shadow: var(--lift), inset 0 0 0 2px #35588a; }
+.svc-grid { display: grid; gap: 8px; contain: layout style; }
+.svc-card { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 10px; padding: 8px 10px; background: var(--paper) var(--grain); border-radius: 7px 10px 6px 9px; box-shadow: var(--lift); }
+.svc-card b { display: block; font-size: 15px; line-height: 1.45; color: var(--ink); }
+.svc-card small { display: block; font-size: 14px; line-height: 1.45; color: var(--soft); }
+.svc-card .svc-act { min-height: 44px; min-width: 82px; padding: 4px 12px; font-size: 14px; }
+.svc-card.is-hired { background-color: #e4f0ec; box-shadow: var(--lift), inset 0 0 0 2px var(--teal); }
+.svc-card.is-hired .svc-act { background: var(--teal); color: #fff; }
+.npc-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 5px; font-size: 13px; font-weight: 700; line-height: 1.45; }
+.npc-badge.is-maid { background: #e8e2f0; color: #3a3350; }
+.npc-badge.is-gardener { background: #dcebd8; color: #2b593c; }
+.npc-badge.is-repairman { background: #f6e2be; color: #6b3b09; }
+.npc-badge.is-burglar { background: #2e2744; color: #f6c95f; }
+.npc-badge.is-police { background: #d6e4f2; color: #1f3354; }
+.shelf button { position: relative; }
+.tier-badge { position: absolute; top: 4px; right: 4px; display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: 4px 6px 4px 5px; font-size: 12px; font-weight: 700; line-height: 1.4; }
+.tier-badge.t1 { background: #e9dec6; color: var(--soft); }
+.tier-badge.t2 { background: var(--gold); color: #3a2600; box-shadow: inset 1px 1px 0 #fff8ee; }
+.chip.is-visitor { background-color: #e4f0ec; box-shadow: var(--lift), inset 0 0 0 2px var(--teal); }
+.chip.is-visitor small { color: var(--teal); font-weight: 600; }
+.chance-card { position: relative; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); background: var(--paper) var(--grain); border-radius: 9px 13px 8px 12px; box-shadow: inset 1px 2px 0 #fff8ee, 0 14px 34px #161b3388; contain: layout style; }
+.chance-tape { position: absolute; top: -9px; left: 50%; transform: translateX(-50%) rotate(-1.5deg); width: 84px; height: 18px; background: var(--gold); opacity: .88; border-radius: 2px; box-shadow: 0 2px 4px #161b3333; }
+.chance-kicker { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 5px; background: var(--cream); color: var(--coral); font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.chance-card h2 { font-size: 20px; line-height: 1.5; color: var(--ink); margin-bottom: 6px; }
+.chance-card p { font-size: 15px; line-height: 1.65; color: var(--soft); margin-bottom: 14px; }
+.chance-choices { display: grid; gap: 8px; }
+.chance-choices button { display: grid; gap: 2px; text-align: left; padding: 10px 12px; min-height: 54px; line-height: 1.5; background: #fffaf0 var(--grain); }
+.chance-choices button b { font-size: 15px; color: var(--ink); }
+.chance-choices button small { font-size: 14px; font-weight: 400; color: var(--soft); }
+.chance-choices button.is-primary { background-color: #f8e4b4; box-shadow: var(--lift), inset 0 0 0 2px var(--gold); }
+.mini-needs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-top: 4px; }
+.mini-needs i { display: block; height: 5px; border-radius: 3px; background: #dfd1b5; overflow: hidden; }
+.mini-needs u { display: block; height: 100%; border-radius: 3px; }
+.mini-needs .ok { background: var(--teal); } .mini-needs .mid { background: #d69632; } .mini-needs .low { background: var(--bad); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 @media (max-height: 560px) { .goal { display: none; } .stack { display: flex; } }
-@media (max-width: 380px) { .tag { gap: 6px; padding: 2px 7px; font-size: 14px; } .tag b { font-size: 16px; } .chip { grid-template-columns: 28px 1fr 36px; gap: 3px; padding: 5px 4px; } .chip canvas { width: 28px; height: 28px; } .chip svg { width: 36px; height: 36px; } }
+@media (max-width: 420px) { #hud { padding-left: 8px; padding-right: 8px; } .bar { gap: 4px; } .tag { flex: 1 1 auto; gap: 4px; padding: 2px 6px; font-size: 14px; } .tag b { font-size: 15px; } .tag.cash svg { width: 16px; height: 16px; } }
+@media (max-width: 380px) { .chip { grid-template-columns: 28px 1fr 36px; gap: 3px; padding: 5px 4px; } .chip canvas { width: 28px; height: 28px; } .chip svg { width: 36px; height: 36px; } }

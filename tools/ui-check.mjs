@@ -42,7 +42,13 @@ async function living({ J, ok, press, hit, at, b, audit, shot, cam }) {
   await J(`document.querySelector('[data-v="0"]').click()`); await sleep(400);
   const p = await J('(p=>[p.x+.5,p.y+.5])(life.sim.person(1))'); await hit(...await at(...p, 1)); ok('แตะอีกคนแล้วเห็นวิธีคุย', await J('document.querySelectorAll("#tray .acts button").length') >= 3); await audit('คุยกัน');
   await press('.acts button:not([disabled])'); await press('[data-v="8"]'); await b.until('life.sim.s.stats?.talks > 0 || life.sim.s.bond > 0', 9000); ok('คุยกันสำเร็จ', true);
-  await press('[data-act=who][aria-pressed=true]'); await audit('ข้อมูลคน'); await shot('profile'); await press('[data-act=close]');
+  await press('[data-act=who][aria-pressed=true]'); await audit('ข้อมูลคน'); await shot('profile');
+  await press('[data-act=wardrobe]'); await sleep(250); await audit('ตู้เสื้อผ้า'); await shot('wardrobe');
+  await press('[data-act=wFlip]'); await press('[data-act=wTab][data-id=hat]'); await sleep(150); await audit('หมวกในตู้');
+  const m0 = await J('life.sim.s.money'); await press('[data-act=wPick].shop'); await sleep(150);
+  ok('ซื้อของแต่งตัวแล้วเงินลด', await J('life.sim.s.money') < m0);
+  await press('[data-act=wSave]'); await b.until('!document.querySelector("dialog").open', 3000);
+  ok('บันทึกชุดแล้วเปลี่ยนชุดสำเร็จ', await J('life.sim.s.stats.dressed > 0'));
 }
 async function camera({ b, J, ok, cam }) {
   const v = () => J('({x:life.scene.view.x,y:life.scene.view.y,z:life.scene.view.z})'), a = await v();

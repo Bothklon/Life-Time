@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Life Time — Sims 1 Paper-Cut Art & UI Pack Preview</title>
+<link rel="stylesheet" href="../assets/fonts/fonts.css">
+<link rel="stylesheet" href="../src/ui/ui.css">
+<link rel="stylesheet" href="./sims1-hud.css">
+<style>
+  html, body { height: auto; overflow: auto; background: #2c3e5e; color: var(--ink); }
+  .board { max-width: 1120px; margin: 0 auto; padding: 20px 16px 40px; display: grid; gap: 18px; }
+  .panel { background: var(--paper) var(--grain); border-radius: 10px 14px 9px 12px; padding: 16px; box-shadow: var(--lift); }
+  .panel h1 { font-size: 26px; color: var(--coral); }
+  .panel h2 { font-size: 19px; margin-bottom: 10px; color: var(--ink); }
+  .sub { font-size: 14px; color: var(--soft); margin-bottom: 12px; }
+  .grid-tier { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+  .card { background: var(--cream) var(--grain); border-radius: 8px; padding: 10px; box-shadow: inset 1px 1px 0 #fff8ee; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: 600; }
+  .pair-canv { display: flex; justify-content: space-around; align-items: flex-end; gap: 8px; min-height: 116px; }
+  .pair-canv figure { margin: 0; text-align: center; }
+  .pair-canv figcaption { font-size: 13px; color: var(--soft); margin-top: 2px; }
+  .status-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+  .status-item { background: var(--cream) var(--grain); border-radius: 8px; padding: 10px 12px; text-align: center; min-width: 140px; flex: 1 1 140px; }
+  .status-item figcaption { font-size: 14px; font-weight: 600; margin-top: 4px; }
+  .icon-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .icon-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--cream); border-radius: 6px; font-size: 14px; color: var(--ink); }
+  .icon-chip .ic { color: var(--coral); }
+  .phone-wrap { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; }
+  .phone { width: 390px; max-width: 100%; background: #31456a; border-radius: 22px; padding: 14px; box-shadow: 0 14px 36px #0d1230aa, inset 0 0 0 3px #4b6188; display: grid; gap: 12px; }
+  .phone-label { color: #f6e8cc; font-size: 13px; font-weight: 600; text-align: center; opacity: .9; }
+</style>
+</head>
+<body>
+<main class="board">
+  <section class="panel">
+    <h1>Life Time: Sims 1 Paper-Cut Art & UI Pack</h1>
+    <p class="sub">ชิ้นงานตัวอย่างที่รันบนเอนจินวาดกระดาษตัดจริง (core/paper.js + src/render/kit.js) พร้อมเสียบเข้าเกม</p>
+  </section>
+
+  <section class="panel">
+    <h2>1. เฟอร์นิเจอร์รุ่นประหยัด (T1) vs รุ่นพรีเมียม (T2)</h2>
+    <p class="sub">แยกทรง + โทนสี + ขอบทองเหลืองให้มองออกทันทีบนจอ 390px</p>
+    <div id="tiers" class="grid-tier"></div>
+  </section>
+
+  <section class="panel">
+    <h2>2. สถานะวัตถุแบบ The Sims 1 (ซ้อนทับได้กับเฟอร์นิเจอร์ทุกชิ้น)</h2>
+    <p class="sub">ใช้ฟังก์ชัน withStatus(model, { broken, dirty, fire }) ไม่ต้องวาดเฟอร์นิเจอร์ใหม่ทุกตัว</p>
+    <div id="states" class="status-row"></div>
+  </section>
+
+  <section class="panel">
+    <h2>3. ชุดไอคอนใหม่ (24x24 เส้นวาดมือ)</h2>
+    <div id="icons" class="icon-row"></div>
+  </section>
+
+  <section class="panel">
+    <h2>4. Mockup HUD มือถือ 390px (แถบเตือน + Buy Tier + การ์ดเหตุการณ์สุ่ม)</h2>
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="phone-label">HUD จอ 390px: แถบเตือนด่วน + Buy Mode แบบมี Tier</div>
+        <div>
+          <div class="bar">
+            <div class="tag"><span>วัน 4 · 18:20</span><b>฿1,240</b></div>
+            <button class="sq" aria-label="บิล" id="btn-bill"></button>
+          </div>
+          <div class="alert-strip" id="alerts"></div>
+        </div>
+        <div class="shelf" id="shelf-demo"></div>
+        <div class="folk" style="grid-template-columns:1fr 1fr">
+          <button class="chip" aria-pressed="true" style="grid-template-columns:1fr">
+            <span>
+              <b>ปุยนุ่น</b>
+              <small>กำลังซ่อมเตาอบ</small>
+              <span class="mini-needs">
+                <i><u class="ok" style="width:76%"></u></i>
+                <i><u class="mid" style="width:45%"></u></i>
+                <i><u class="low" style="width:18%"></u></i>
+                <i><u class="ok" style="width:82%"></u></i>
+                <i><u class="ok" style="width:68%"></u></i>
+              </span>
+            </span>
+          </button>
+          <button class="chip is-visitor" style="grid-template-columns:1fr">
+            <span>
+              <b>ป้าอร (แขก)</b>
+              <small>แวะมาเคาะประตู</small>
+              <span class="mini-needs">
+                <i><u class="ok" style="width:85%"></u></i>
+                <i><u class="ok" style="width:80%"></u></i>
+                <i><u class="ok" style="width:90%"></u></i>
+                <i><u class="ok" style="width:75%"></u></i>
+                <i><u class="ok" style="width:95%"></u></i>
+              </span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div class="phone">
+        <div class="phone-label">HUD จอ 390px: การ์ดเหตุการณ์สุ่ม (Sims 1 Chance Card)</div>
+        <article class="chance-card">
+          <div class="chance-tape" aria-hidden="true"></div>
+          <div class="chance-kicker" id="card-kicker">เหตุการณ์ที่ทำงาน</div>
+          <h2>เตาอบร้านขนมปังดับกลางวันแสกๆ</h2>
+          <p>ลูกค้าต่อคิวรอครัวซองต์ล้นร้าน แต่ไฟเตาอบดันสะดุด ปุยนุ่นจะรับมือยังไงดี?</p>
+          <div class="chance-choices">
+            <button class="is-primary">
+              <b>ลงมือซ่อมเองด้วยไขควงคู่ใจ</b>
+              <small>ลุ้นโบนัส ฿250 + ทักษะช่างขึ้น (เสี่ยงมือเลอะ)</small>
+            </button>
+            <button>
+              <b>แจกชาอุ่นๆ ชวนลูกค้าคุยรอช่าง</b>
+              <small>ได้ค่าสังคม + ใจฟู ปลอดภัยไม่เสียเงิน</small>
+            </button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { canvas } from '../core/paper.js';
+import { drawModel, frame } from '../src/render/kit.js';
+import { model } from '../src/render/furniture.js';
+import { SIMS1_MODELS, withStatus } from './sims1-furniture.js';
+import { SIMS1_ICONS, sims1Icon } from './sims1-icons.js';
+
+function renderModelCanvas(mo, rot = 0, scale = 1.15) {
+  const f = frame(mo, rot);
+  const [c, g] = canvas(Math.ceil(f.w * scale), Math.ceil(f.h * scale), 1.5);
+  c.style.width = Math.round(f.w * scale) + 'px';
+  c.style.height = Math.round(f.h * scale) + 'px';
+  g.save();
+  g.scale(scale, scale);
+  g.translate(-f.x, -f.y);
+  drawModel(g, mo, rot, 7);
+  g.restore();
+  return c;
+}
+
+// 1. Tier comparisons
+const tierPairs = [
+  ['เตียงนอน', 'bed', 'bed_deluxe', '฿380', '฿920'],
+  ['เตาทำอาหาร', 'stove', 'stove_deluxe', '฿460', '฿1,050'],
+  ['ห้องอาบน้ำ', 'shower', 'shower_deluxe', '฿390', '฿880'],
+];
+const tiersEl = document.getElementById('tiers');
+for (const [title, t1, t2, p1, p2] of tierPairs) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `<div class="card-head"><span>${title}</span><small>${p1} → ${p2}</small></div><div class="pair-canv"></div>`;
+  const box = card.querySelector('.pair-canv');
+  const f1 = document.createElement('figure');
+  const cap1 = document.createElement('figcaption');
+  cap1.textContent = `T1 รุ่นประหยัด (${p1})`;
+  f1.append(renderModelCanvas(model(t1), 0, 1.05), cap1);
+  const f2 = document.createElement('figure');
+  const cap2 = document.createElement('figcaption');
+  cap2.textContent = `T2 รุ่นพรีเมียม (${p2})`;
+  f2.append(renderModelCanvas(SIMS1_MODELS[t2](), 0, 1.05), cap2);
+  box.append(f1, f2);
+  tiersEl.append(card);
+}
+
+// 2. Object status overlays
+const stateDemos = [
+  ['ปกติ', model('stove')],
+  ['สกปรก (dirty)', withStatus(model('sink'), { dirty: true })],
+  ['พังต้องซ่อม (broken)', withStatus(model('shower'), { broken: true })],
+  ['ไฟไหม้เตา (fire)', withStatus(model('stove'), { fire: true })],
+];
+const statesEl = document.getElementById('states');
+for (const [label, mo] of stateDemos) {
+  const fig = document.createElement('figure');
+  fig.className = 'status-item';
+  fig.append(renderModelCanvas(mo, 0, 1.15));
+  const cap = document.createElement('figcaption');
+  cap.textContent = label;
+  fig.append(cap);
+  statesEl.append(fig);
+}
+
+// 3. Icons
+const iconsEl = document.getElementById('icons');
+for (const id of Object.keys(SIMS1_ICONS)) {
+  const span = document.createElement('span');
+  span.className = 'icon-chip';
+  span.innerHTML = `${sims1Icon(id, 20)}<span>${id}</span>`;
+  iconsEl.append(span);
+}
+
+// 4. Phone HUD demos
+document.getElementById('btn-bill').innerHTML = sims1Icon('bill', 20);
+document.getElementById('card-kicker').innerHTML = `${sims1Icon('chanceCard', 18)} เหตุการณ์ที่ทำงาน`;
+document.getElementById('alerts').innerHTML = [
+  `<button class="alert-pill is-fire">${sims1Icon('flame', 18)} ไฟไหม้เตา!</button>`,
+  `<button class="alert-pill is-broken">${sims1Icon('wrench', 18)} ฝักบัวพัง</button>`,
+  `<button class="alert-pill is-visitor">${sims1Icon('bell', 18)} แขกมาเคาะประตู</button>`,
+].join('');
+
+const shelfEl = document.getElementById('shelf-demo');
+for (const [name, mo, price, tier] of [
+  ['เตียงผ้านวม', model('bed'), '฿380', 1],
+  ['เตียงสี่เสาทอง', SIMS1_MODELS.bed_deluxe(), '฿920', 2],
+  ['เตาอบทองแดง', SIMS1_MODELS.stove_deluxe(), '฿1,050', 2],
+]) {
+  const btn = document.createElement('button');
+  const badge = document.createElement('span');
+  badge.className = `tier-badge t${tier}`;
+  badge.textContent = tier === 2 ? '★ พรีเมียม' : 'ประหยัด';
+  const c = renderModelCanvas(mo, 0, .72);
+  c.style.width = 'auto'; c.style.height = '66px';
+  const b = document.createElement('b');
+  b.textContent = name;
+  const sm = document.createElement('small');
+  sm.textContent = price;
+  btn.append(badge, c, b, sm);
+  shelfEl.append(btn);
+}
+window.ready = true;
+</script>
+</body>
+</html>
