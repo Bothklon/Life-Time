@@ -8,6 +8,8 @@ import { calcZodiac, freshState, MIGRATIONS, normalizePersonality, OUTFIT_KEYS, 
 import { drawModel, frame } from '../render/kit.js';
 import { model, MODELS } from '../render/furniture.js';
 import { lookKey, portrait } from '../render/doll.js';
+import { LOW, bloomOf, petalAngle } from '../../core/fx/bloom.js';
+import { mix } from '../../core/paper.js';
 import { icon } from '../render/icons.js';
 
 const $ = id => document.getElementById(id), hud = $('hud'), dock = $('dock'), tray = $('tray'), sheet = $('sheet'), boot = $('boot');
@@ -60,7 +62,15 @@ async function main() {
 
   // ---- HUD ----
   const clockText = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60 / 10) * 10).padStart(2, '0')}`;
-  const flower = p => { const ns = data.balance.needs, step = 360 / ns.length; return `<svg viewBox="-24 -24 48 48" width="44" height="44" role="img" aria-label="${ns.map(n => `${n.name} ${Math.round(p.needs[n.id] / 10) * 10}`).join(' ')}">${ns.map((n, i) => { const v = Math.round(p.needs[n.id] / 5) / 20, k = .3 + .7 * v; return `<g transform="rotate(${i * step})"><path d="M0-4C-8.5-9-7.8-22 0-22S8.5-9 0-4Z" fill="#33274a1c"/><path transform="scale(${k.toFixed(2)})" d="M0-4C-8.5-9-7.8-22 0-22S8.5-9 0-4Z" fill="${v < .25 ? '#a42c22' : n.color}" stroke="#fff8ee" stroke-width="1.3"/></g>`; }).join('')}<circle r="4.5" fill="#f0c25c" stroke="#fff8ee" stroke-width="1.3"/></svg>`; };
+  // Flower behind a face button: one petal per need. Same looks as the flower in the scene (core/fx/bloom.js).
+  const PETAL = 'M0-8C-10-13-9.5-33 0-33S10-13 0-8Z';
+  const lookOf = p => bloomOf(p.inCrisis ? 0 : sim.mood(p), data.balance.moods.map(m => m.min));
+  const flower = (p, b) => `<svg viewBox="-36 -36 72 72" aria-hidden="true">${data.balance.needs.map((n, i, all) => {
+    const v = Math.round(p.needs[n.id] / 5) / 20, k = (.4 + .6 * b.size / 1.1) * (.8 + .2 * v), turn = petalAngle(i, all.length, b.droop) * 180 / Math.PI;
+    const low = v < LOW, d = `d="${PETAL}"`;
+    return `<g transform="rotate(${turn.toFixed(1)}) scale(${(k * b.shut).toFixed(2)} ${k.toFixed(2)})"><path ${d} fill="#fff8ee" stroke="#161b33" stroke-opacity=".28" stroke-width="5"/><path ${d} fill="#fff8ee" stroke="#fff8ee" stroke-width="3"/><path ${d} ${low ? 'class="low" ' : ''}fill="${b.grey ? mix(n.color, '#8f8791', b.grey) : n.color}"/></g>`;
+  }).join('')}</svg>`;
+  const needWords = p => data.balance.needs.map(n => `${n.name} ${Math.round(p.needs[n.id] / 10) * 10}`).join(' ');
   const doing = p => p.inCrisis ? 'กำลังวิกฤต!' : p.away ? (p.age === 'child' ? 'ไปโรงเรียน' : 'ไปทำงาน') : p.cur ? (p.cur.phase === 'walk' ? 'กำลังเดิน' : p.cur.phase === 'wait' ? 'รอเพื่อน' : data.actions[p.cur.action].name) : sim.moodName(p);
   function refresh() {
     if (!playing || held) return; // never swap a button out from under a finger
@@ -104,8 +114,14 @@ async function main() {
     const line = p.away && p.age !== 'child' && p.job
       ? `<div class="queue">${toneButtons(p)}</div>`
       : `<div class="queue">${p.cur ? `<button class="now ${p.cur.auto ? 'auto is-auto' : 'is-user'}" style="--prog:${progPct}%" data-act="cancel" data-i="-1" aria-label="ยกเลิก ${a.name}">${icon(a.icon, 18)}<span>${p.cur.auto ? 'AI: ' : ''}${a.name}</span><span class="x">${icon('close', 14)}</span></button>` : ''}${p.queue.map((c, i) => `<button class="${c.auto ? 'auto is-auto' : 'is-user'}" data-act="cancel" data-i="${i}" aria-label="ยกเลิก ${data.actions[c.action].name}">${icon(data.actions[c.action].icon, 18)}<span>${data.actions[c.action].name}</span><span class="x">${icon('close', 14)}</span></button>`).join('')}</div>`;
-    const chips = s.people.map(r => `<button class="chip" data-act="who" data-i="${r.id}" aria-pressed="${r.id === sel}"><canvas data-face="${r.id}" data-lk="${lookKey(r.look)}"></canvas><span><b>${esc(r.name)}</b><small>${doing(r)}</small></span>${flower(r)}</button>`).join('');
-    if (put(dock, `${line}<div class="folk"><div class="folk-chips">${chips}</div><div class="stack"><button class="sq" data-act="build" aria-label="แต่งบ้าน">${icon('hammer')}</button><button class="sq" data-act="book" aria-label="สมุดความทรงจำ">${icon('book')}</button></div></div>`)) for (const c of dock.querySelectorAll('canvas')) portrait(c, sim.person(+c.dataset.face).look);
+    const chips = s.people.map(r => { const b = lookOf(r); return `<button class="chip is-${b.id}${r.away ? ' is-away' : ''}" data-act="who" data-i="${r.id}" aria-pressed="${r.id === sel}" aria-label="${esc(r.name)} ${doing(r)} ${needWords(r)}"><span class="bloom">${flower(r, b)}<canvas data-face="${r.id}" data-lk="${lookKey(r.look)}"></canvas></span>${r.away ? `<i class="out">${icon(r.age === 'child' ? 'school' : 'bag', 16)}</i>` : ''}</button>`; }).join('');
+    dock.classList.toggle('is-still', reduced());
+    if (!dock.firstElementChild) dock.innerHTML = '<div></div><div class="folk"></div>'; // two parts: job progress redraws often, faces rarely
+    put(dock.firstElementChild, line);
+    if (put(dock.lastElementChild, `<div class="folk-chips">${chips}</div><div class="stack"><button class="sq" data-act="build" aria-label="แต่งบ้าน">${icon('hammer')}</button><button class="sq" data-act="book" aria-label="สมุดความทรงจำ">${icon('book')}</button></div>`)) {
+      for (const c of dock.querySelectorAll('canvas')) portrait(c, sim.person(+c.dataset.face).look);
+      for (const a of dock.lastElementChild.getAnimations({ subtree: true })) a.startTime = 0; // a redraw keeps the turn and blink where they were
+    }
   }
 
   // ---- giving orders ----

@@ -4,13 +4,14 @@ import { Container } from '../../vendor/pixi.min.mjs';
 import { bakeCanvas, cut, line, mix, oval, path, SHADOW } from '../paper.js';
 import { beatAt } from './puppet.js';
 
-const CREAM = '#fff8ee', INK = '#4a2f3a', CRIT = '#a42c22', LOW = .25;
-// Looks from best to worst. droop: 0 = petals open, 1 = petals hang down. lean: how far the stem bends.
+const CREAM = '#fff8ee', INK = '#4a2f3a'; export const LOW = .25; // a need below this makes its petal fade in and out
+// Looks from best to worst. droop: 0 = petals open, 1 = petals hang down. lean: how far the head tips over.
+// shut: petal width when the flower closes. grey: how much colour is lost. The HUD buttons use the same table.
 export const BLOOMS = [
-  { id: 'joy', droop: 0, lean: 0, size: 1.1, tint: 0xffffff, face: '#ffd45e' },
-  { id: 'calm', droop: .04, lean: .04, size: 1, tint: 0xffffff, face: '#f0c25c' },
-  { id: 'dull', droop: .42, lean: .2, size: 1.02, tint: 0xe2d8d6, face: '#e0b878' },
-  { id: 'wilt', droop: .8, lean: .4, size: 1.02, tint: 0xcabdc2, face: '#c3ab93' },
+  { id: 'joy', droop: 0, lean: 0, size: 1.1, shut: 1, grey: 0, tint: 0xffffff, face: '#ffd45e' },
+  { id: 'calm', droop: 0, lean: 0, size: 1, shut: 1, grey: 0, tint: 0xffffff, face: '#f0c25c' },
+  { id: 'dull', droop: .12, lean: 0, size: .84, shut: .72, grey: .5, tint: 0xb9adb2, face: '#d3b184' },
+  { id: 'wilt', droop: .55, lean: .38, size: .96, shut: .84, grey: .4, tint: 0xc4b7bd, face: '#c3ab93' },
 ];
 // mins: lowest mood of each look, best first (the game passes its own mood table)
 export function bloomOf(mood = 60, mins = [75, 55, 35, 0]) {
@@ -55,24 +56,25 @@ export function createBloom(layer, { tex, petals, mins, reduced = () => false, s
   const root = new Container(), stalk = new Container(), head = new Container(), petal = (key, color) => tex.sprite(`bloom|${key}`, () => bakePetal(color), .5, 23 / 28);
   root.visible = false; layer.addChild(root); root.addChild(stalk);
   stalk.addChild(tex.sprite('bloom|stem', bakeStem, .5, 29 / 32), head); head.y = -26;
-  const parts = petals.map((p, i) => ({ i, id: p.id, v: 1, sp: petal(p.id, p.color), bad: petal('crit', CRIT) }));
-  for (const p of parts) head.addChild(p.bad, p.sp);
+  const parts = petals.map((p, i) => ({ i, id: p.id, v: 1, sp: petal(p.id, p.color), pale: petal('pale', '#efe6da') }));
+  for (const p of parts) head.addChild(p.pale, p.sp);
   const face = tex.sprite('bloom|face|calm', () => bakeFace(BLOOMS[1]), .5, .5), falling = petal(petals[0].id, petals[0].color);
   const sparks = [[-20, -40], [19, -46], [21, -20]].map(([x, y]) => { const s = tex.sprite('bloom|spark', bakeSpark, .5, .5); s.position.set(x, y); return s; });
   head.addChild(face); root.addChild(falling, ...sparks);
-  let look = null, who = null, phase = 0, pop = 9, droop = 0, lean = 0, size = 1, x = 0, y = 0;
+  let look = null, who = null, phase = 0, pop = 9, droop = 0, lean = 0, size = 1, shut = 1, x = 0, y = 0;
   function pose(dt) {
     const still = reduced(), t = stopMotion() ? beatAt(phase) : phase, k = still ? 1 : 1 - Math.exp(-dt * 5), joy = look.id === 'joy', wilt = look.id === 'wilt';
-    droop += (look.droop - droop) * k; lean += (look.lean - lean) * k; size += (look.size - size) * k;
+    droop += (look.droop - droop) * k; lean += (look.lean - lean) * k; size += (look.size - size) * k; shut += (look.shut - shut) * k;
     const spring = still || pop > 1 ? 0 : Math.sin(pop * 16) * Math.exp(-pop * 5) * .28;
-    root.position.set(x, y + (still ? 0 : Math.sin(t * (joy ? 5 : 2.6)) * (joy ? 2.6 : wilt ? .6 : 1.6)));
+    root.position.set(x, y);
     root.scale.set(size * (1 - spring), size * (1 + spring));
-    stalk.rotation = lean + (still ? 0 : Math.sin(t * (joy ? 2.5 : 1.5)) * (joy ? .12 : .05));
-    head.rotation = lean * .6;
+    stalk.rotation = lean * .8 + (still || !wilt ? 0 : Math.sin(t * 17) * .035); // only a crisis shakes
+    head.rotation = lean * 1.1;
+    const spin = joy && !still ? t * .4 : 0, blink = still ? .3 : .55 + .45 * Math.cos(t * 5); // only joy turns; the face stays upright
     for (const p of parts) {
-      const s = .68 + .32 * p.v, a = petalAngle(p.i, parts.length, droop), on = p.v < LOW ? p.bad : p.sp;
-      p.sp.visible = on === p.sp; p.bad.visible = !p.sp.visible;
-      on.rotation = a; on.scale.set(s); on.position.set(Math.sin(a) * 4, -Math.cos(a) * 4); on.tint = on === p.bad ? 0xffffff : look.tint;
+      const s = .68 + .32 * p.v, a = petalAngle(p.i, parts.length, droop) + spin, low = p.v < LOW;
+      p.pale.visible = low; p.sp.alpha = low ? blink : 1;
+      for (const q of [p.pale, p.sp]) { q.rotation = a; q.scale.set(s * shut, s); q.position.set(Math.sin(a) * 4, -Math.cos(a) * 4); q.tint = look.tint; }
     }
     const f = t % 3.2 / 1.6; // one loose petal drops now and then
     falling.visible = wilt && !still && f < 1;
@@ -87,7 +89,7 @@ export function createBloom(layer, { tex, petals, mins, reduced = () => false, s
       if (!root.visible) return;
       const next = bloomOf(mood, mins), swap = id !== who;
       if (next !== look) { look = next; pop = swap ? 9 : 0; tex.show(face, `bloom|face|${next.id}`, () => bakeFace(next)); }
-      if (swap) { who = id; pop = 0; droop = next.droop; lean = next.lean; size = next.size; }
+      if (swap) { who = id; pop = 0; droop = next.droop; lean = next.lean; size = next.size; shut = next.shut; }
       for (const p of parts) p.v = Math.round(Math.max(0, Math.min(100, needs[p.id] ?? 100)) / 5) / 20;
       x = px; y = py; pose(0);
     },
