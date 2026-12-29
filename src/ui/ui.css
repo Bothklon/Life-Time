@@ -86,13 +86,15 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .foot { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); margin: 14px -16px calc(-16px - env(safe-area-inset-bottom)); padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--cream); display: flex; gap: 8px; } .foot button { flex: 1; }
 .need { display: grid; grid-template-columns: 74px 1fr 34px; align-items: center; gap: 8px; } .need i { height: 11px; background: #dfcfae; border-radius: 6px; overflow: hidden; } .need u { display: block; height: 100%; border-radius: 6px; } .need span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; margin-top: 8px; } .facts div { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); }
-.mem { display: grid; gap: 7px; } .mem div { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 7px 10px; background: #f3e6ca; border-radius: 5px; } .mem .got { background: #dcebd8; } .mem b, .mem small { display: block; } .mem small { font-size: 14px; color: var(--soft); } .mem .ic { color: var(--coral); }
+.mem { display: grid; gap: 7px; } .mem div { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 7px 10px; background: #f3e6ca; border-radius: 5px; } .mem .got { background: #dcebd8; } .mem b, .mem small { display: block; } .mem small { font-size: 14px; color: var(--soft); } .mem .ic { color: var(--coral); } .mem [data-act=sorry] { grid-column: 2 / -1; justify-self: start; }
 /* Classic HUD extensions: alert strip, tier badges, visitor chip, washi-tape chance card, mini-needs */
-.alert-strip { display: flex; gap: 6px; margin-top: 6px; overflow-x: auto; scrollbar-width: none; contain: layout style; }
+.alert-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; max-height: 100px; overflow: hidden auto; scrollbar-width: none; contain: layout style; }
 .alert-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 11px; font-size: 14px; font-weight: 600; line-height: 1.5; border-radius: 6px 9px 5px 8px; background: var(--paper) var(--grain); box-shadow: var(--lift); color: var(--ink); }
 .alert-pill.is-fire { background-color: #f7cfc4; color: #7d1e17; box-shadow: var(--lift), inset 0 0 0 2px var(--bad); }
 .alert-pill.is-broken { background-color: #f9e4bc; color: #6b3b09; box-shadow: var(--lift), inset 0 0 0 2px #d38b2b; }
 .alert-pill.is-visitor { background-color: #d8ebe4; color: #1f4f4a; box-shadow: var(--lift), inset 0 0 0 2px var(--teal); }
+.alert-pill.is-row { background-color: #f7cfc4; color: #7d1e17; box-shadow: var(--lift), inset 0 0 0 2px var(--bad); }
+.pill-pair { flex: none; display: inline-flex; gap: 6px; }
 .alert-pill.is-bill-white { background-color: #fffaf0; color: var(--ink); box-shadow: var(--lift), inset 0 0 0 2px var(--line); }
 .alert-pill.is-bill-yellow { background-color: #f9e4bc; color: #6b3b09; box-shadow: var(--lift), inset 0 0 0 2px #d38b2b; }
 .alert-pill.is-bill-red { background-color: #f7cfc4; color: #7d1e17; box-shadow: var(--lift), inset 0 0 0 2px var(--bad); }

@@ -1,19 +1,21 @@
 // Guests and passers-by. Pure logic: no Pixi, no DOM. Numbers live in data/balance.json (guests), actions in data/actions.json.
-// A guest is one neighbour on the lot. mode: walk = strolls past, wagon = waits at the door on move-in day, visit = in the house, party = invited to a party.
+// A guest is one neighbour on the lot. mode: walk = strolls past, wagon = waits at the door on move-in day, drop = a friend knocks uninvited, visit = in the house, party = invited to a party.
 // They sit in state.guests with ids v, v1, v2... and are never saved: a reload finds the lot without guests.
+
+import { afterTalk, afterVisit, memoryBlocks, newStreet, newStreetHome, notNow, phoneRefusal, sanitizeStreet, stepDuo, stepStreet } from './street.js';
 
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const IDS = ['v', 'v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9'];
 const TAG_MAX = 4;
 const cfg = sim => sim.data.balance.guests;
-const now = s => s.day * 1440 + s.min;
-const cell = g => [Math.round(g.x), Math.round(g.y)];
+export const now = s => s.day * 1440 + s.min;
+export const cell = g => [Math.round(g.x), Math.round(g.y)];
 
 export const isGuestId = id => typeof id === 'string' && id[0] === 'v';
 export const guestById = (s, id) => (s.guests || []).find(g => g.id === id) || (id === 'v' ? insideGuests(s)[0] : null) || null;
 export const insideGuests = s => (s.guests || []).filter(g => g.mode !== 'walk');
 export const visiting = s => (s.guests || []).filter(g => g.mode === 'visit' || g.mode === 'party');
-export const newLife = (pending = true) => ({ wagon: pending ? 'pending' : 'done', wagonDay: 1, day: 0, walks: [], seed: 0x51f3 });
+export const newLife = (pending = true, seed = 0) => ({ wagon: pending ? 'pending' : 'done', wagonDay: 1, day: 0, walks: [], seed: (0x51f3 + Math.imul(seed, 0x9e3779b1)) >>> 0, ...newStreet() });
 
 // `visitor` stays as the short way to say "the first guest"; setting null clears the lot.
 export function installVisitor(s) {
@@ -22,25 +24,25 @@ export function installVisitor(s) {
 }
 
 // Repairs the saved part: the move-in welcome, today's walkers and what each neighbour remembers.
-export function sanitizeLife(raw, day) {
+export function sanitizeLife(raw, day, vids = new Set()) {
   const l = newLife(false); if (!raw || typeof raw !== 'object') return l;
   if (raw.wagon === 'pending' || raw.wagon === 'here') l.wagon = 'pending';
   l.wagonDay = Number.isFinite(raw.wagonDay) ? clamp(Math.floor(raw.wagonDay), 1, day + 1) : day;
   l.day = Number.isFinite(raw.day) ? clamp(Math.floor(raw.day), 0, day) : 0;
   l.walks = Array.isArray(raw.walks) ? raw.walks.filter(Number.isFinite).map(m => clamp(m, 0, 1439)).slice(0, 6) : [];
   if (Number.isFinite(raw.seed)) l.seed = raw.seed >>> 0;
-  return l;
+  return Object.assign(l, sanitizeStreet(raw, day, vids));
 }
 export const sanitizeTags = (raw, day) => (Array.isArray(raw) ? raw.filter(t => typeof t?.tag === 'string' && Number.isFinite(t.until) && t.until >= day).slice(-TAG_MAX).map(t => ({ tag: t.tag.slice(0, 24), until: Math.min(Math.floor(t.until), day + 60) })) : []);
 export const hasTag = (sim, vid, tag) => Boolean(sim.s.neighbors?.[vid]?.tags?.some(t => t.tag === tag && t.until >= sim.s.day));
-function addTag(sim, vid, tag, days) {
+export function addTag(sim, vid, tag, days) {
   const nb = sim.s.neighbors?.[vid]; if (!nb) return;
   nb.tags = [...(nb.tags || []).filter(t => t.tag !== tag && t.until >= sim.s.day), { tag, until: sim.s.day + days }].slice(-TAG_MAX);
 }
 
 // The street has its own dice, so walkers never change what happens to the household.
-function rand(sim) { const l = sim.s.life; l.seed = (l.seed + 0x6d2b79f5) >>> 0; let t = Math.imul(l.seed ^ (l.seed >>> 15), 1 | l.seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
-const pick = (sim, list) => list[Math.floor(rand(sim) * list.length)];
+export function rand(sim) { const l = sim.s.life; l.seed = (l.seed + 0x6d2b79f5) >>> 0; let t = Math.imul(l.seed ^ (l.seed >>> 15), 1 | l.seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+export const pick = (sim, list) => list[Math.floor(rand(sim) * list.length)];
 
 // ---- who may do what ----
 export const isClose = (sim, g) => g.age !== 'child' && sim.neighborBond(g.vid) >= cfg(sim).closeBond;
@@ -60,10 +62,13 @@ export function guestOffers(sim, g, id, a) {
   const modes = a.modes || ['visit', 'party'];
   if (!modes.includes(g.mode)) return false;
   if (g.mode === 'walk' && a.met !== undefined && a.met !== Boolean(g.met)) return false;
+  if (a.calm) return Boolean(g.row);
+  if (a.sorry) return hasTag(sim, g.vid, 'slapped_or_fought');
   return id !== 'comfort';
 }
-export function guestBlocked(sim, g, a) {
+export function guestBlocked(sim, g, id, a) {
   if (g?.leaving) return 'กำลังกลับบ้าน';
+  const past = memoryBlocks(sim, g, id, a); if (past) return past;
   if (a.guest === 'in') {
     if (sim.neighborBond(g.vid) < cfg(sim).refuseBond) return 'ยังเคืองอยู่ ไม่อยากเข้าบ้าน';
     if (visiting(sim.s).length >= cfg(sim).max) return `แขกเต็มบ้านแล้ว (สูงสุด ${cfg(sim).max} คน)`;
@@ -78,7 +83,7 @@ export function guestBlocked(sim, g, a) {
 }
 
 // ---- coming and going ----
-const headcount = sim => sim.s.people.filter(p => !p.away).length + sim.s.guests.length + sim.s.npcs.length;
+export const headcount = sim => sim.s.people.filter(p => !p.away).length + sim.s.guests.length + sim.s.npcs.length;
 export function addGuest(sim, tpl, mode, at) {
   const s = sim.s, id = (mode === 'walk' ? [...IDS].reverse() : IDS).find(i => !s.guests.some(g => g.id === i)); if (!id) return null;
   const g = {
@@ -92,12 +97,12 @@ export function dropGuest(sim, id) {
   const s = sim.s; s.guests = s.guests.filter(g => g.id !== id);
   for (const p of s.people) { if (p.cur?.mate === id) sim.stop(p); p.queue = p.queue.filter(q => q.person !== id); }
 }
-function edgeSpawn(sim) {
+export function edgeSpawn(sim) {
   const { gate, rows, cols } = sim.data.home, f = sim.grid.flood(gate.x, gate.y);
   const edges = [0, cols - 1].filter(x => f.dist[sim.grid.k(x, rows - 1)] >= 0);
   return edges.length ? { x: pick(sim, edges), y: rows - 1 } : { ...gate };
 }
-function walkTo(sim, g, x, y, extra = {}) {
+export function walkTo(sim, g, x, y, extra = {}) {
   const f = sim.grid.flood(...cell(g)); if (f.dist[sim.grid.k(x, y)] < 0) return false;
   g.cur = { action: 'walk', phase: 'walk', t: 0, auto: true, path: sim.grid.path(f, x, y), face: g.dir, ...extra }; g.on = null; return true;
 }
@@ -109,7 +114,7 @@ function goInside(sim, g) {
 }
 // The neighbour is now a guest in the house.
 export function enterHouse(sim, g, mode = 'visit') {
-  const s = sim.s; g.mode = mode; g.met = true; g.enteredAt = now(s); g.leaveAt = now(s) + cfg(sim).stayMin; g.leaving = g.gone = false; g.rest = 0; g.plan = null;
+  const s = sim.s; g.mode = mode; g.met = true; g.enteredAt = now(s); g.leaveAt = now(s) + cfg(sim).stayMin - ((g.personality?.active ?? 5) <= 3 ? cfg(sim).tiredEarly : 0); g.leaving = g.gone = false; g.rest = 0; g.plan = null;
   const nb = s.neighbors[g.vid] || (s.neighbors[g.vid] = { bond: 10, visited: 0, married: false });
   nb.visited++; sim.touchNeighbor(g.vid);
   if (!g.cur || g.cur.mate === undefined) { g.cur = null; goInside(sim, g); }
@@ -125,8 +130,9 @@ export function invite(sim, tpl, mode = 'visit') {
 export function canInvite(sim, tpl) {
   const s = sim.s, c = cfg(sim), here = s.guests.find(g => g.vid === tpl.id);
   if (here?.leaving && here.mode !== 'walk') return `${tpl.name} กำลังเดินกลับบ้าน`;
-  if (here?.mode === 'wagon') return `${tpl.name} ยืนรออยู่หน้าประตูบ้านแล้ว`;
+  if (here?.mode === 'wagon' || here?.mode === 'drop') return `${tpl.name} ยืนรออยู่หน้าประตูบ้านแล้ว`;
   if (here && here.mode !== 'walk') return `${tpl.name} อยู่ที่บ้านแล้ว`;
+  const cold = phoneRefusal(sim, tpl); if (cold) return cold;
   if (s.min < c.inviteFrom || s.min > c.inviteTo) return 'ดึกเกินไปแล้ว ชวนพรุ่งนี้นะ';
   if (tpl.age === 'child' && s.min > c.lateChild - 60) return 'เย็นแล้ว เด็กต้องกลับบ้านก่อน 2 ทุ่ม';
   if (!s.people.some(p => !p.away)) return 'ไม่มีใครอยู่บ้านรับแขก';
@@ -142,8 +148,10 @@ export function mark(sim, g, key) {
 }
 // Called when a household member ends a talk with a guest. delta = how much the bond moved.
 export function talked(sim, g, action, a, delta) {
+  afterTalk(sim, g, a);
   if (g.mode === 'walk') { g.rest = cfg(sim).linger; if (action === 'greet') { g.met = true; sim.touchNeighbor(g.vid); sim.emit('guestMet', { id: g.id, vid: g.vid, name: g.name }); } return; }
   if (action === 'welcome_in') { openDoor(sim); return; }
+  if (a.calm || a.sorry || a.gift) return;
   if (action === 'share_meal') { mark(sim, g, 'eat'); return; }
   if (delta >= 8) mark(sim, g, 'chatGreat'); else if (delta > 0) mark(sim, g, 'chat');
   if (delta < 0) { mark(sim, g, 'rude'); g.hurt -= delta; if (a.fight || g.hurt >= cfg(sim).stormAt) storm(sim, g); }
@@ -152,7 +160,7 @@ export const upset = (sim, g, amount) => { mark(sim, g, 'rude'); g.hurt += amoun
 function storm(sim, g) { g.cur = null; g.on = null; startLeave(sim, g, 'storm'); }
 
 // ---- leaving ----
-const WORST = { rude: 'rude', noToilet: 'toilet', bladder: 'toilet', hungry: 'hunger', dirty: 'dirty', drab: 'dull' };
+const WORST = { rude: 'rude', noToilet: 'toilet', bladder: 'toilet', hungry: 'hunger', dirty: 'dirty', drab: 'dull', row: 'row' };
 function verdict(sim, g, why) {
   if (why === 'storm') return { kind: 'storm', reason: 'rude' };
   if (['hunger', 'energy', 'toilet'].includes(why)) return { kind: g.score >= cfg(sim).great ? 'ok' : g.score < 0 ? 'bad' : 'ok', reason: why };
@@ -165,10 +173,12 @@ export function startLeave(sim, g, why) {
   if (g.leaving) return;
   const s = sim.s, nb = s.neighbors?.[g.vid], wasIn = g.mode === 'visit' || g.mode === 'party';
   if (g.cur?.mate !== undefined) { const p = sim.person(g.cur.mate); if (p?.cur?.mate === g.id) sim.stop(p); }
+  g.row = null;
   if (wasIn) {
     const v = verdict(sim, g, why);
-    if (nb && v.kind === 'great') { nb.bond = clamp(nb.bond + cfg(sim).greatBond, -100, 100); addTag(sim, g.vid, 'great_visit', cfg(sim).tagDays); sim.stat('greatVisits'); }
+    if (nb && v.kind === 'great') { nb.bond = clamp(nb.bond + cfg(sim).greatBond, -100, 100); sim.stat('greatVisits'); }
     if (nb && (v.kind === 'bad' || (v.kind === 'storm' && g.score < 0))) nb.bond = clamp(nb.bond - cfg(sim).badBond, -100, 100);
+    if (nb) afterVisit(sim, g, v.kind);
     sim.emit('guestBye', { id: g.id, vid: g.vid, name: g.name, why, score: Math.round(g.score), ...v });
   }
   g.leaving = true; g.why = why; g.left = 0; g.cur = null; g.on = null; g.inPool = false; g.wasIn = wasIn;
@@ -181,6 +191,7 @@ export function startLeave(sim, g, why) {
 export function askLeave(sim, g) {
   if (g.leaving) return { ok: false, reason: 'กำลังกลับอยู่แล้ว' };
   const nb = sim.s.neighbors?.[g.vid], soon = g.mode !== 'walk' && g.mode !== 'wagon' && now(sim.s) - g.enteredAt < 60;
+  if (g.mode === 'drop') { notNow(sim, g); return { ok: true }; }
   if (g.mode === 'wagon') { endWagon(sim, 'sent'); return { ok: true }; }
   if (soon && nb) nb.bond = clamp(nb.bond - cfg(sim).earlyLeaveBond, -100, 100);
   startLeave(sim, g, 'asked');
@@ -190,7 +201,7 @@ export function askLeave(sim, g) {
 export function instant(sim, id, a, target) {
   if (a.guest === 'meal') return callMeal(sim, target.obj);
   const g = guestById(sim.s, target.person); if (!g) return { ok: false, reason: 'กลับไปแล้ว' };
-  const why = a.guest === 'leave' ? null : guestBlocked(sim, g, a); if (why) return { ok: false, reason: why };
+  const why = a.guest === 'leave' ? null : guestBlocked(sim, g, id, a); if (why) return { ok: false, reason: why };
   if (a.guest === 'in') { if (g.cur?.mate !== undefined) { const p = sim.person(g.cur.mate); if (p) sim.stop(p); g.cur = null; } enterHouse(sim, g); return { ok: true, note: `${g.name} กำลังเข้าบ้าน` }; }
   if (a.guest === 'stay') { g.stay = true; sim.emit('guestStay', { id: g.id, vid: g.vid, name: g.name }); return { ok: true }; }
   const r = askLeave(sim, g); return r.ok ? { ok: true, note: r.soon ? `${g.name} เพิ่งมาเอง เลยน้อยใจนิดหน่อย (−${cfg(sim).earlyLeaveBond})` : null } : r;
@@ -205,7 +216,7 @@ function callMeal(sim, objId) {
 }
 
 // ---- move-in welcome ----
-function frontDoor(sim) {
+export function frontDoor(sim) {
   const { gate } = sim.data.home, g = sim.grid, f = g.flood(gate.x, gate.y); let best = null;
   f.dist.forEach((d, k) => { if (d > 0 && (!best || d < best.d)) { const [x, y] = g.xy(k); if (sim.indoor(x, y)) best = { d, x, y }; } });
   if (!best) return null;
@@ -290,6 +301,7 @@ function strollOn(sim, g, dt) {
   if (g.rest > 0) { g.rest -= dt; g.idle += dt; return; }
   const next = g.plan?.shift(); if (!next) { startLeave(sim, g, 'past'); return; }
   g.rest = next.rest;
+  if (!g.glared && hasTag(sim, g.vid, 'caught_cheating')) { g.glared = true; sim.emit('guestGlare', { id: g.id, name: g.name }); }
   const y = sim.data.home.rows - 1, f = sim.grid.flood(...cell(g)), k = sim.grid.k(next.x, y), path = f.dist[k] >= 0 ? sim.grid.path(f, next.x, y) : null;
   if (path && !path.some(([x, cy]) => sim.indoor(x, cy))) { g.cur = { action: 'walk', phase: 'walk', t: 0, auto: true, path, face: 3 }; return; }
   const straight = []; for (let x = Math.round(g.x), d = Math.sign(next.x - x) || 1; x !== next.x;) { x += d; straight.push([x, y]); }
@@ -314,6 +326,10 @@ const spareBed = sim => { let free = 0; for (const o of sim.s.objects) if (!o.br
 export function decide(sim, g) {
   const s = sim.s, c = cfg(sim), n = g.needs, flood = sim.grid.flood(...cell(g)), night = s.min >= c.lateAdult || s.min < 360;
   if (n.bladder < c.toiletBelow) { if (act(sim, g, flood, 'use_toilet')) { g.noToilet = 0; return; } mark(sim, g, 'noToilet'); hint(sim, g, 'bladder'); }
+  if (g.tidy !== undefined) { // tidy guests clear the table and do the dishes
+    const o = sim.obj(g.tidy), dirty = o?.dirty && !o.serving && !sim.blocked(g, 'clean', o); g.tidy = undefined;
+    if ((dirty && sim.begin(g, { action: 'clean', obj: o.id, auto: true })) || act(sim, g, flood, 'wash')) { sim.emit('guestDishes', { id: g.id, name: g.name }); return; }
+  }
   const called = g.called !== undefined ? sim.obj(g.called) : null; g.called = undefined;
   if (called && !sim.blocked(g, 'take_plate', called) && sim.begin(g, { action: 'take_plate', obj: called.id, auto: true })) return;
   if (n.hunger < c.hungerBelow || (g.mode === 'party' && n.hunger < 70)) {
@@ -338,7 +354,8 @@ export function decide(sim, g) {
     opts.sort((a, b) => b.v - a.v);
     if (opts[0] && sim.begin(g, { action: opts[0].id, obj: opts[0].o.id, auto: true })) { g.last = opts[0].id; return; }
   }
-  const near = []; flood.dist.forEach((d, k) => { if (d > 0 && d < 5) { const [x, y] = sim.grid.xy(k); if (sim.indoor(x, y)) near.push([x, y]); } });
+  let near = []; flood.dist.forEach((d, k) => { if (d > 0 && d < 5) { const [x, y] = sim.grid.xy(k); if (sim.indoor(x, y)) near.push([x, y]); } });
+  if (near.length > 3 && (g.personality?.outgoing ?? 5) <= 3) { const crowd = ([x, y]) => Math.min(99, ...[...s.people, ...s.guests].filter(q => q !== g && !q.away).map(q => Math.abs(q.x - x) + Math.abs(q.y - y))); near = near.map(p => [p, crowd(p)]).sort((a, b) => b[1] - a[1]).slice(0, Math.ceil(near.length / 3)).map(q => q[0]); } // shy: a quiet corner
   if (near.length) walkTo(sim, g, ...pick(sim, near)); else if (!sim.indoor(...cell(g))) goInside(sim, g);
 }
 function begun(sim, g) {
@@ -355,13 +372,15 @@ function done(sim, g) {
   if (c.action === 'leftover') { const seat = usable(sim, g, sim.grid.flood(...cell(g)), 'relax')[0]; g.cur = null; sim.begin(g, { action: 'eat', obj: seat?.o.id, auto: true }); return; }
   if (['eat', 'snack'].includes(c.action)) mark(sim, g, 'eat');
   if (o && c.action === 'use_toilet' && rand(sim) < 0.16 * (1.35 - neat * 0.07)) o.dirty = true;
+  if (o && neat <= 3 && !o.dirty && ['wash', 'shower', 'take_bath'].includes(c.action) && rand(sim) < cfg(sim).splashOdds) { o.dirty = true; sim.emit('guestMess', { id: g.id, name: g.name, obj: o.id }); }
+  if (neat >= 7 && c.action === 'eat') g.tidy = c.from ?? true;
   if (o && (c.action === 'clean' || c.action === 'clear_spoiled')) { if (o.serving?.spoiled) o.serving = null; o.dirty = false; sim.emit('cleaned', { id: o.id, pid: g.id, guest: g.name }); }
   if (cfg(sim).play[c.action]) mark(sim, g, 'fun');
   g.x = Math.round(g.x); g.y = Math.round(g.y); g.cur = null; g.on = null; g.idle = 0;
 }
 function watchVisit(sim, g, dt) {
   const s = sim.s, c = cfg(sim), n = g.needs, min = s.min, t = now(s);
-  for (const need of sim.data.balance.needs) n[need.id] = clamp(n[need.id] - need.decay * c.decay * (g.cur?.action === 'sleep' ? 0.35 : 1) * dt);
+  for (const need of sim.data.balance.needs) n[need.id] = clamp(n[need.id] - need.decay * c.decay * (g.cur?.action === 'sleep' ? 0.35 : need.id === 'energy' && (g.personality?.active ?? 5) <= 3 ? 1.35 : 1) * dt);
   if (n.hunger < 20) mark(sim, g, 'hungry');
   if (n.bladder < 15) mark(sim, g, 'bladder');
   if ((g.roomT += dt) >= c.roomEvery) {
@@ -383,7 +402,7 @@ function watchVisit(sim, g, dt) {
   if (g.stay) { if (t - g.enteredAt > 600 && min >= 540 && min < 720) startLeave(sim, g, 'morning'); return; }
   if (!g.party && t >= g.leaveAt) startLeave(sim, g, 'time');
 }
-function move(sim, g, dt) {
+export function move(sim, g, dt) {
   const c = g.cur, slow = g.mode === 'walk' && !g.leaving ? cfg(sim).strollPace : g.why === 'storm' ? 1.5 : 1;
   let left = sim.data.balance.walk * (0.85 + (g.personality?.active ?? 5) * 0.035) * slow * dt;
   while (left > 0 && c.path.length) {
@@ -408,11 +427,13 @@ function stepGuest(sim, g, dt) {
   const cur = g.cur;
   if (!cur) {
     if (g.mode === 'walk') return strollOn(sim, g, dt);
-    if (g.mode === 'wagon') { const w = g.wait; if (w && (Math.round(g.x) !== w.x || Math.round(g.y) !== w.y) && !g.ready && walkTo(sim, g, w.x, w.y)) return; g.ready = true; if (w) { const dx = w.face.x - g.x, dy = w.face.y - g.y; g.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3; } return; }
+    if (g.mode === 'wagon' || g.mode === 'drop') { const w = g.wait; if (w && (Math.round(g.x) !== w.x || Math.round(g.y) !== w.y) && !g.ready && walkTo(sim, g, w.x, w.y)) return; g.ready = true; if (w) { const dx = w.face.x - g.x, dy = w.face.y - g.y; g.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3; } return; }
+    if (g.row) return; // still glaring at each other
     if ((g.idle += dt) >= c.think) { g.idle = 0; decide(sim, g); }
     return;
   }
   cur.t += dt;
+  if (cur.duo) return stepDuo(sim, g, dt);
   if (cur.phase === 'wait') { if (cur.t > 60) g.cur = null; return; }
   if (cur.phase === 'walk') { if (move(sim, g, dt)) { if (cur.action === 'walk') g.cur = null; else begun(sim, g); } return; }
   if (cur.mate !== undefined) { const p = sim.person(cur.mate); if (p?.cur?.mate !== g.id) { g.cur = null; g.on = null; } return; } // the one who asked ends the scene
@@ -429,7 +450,7 @@ function dailyVisit(sim) {
 }
 export function stepGuests(sim, dt) {
   const s = sim.s; if (!sim.data.people.visitors?.length) return;
-  dailyVisit(sim); stepWagon(sim, dt); stepWalks(sim);
+  dailyVisit(sim); stepWagon(sim, dt); stepWalks(sim); stepStreet(sim, dt);
   for (const q of (sim.coming || []).slice()) if (now(s) >= q.at) { // party guests come one after another
     sim.coming.splice(sim.coming.indexOf(q), 1);
     if (headcount(sim) < cfg(sim).crowd && !s.guests.some(g => g.vid === q.tpl.id && g.mode !== 'walk')) partyGuest(sim, q.tpl);
@@ -444,7 +465,7 @@ function partyGuest(sim, tpl) {
 export function startParty(sim, list) {
   const s = sim.s, c = cfg(sim);
   for (const g of visiting(s)) if (!g.leaving) { g.mode = 'party'; g.party = s.partyDay * 1440 + c.partyEnd; }
-  const free = list.filter(v => !visiting(s).some(g => g.vid === v.id) && !(v.age === 'child' && s.min > c.lateChild - 60));
+  const free = list.filter(v => !hasTag(sim, v.id, 'slapped_or_fought') && !visiting(s).some(g => g.vid === v.id) && !(v.age === 'child' && s.min > c.lateChild - 60));
   const room = Math.min(c.partyMax - visiting(s).length, c.crowd - s.people.filter(p => !p.away).length - s.npcs.length - visiting(s).length), team = [];
   while (free.length && team.length < room) team.push(...free.splice(Math.floor(rand(sim) * free.length), 1));
   if (team.length) partyGuest(sim, team[0]);
@@ -453,6 +474,6 @@ export function startParty(sim, list) {
 }
 // A new home: old guests are gone and the new street comes to say hello.
 export function movedHome(sim) {
-  const s = sim.s; s.guests = []; sim.coming = []; sim.wagon = null; sim.wagonTry = 0;
+  const s = sim.s; s.guests = []; sim.coming = []; sim.wagon = null; sim.wagonTry = 0; newStreetHome(sim);
   s.life.wagon = 'pending'; s.life.wagonDay = s.min < cfg(sim).wagonFrom ? s.day : s.day + 1;
 }

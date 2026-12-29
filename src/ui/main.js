@@ -12,6 +12,7 @@ import { LOW, bloomOf } from '../../core/fx/bloom.js';
 import { mix } from '../../core/paper.js';
 import { icon } from '../render/icons.js';
 import { canInvite, hasTag, isGuestId } from '../logic/guests.js';
+import { answerCall, sendApology } from '../logic/street.js';
 import * as Goals from '../logic/goals.js';
 import { bookButton, catChips, familyCard, goalList, onboarding, pinBar, pinWindow, tabs, tierBadge } from './goal-ui.js';
 
@@ -47,7 +48,7 @@ async function main() {
   // Auto-Super Speed: an empty or sleeping house runs fast by itself. The player's own speed is never changed or saved.
   const rushing = () => Boolean(playing && speed && opts.autoSpeed !== false && !build && !sheet.open && tray.hidden && !held && performance.now() > rushHold && speed < data.balance.autoSpeed.speed && sim.quietHouse());
   const pace = () => (rushing() ? data.balance.autoSpeed.speed : speed);
-  const CALLS = new Set(['bill', 'billWarn', 'burglar', 'alarmTriggered', 'fireStarted', 'workMissed', 'demoted', 'hopOffer', 'grimArrive', 'rescue', 'babyCry', 'prankCall', 'carpool', 'home']);
+  const CALLS = new Set(['bill', 'billWarn', 'burglar', 'alarmTriggered', 'fireStarted', 'workMissed', 'demoted', 'hopOffer', 'grimArrive', 'rescue', 'babyCry', 'prankCall', 'carpool', 'home', 'ring', 'dropKnock', 'row']);
   const pickOne = arr => (Array.isArray(arr) && arr.length ? arr[Math.floor(Math.random() * arr.length)] : '');
   const fill = (s, vars = {}) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
   const bark = (node, trait, vars) => fill(pickOne(node?.[trait] || node?.default || (Array.isArray(node) ? node : [])), vars);
@@ -98,6 +99,10 @@ async function main() {
     if (clownNpc) alerts.push(`<button class="alert-pill is-spooky" data-act="dismissClown">${icon('clown', 18)}<span>ตัวตลกเศร้ามาป่วน! · ส่งกลับ (${data.balance.quirks?.clownDismissCost ?? 60} บ.)</span></button>`);
     const door = s.guests.filter(g => g.mode === 'wagon' && !g.leaving), bell = door.find(g => g.ready), going = id => s.people.some(r => r.cur?.mate === id || r.queue.some(q => q.person === id));
     if (bell) alerts.push(door.some(g => going(g.id)) ? `<div class="alert-pill is-visitor">${icon('basket', 18)}<span>กำลังไปรับเพื่อนบ้านที่หน้าประตู</span></div>` : `<button class="alert-pill is-visitor" data-act="greetGuest" data-id="${bell.id}" data-k="welcome_in">${icon('basket', 18)}<span>เพื่อนบ้าน ${door.length} คนมาต้อนรับ · เชิญเข้าบ้าน</span></button>`);
+    if (sim.ring) alerts.push(`<button class="alert-pill is-visitor" data-act="answerCall">${icon('phone', 18)}<span>${esc(sim.ring.name)} โทรมา · รับสาย</span></button>`);
+    const caller = s.guests.find(g => g.mode === 'drop' && g.ready && !g.leaving), row = s.guests.find(g => g.row), foe = row && s.guests.find(g => g.id === row.row.with);
+    if (caller) alerts.push(`<div class="pill-pair"><button class="alert-pill is-visitor" data-act="greetGuest" data-id="${caller.id}" data-k="invite_in">${icon('door', 18)}<span>${esc(caller.name)} แวะมาหา · เชิญเข้าบ้าน</span></button><button class="alert-pill is-visitor" data-act="greetGuest" data-id="${caller.id}" data-k="ask_leave"><span>ไม่สะดวก</span></button></div>`);
+    if (foe) alerts.push(going(row.id) || going(foe.id) ? `<div class="alert-pill is-row">${icon('chat', 18)}<span>กำลังไปห้ามทัพ</span></div>` : `<button class="alert-pill is-row" data-act="greetGuest" data-id="${row.id}" data-k="calm">${icon('fire', 18)}<span>${esc(row.name)} ทะเลาะกับ ${esc(foe.name)} · ไปห้าม</span></button>`);
     for (const g of s.guests) if (g.mode === 'walk' && !g.leaving && !going(g.id)) alerts.push(`<button class="alert-pill is-visitor" data-act="greetGuest" data-id="${g.id}" data-k="${g.met ? 'invite_in' : 'greet'}">${icon(g.met ? 'door' : 'chat', 18)}<span>${esc(g.name)}${g.met ? ' · ชวนเข้าบ้าน' : 'เดินผ่าน · ออกไปทักทาย'}</span></button>`);
     if (rushing()) alerts.push(`<div class="alert-pill is-rush">⚡ <span>เร่งข้าม${s.people.every(r => r.away) ? 'บ้านว่าง' : 'เวลาหลับ'}</span></div>`);
     for (const o of s.objects) {
@@ -164,7 +169,7 @@ async function main() {
   };
   function actions() {
     const p = sim.person(sel), other = target.person !== undefined ? sim.person(target.person) : null, o = target.obj !== undefined ? sim.obj(target.obj) : null;
-    const isGuest = isGuestId(target.person), guestWord = other?.mode === 'walk' ? 'เดินผ่านหน้าบ้าน' : other?.mode === 'wagon' ? 'มาต้อนรับ' : other?.age === 'child' ? 'เพื่อนบ้านวัยเด็ก' : 'แขก';
+    const isGuest = isGuestId(target.person), guestWord = other?.mode === 'walk' ? 'เดินผ่านหน้าบ้าน' : other?.mode === 'wagon' ? 'มาต้อนรับ' : other?.mode === 'drop' ? 'แวะมาหา' : other?.age === 'child' ? 'เพื่อนบ้านวัยเด็ก' : 'แขก';
     const cribInfo = o?.baby ? ` · น้อง${esc(o.baby.name)} (วันที่ ${o.baby.days + 1}/${data.balance.baby?.daysToChild ?? 3})` : '';
     const srvInfo = o?.serving ? (o.serving.spoiled ? ' · อาหารบูด!' : ` · ${o.serving.kind === 'pizza' ? 'กล่องพิซซ่า' : 'มื้อใหญ่'} (${o.serving.portions} ที่)`) : '';
     const title = other ? `${esc(p.name)} กับ ${esc(other.name)}${isGuest ? ` (${guestWord})` : ''}` : `${sim.item(o).name}${cribInfo}${srvInfo}${o.fire ? ' · ไฟไหม้!' : o.broken ? ' · พังอยู่' : o.dirty ? ' · สกปรก' : ''}`;
@@ -656,8 +661,8 @@ async function main() {
     open(`${head(`เพื่อนบ้าน · สนิท ${sim.familyFriends()}/${list.length}`)}<div class="slots"><button data-act="neighbors" aria-pressed="true">เพื่อนบ้าน</button><button data-act="services" aria-pressed="false">โทรเรียกบริการ</button></div>
       <div class="svc-card ${partyDone ? 'is-hired' : ''}" style="margin:8px 0">${icon('star', 24)}<span><b>จัดปาร์ตี้บ้านกระดาษ · ${pcfg.cost ?? 120} บ.</b><small>${partyDone ? 'วันนี้จัดปาร์ตี้ไปแล้ว ชวนใหม่พรุ่งนี้นะ' : 'ชวนเพื่อนบ้านทุกคนสนิทขึ้นพร้อมกัน (+10 ทุกคน + แขกมาเยี่ยม)'}</small></span><button class="svc-act" data-act="throwParty" ${canParty ? '' : 'disabled'}>${partyDone ? 'จัดแล้ว' : 'จัดปาร์ตี้'}</button></div>
       <p class="note">ความสัมพันธ์ -100 ถึง +100 · สนิท ${th}+ เป็นเพื่อน · 90+ ขอแต่งงานได้</p><div class="mem">${list.map(v => {
-      const b = Math.round(sim.neighborBond(v.id)), tier = sim.relTier(b), guest = sim.s.guests.find(g => g.vid === v.id && !g.leaving), here = guest && guest.mode !== 'walk', why = canInvite(sim, v), fond = hasTag(sim, v.id, 'great_visit'), close = b >= th, married = Boolean(sim.s.neighbors?.[v.id]?.married), isChild = v.age === 'child';
-      return `<div class="${close ? 'got' : ''}"><canvas data-nb="${v.id}" width="44" height="44" style="width:44px;height:44px"></canvas><span><b>${esc(v.name)}${isChild ? ' (วัยเด็ก)' : ''}${tier.badge ? ` ${tier.badge}` : ''}</b><small>${esc(tier.name)} (${b}) · ${esc(fond ? 'จำได้ว่ามาเยี่ยมแล้วสนุกมาก' : v.note || '')}${why && !married && !here ? `<br>${esc(why)}` : ''}</small></span><button data-act="invite" data-id="${v.id}" ${married || why ? 'disabled' : ''}>${married ? 'อยู่บ้านเดียวกัน' : here ? 'อยู่ที่บ้าน' : 'ชวนมาบ้าน'}</button></div>`;
+      const b = Math.round(sim.neighborBond(v.id)), tier = sim.relTier(b), guest = sim.s.guests.find(g => g.vid === v.id && !g.leaving), here = guest && guest.mode !== 'walk', why = canInvite(sim, v), memory = Object.entries(data.narrative?.barks?.guest?.tags || {}).find(([t]) => hasTag(sim, v.id, t))?.[1], angry = hasTag(sim, v.id, 'slapped_or_fought') && !guest, close = b >= th, married = Boolean(sim.s.neighbors?.[v.id]?.married), isChild = v.age === 'child';
+      return `<div class="${close ? 'got' : ''}"><canvas data-nb="${v.id}" width="44" height="44" style="width:44px;height:44px"></canvas><span><b>${esc(v.name)}${isChild ? ' (วัยเด็ก)' : ''}${tier.badge ? ` ${tier.badge}` : ''}</b><small>${esc(tier.name)} (${b}) · ${esc(memory || v.note || '')}${why && !married && !here && !angry ? `<br>${esc(why)}` : ''}</small></span>${angry && !married ? `<button data-act="sorry" data-id="${v.id}" ${sim.s.money < data.balance.street.sorryCost ? 'disabled' : ''}>ส่งขนมขอโทษ ${data.balance.street.sorryCost} บ.</button>` : `<button data-act="invite" data-id="${v.id}" ${married || why ? 'disabled' : ''}>${married ? 'อยู่บ้านเดียวกัน' : here ? 'อยู่ที่บ้าน' : 'ชวนมาบ้าน'}</button>`}</div>`;
     }).join('')}</div>`);
     for (const c of sheet.querySelectorAll('canvas[data-nb]')) { const v = list.find(x => x.id === c.dataset.nb); if (v) portrait(c, v.look); }
   }
@@ -731,6 +736,8 @@ async function main() {
     hopNo: () => { const r = sim.answerHop(sel, false); if (!r.ok) return toast(r.reason, true); toast('ตอบไปแล้วว่าขออยู่สายเดิม'); save(); profile(); },
     pickJob: d => { const r = sim.changeJob(sel, d.k); if (!r.ok) return toast(r.reason, true); sheet.close(); events(); save(); if (!tray.hidden && target?.me) profile(); },
     invite: d => { const r = sim.inviteVisitor(d.id); if (!r.ok) return toast(r.reason, true); sheet.close(); events(); save(); },
+    answerCall: () => { const r = answerCall(sim, sel); if (!r.ok) toast(r.reason, true); events(); save(); refresh(); },
+    sorry: d => { const r = sendApology(sim, d.id); if (!r.ok) return toast(r.reason, true); events(); save(); neighborsSheet(); },
     greetGuest: d => {
       const near = [sim.person(sel), ...sim.s.people].find(x => x && !x.away && !x.inCrisis && x.age !== 'child'); if (!near) return toast('ไม่มีผู้ใหญ่อยู่บ้านออกไปรับ', true);
       const r = sim.order(near.id, d.k, { person: d.id }); if (!r.ok) return toast(r.reason, true);
@@ -1038,8 +1045,32 @@ async function main() {
         else { foley.emit('talk'); toast(`เพื่อนบ้านวางขนมไว้หน้าประตูแล้วกลับไป (+${e.meals} มื้อในตู้เย็น)`); }
         save();
       }
-      else if (e.type === 'guestMet') { scene.cue(e.id, { kind: 'speech', icon: 'chat', duration: 1.8 }); toast(`${e.name}: ${bark(G.met)}`); }
+      else if (e.type === 'guestMet') { scene.cue(e.id, { kind: 'speech', icon: 'chat', duration: 1.8 }); toast(`${e.name}: ${bark(hasTag(sim, e.vid, 'heard_promotion') ? G.cheerUp : hasTag(sim, e.vid, 'heard_scandal') ? G.scandal : G.met)}`); }
       else if (e.type === 'guestHint') { scene.cue(e.id, { kind: 'thought', icon: { hunger: 'bowl', bladder: 'toilet', energy: 'moon' }[e.need], duration: 2.6 }); toast(`${e.name}: ${bark(G.hint?.[e.need])}`); }
+      else if (e.type === 'ring') { foley.emit('visitor.arrive'); toast(`☎ ${e.name} โทรมา แตะแถบด้านบนเพื่อรับสาย`); }
+      else if (e.type === 'callDone') { foley.emit('talk'); scene.cue(e.pid, { kind: 'speech', icon: 'phone', duration: 2.4 }); toast(`☎ ${e.name}: ${bark(G.call?.[e.kind])}${e.cash ? ` (ได้ของขวัญ +${baht(e.cash)} บ.)` : e.food ? ` (ส่งของกินมา +${e.food} มื้อ)` : ''}`); }
+      else if (e.type === 'callMissed') toast(`ไม่ได้รับสาย ${e.name} ไว้โทรกลับก็ได้`);
+      else if (e.type === 'dropKnock') { foley.emit('visitor.arrive'); scene.say(e.id, 'ก๊อกๆ', '#2f6b66'); }
+      else if (e.type === 'dropDeclined') { foley.emit('talk'); scene.say(e.id, 'ไว้วันหลังนะ', '#5c72b8'); toast(`บอก ${e.name} ว่าไม่สะดวกแล้ว (−${e.bond})`); }
+      else if (e.type === 'dropGone') toast(`${e.name} รอไม่ไหว กลับไปก่อน`);
+      else if (e.type === 'rideHome') { foley.emit('visitor.arrive'); toast(e.kid ? `${e.name} นั่งรถโรงเรียนมาเล่นด้วย` : `${e.name} ติดรถกลับมาเที่ยวบ้านด้วย`); }
+      else if (e.type === 'studyPal') toast(`ทำการบ้านกับ ${e.name} เสร็จแล้ว สนุกขึ้นเยอะ`);
+      else if (e.type === 'duo') { const o = data.actions[e.action]; scene.cue(e.id, { kind: 'speech', icon: o?.icon || 'chat', duration: 2 }); if (e.best) scene.cue(e.mateId, { kind: 'speech', icon: 'star', duration: 2 }); }
+      else if (e.type === 'cheer') { foley.emit('memory'); scene.say(e.id, '555', '#1f6a45'); scene.say(e.mateId, '555', '#1f6a45'); toast(`${e.name} กับ ${e.mate} หัวเราะลั่น บ้านครึกครื้นขึ้น`); }
+      else if (e.type === 'row') { foley.emit('need.warn'); for (const id of [e.id, e.mateId]) scene.cue(id, { kind: 'alert', icon: 'fire', duration: 3 }); toast(`${e.name} กับ ${e.mate} ทะเลาะกันกลางบ้าน!`, true); }
+      else if (e.type === 'rowEnd') { foley.emit(e.calm ? 'memory' : 'need.warn'); toast(e.calm ? `ห้ามทัพสำเร็จ ${e.name}${e.mate ? ` กับ ${e.mate}` : ''} ใจเย็นลงแล้ว` : `${e.name} กับ ${e.mate} เลิกเถียงกันแบบหน้าบึ้ง`, !e.calm); }
+      else if (e.type === 'guestComfort') { scene.cue(e.id, { kind: 'speech', icon: 'heart', duration: 2.4 }); toast(`${e.name} เห็นหน้าเศร้า เลยเข้ามากอดปลอบ`); }
+      else if (e.type === 'guestDishes') { scene.say(e.id, bark(G.dishes), '#1f6a45'); }
+      else if (e.type === 'guestYuck') { foley.emit('need.warn'); scene.cue(e.id, { kind: 'thought', icon: 'frown', duration: 2.6 }); scene.say(e.id, bark(G.yuck), '#a42c22'); }
+      else if (e.type === 'guestKick') { scene.cue(e.id, { kind: 'alert', icon: 'frown', duration: 2.6 }); toast(`${e.name} อารมณ์เสีย เดินไปเตะฟลามิงโก้`, true); }
+      else if (e.type === 'guestGlare') { scene.cue(e.id, { kind: 'alert', icon: 'frown', duration: 3 }); scene.say(e.id, 'ฮึ!', '#a42c22'); }
+      else if (e.type === 'guestRefuse') toast(`${e.name}: ${bark(G.refuse)}`, true);
+      else if (e.type === 'jokeFlop') scene.say(e.id, bark(G.flop), '#a42c22');
+      else if (e.type === 'giftGiven') { foley.emit('memory'); scene.cue(e.id, { kind: 'speech', icon: 'gift', duration: 2.4 }); toast(`${e.name} ปลื้มของฝากมาก`); }
+      else if (e.type === 'forgiven') { foley.emit('talk'); toast(`${e.name} หายโกรธแล้ว ชวนมาบ้านได้`); }
+      else if (e.type === 'partnerJealous') { foley.emit('object.broken'); scene.cue(e.id, { kind: 'alert', icon: 'frown', duration: 3 }); toast(`${e.name} เห็นเราจีบ ${e.target} เลยหึงแล้วเดินออกไป!`, true); }
+      else if (e.type === 'goodNews') toast(`${e.name} เล่าเรื่องปาร์ตี้ให้ ${e.to} ฟัง สนิทกับเราขึ้นนิดหน่อย`);
+      else if (e.type === 'gossip') { foley.emit('need.warn'); toast(`${e.name} เอาเรื่องเมื่อวานไปเล่าที่บ้าน ความสัมพันธ์ลดลง ${e.bond}`, true); }
       else if (e.type === 'guestStay') { foley.emit('talk'); toast(`${e.name} ค้างคืนนี้ พรุ่งนี้เช้าค่อยกลับ`); }
       else if (e.type === 'guestMess') { const o = sim.obj(e.obj); if (o) scene.pop('เลอะ', o.x + .5, o.y + .5, '#a42c22'); }
       else if (e.type === 'mealCall') foley.emit('visitor.arrive');

@@ -272,6 +272,7 @@ test('social -100..+100 tiers, enemy fight, propose rejection, and marriage move
   assert.ok(s.drain().some(e => e.type === 'fightResult'));
   assert.ok(!s.s.visitor || s.s.visitor.leaving, 'a guest who was hit goes home at once');
   s.s.visitor = null; s.s.neighbors.mali.bond = 50;
+  assert.equal(s.inviteVisitor('mali').ok, false, 'still angry after the fight'); s.s.neighbors.mali.tags = [];
   assert.equal(s.inviteVisitor('mali').ok, true);
   s.advance(25);
   // propose rejected if bond < 100

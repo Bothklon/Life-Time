@@ -62,10 +62,19 @@
     "lateAdult": 1350, "lateChild": 1200, "partyEnd": 1500, "leaveMax": 30, "fade": 2, "toiletBelow": 35, "hungerBelow": 40, "fridgeBelow": 25, "fullAt": 85,
     "walks": [2, 4], "walkFrom": 480, "walkTo": 1200, "walkRest": 30, "strollPace": 0.55, "linger": 30,
     "wagonFrom": 600, "wagonTo": 690, "wagonWait": 90, "knockEvery": 30, "wagonBond": [5, 10], "wagonSnacks": 3, "wagonLeft": 2,
-    "roomEvery": 45, "niceRoom": 40, "great": 20, "greatBond": 6, "badBond": 5, "earlyLeaveBond": 3, "stormAt": 20, "tagDays": 14,
-    "score": { "eat": { "n": 8, "max": 2 }, "chatGreat": { "n": 6, "max": 3 }, "chat": { "n": 3, "max": 4 }, "group": { "n": 6, "max": 2 }, "room": { "n": 4, "max": 3 }, "fun": { "n": 2, "max": 3 }, "rude": { "n": -9, "max": 4 }, "hungry": { "n": -7, "max": 1 }, "bladder": { "n": -7, "max": 1 }, "noToilet": { "n": -9, "max": 1 }, "dirty": { "n": -6, "max": 2 }, "drab": { "n": -3, "max": 1 } },
+    "roomEvery": 45, "niceRoom": 40, "great": 20, "greatBond": 6, "badBond": 5, "badHost": -10, "earlyLeaveBond": 3, "stormAt": 20, "tiredEarly": 45, "splashOdds": 0.4,
+    "score": { "eat": { "n": 8, "max": 2 }, "chatGreat": { "n": 6, "max": 3 }, "chat": { "n": 3, "max": 4 }, "group": { "n": 6, "max": 2 }, "room": { "n": 4, "max": 3 }, "fun": { "n": 2, "max": 3 }, "rude": { "n": -9, "max": 4 }, "hungry": { "n": -7, "max": 1 }, "bladder": { "n": -7, "max": 1 }, "noToilet": { "n": -9, "max": 1 }, "dirty": { "n": -6, "max": 2 }, "drab": { "n": -3, "max": 1 }, "mingle": { "n": 2, "max": 4 }, "cheer": { "n": 3, "max": 2 }, "calm": { "n": 5, "max": 1 }, "row": { "n": -8, "max": 1 }, "gift": { "n": 5, "max": 1 } },
     "allow": { "use_toilet": "self", "wash": "self", "soak_tub": "self", "swim": "self", "splash_pool": "self", "dive_pool": "self", "take_plate": "self", "eat": "self", "watch": "self", "watch_tv": "self", "dance": "self", "play_pinball": "self", "play_pool": "self", "play_chess": "self", "play_bball": "self", "play_piano": "self", "read": "self", "relax": "self", "admire": "self", "watch_fish": "self", "warm_fire": "self", "kick_flamingo": "self", "play_dollhouse": "self", "play_toys": "child", "shower": "close", "take_bath": "close", "nap": "close", "snack": "hungry", "leftover": "hungry", "clean": "neat", "clear_spoiled": "neat", "sleep": "stay" },
     "play": { "watch": ["playful", 1], "watch_tv": ["active", -1], "dance": ["active", 1], "play_pinball": ["playful", 1], "play_pool": ["outgoing", 1], "play_chess": ["playful", -1], "play_bball": ["active", 1], "swim": ["active", 1], "splash_pool": ["playful", 1], "dive_pool": ["active", 1], "soak_tub": ["active", -1], "play_piano": ["outgoing", 1], "read": ["outgoing", -1], "relax": ["active", -1], "nap": ["active", -1], "admire": ["playful", -1], "watch_fish": ["nice", 1], "warm_fire": ["nice", 1], "kick_flamingo": ["nice", -1], "play_toys": ["playful", 1], "play_dollhouse": ["playful", 1] }
+  },
+  "street": {
+    "tags": { "great_visit": 4, "bad_host": 3, "slapped_or_fought": 5, "caught_cheating": 7, "party_legend": 6, "heard_promotion": 3, "got_gift": 4, "heard_scandal": 3 },
+    "badHostRefuse": 0.5, "warmPlus": 0.15, "refuse": 0.2, "shyRefuse": 0.25, "giftEase": 0.15, "jokeFlop": 0.35, "legendBond": 3, "partnerBond": 15, "sorryCost": 80, "sorryBond": 6,
+    "gossipFrom": 480, "gossipChance": 0.4, "gossipBond": 5,
+    "callFrom": 1020, "callTo": 1260, "callAfter": 2, "callChance": 0.6, "callBond": 4, "ringMin": 30, "giftChance": 0.4, "giftCash": [60, 180], "luxury": 20000,
+    "dropBond": 65, "dropChance": 0.35, "dropWait": 60, "notNowBond": 2, "workRide": 0.17, "workRideChatty": 0.3, "schoolRide": 0.25,
+    "quiet": 20, "duoEvery": 45, "duoBase": 0.1, "duoOut": 0.03, "roomReach": 9, "feudChance": 0.35, "rowMin": 40, "crossBelow": 40, "sadBelow": 40,
+    "joint": ["dance", "play_chess", "play_pool", "play_pinball", "splash_pool", "swim", "soak_tub", "watch", "watch_tv", "play_bball"]
   },
   "jobMarket": { "paperMin": 480, "newspaper": 1, "computer": 3 },
   "build": { "startingFund": 20000, "emptyLotMoney": 15000, "wall": 35, "wallRefund": 25, "door": 90, "archway": 70, "window": 65, "floor": 15, "wallPaint": 15, "windowDecor": 3, "pool": 80, "poolRefund": 50 },

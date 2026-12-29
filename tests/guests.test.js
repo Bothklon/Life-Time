@@ -8,7 +8,7 @@ import { decide, mayUse, startWalk, startWagon, wagonTeam } from '../src/logic/g
 const load = n => JSON.parse(readFileSync(new URL(`../data/${n}.json`, import.meta.url)));
 const data = Object.fromEntries(['actions', 'balance', 'catalog', 'home', 'people', 'memories', 'narrative', 'goals'].map(n => [n, load(n)]));
 const make = (seed = 1, over = {}) => { const s = new Sim(data, { ...freshState(data, undefined, seed), ...over }); s.s.life.wagon = 'done'; return s; };
-const quiet = s => { s.s.nextVisitDay = 99; s.s.life.day = s.s.day; s.s.life.walks = []; for (const p of s.s.people) p.job = null; };
+const quiet = s => { s.askedAt = 1e9; s.s.nextVisitDay = 99; s.s.life.day = s.s.day; s.s.life.walks = []; for (const p of s.s.people) p.job = null; };
 const fill = p => { for (const k of Object.keys(p.needs)) p.needs[k] = 90; };
 const guest = (s, vid = 'mali') => { assert.equal(s.inviteVisitor(vid).ok, true); const g = s.s.guests.find(q => q.vid === vid); s.advance(20); return g; };
 const run = (s, min, stop = () => false) => { const ev = []; for (let t = 0; t < min && !stop(); t += 1) { s.advance(1); for (const p of s.s.people) if (!p.cur?.action || p.cur.auto) fill(p); ev.push(...s.drain()); } return ev; };

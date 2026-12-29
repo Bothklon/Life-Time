@@ -1,4 +1,4 @@
-// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 9 สถานการณ์พร้อมกัน ภาพหน้าจอเก็บใน shots/
+// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 11 สถานการณ์พร้อมกัน ภาพหน้าจอเก็บใน shots/
 import { mkdirSync } from 'node:fs';
 import { serve } from './serve.mjs';
 import { open, sleep } from './browser.mjs';
@@ -189,6 +189,31 @@ async function guests({ b, J, ok, press, hit, audit, shot }) {
   ok('ข้อความเรื่องแขกครบถ้วน', !(await J('document.querySelector("#toast").textContent')).match(/undefined|NaN|\{/)); await audit('ข้อความแขก');
   await J('life.save()'); await b.send('Page.reload'); await sleep(500); await b.until('window.ready', 20000); await press('[data-act=resume]'); await sleep(300); ok('โหลดใหม่แล้วไม่มีแขกค้างในเซฟ', await J('life.sim.s.guests.length===0'));
 }
+// เพื่อนบ้านเป็นคน: โทรหา แวะมาเอง ทะเลาะกัน จำเรื่องเก่า และเล่นกันเอง
+async function street({ b, J, ok, press, audit, shot }) {
+  await press('[data-v="0"]'); await J('(()=>{const s=life.sim;s.s.life.wagon="done";s.s.nextVisitDay=99;Object.assign(s.s.life,{day:99,dropDay:99,callDay:99,calls:[],drop:null});s.s.guests.length=0;s.s.min=660;Math.random=()=>.99})()');
+  const calm = () => J('(()=>{const s=life.sim;for(const p of [...s.s.people,...s.s.guests])for(const k in p.needs)p.needs[k]=88;for(const p of s.s.people){p.auto=false;p.job=null}s.s.npcs.length=0;s.askedAt=1e9})()');
+  const run = (cond, max = 200) => J(`(()=>{const s=life.sim;for(let i=0;i<${max}*4;i++){if(${cond})return true;s.advance(.25);}return Boolean(${cond})})()`), bond = v => J(`life.sim.neighborBond("${v}")`);
+  const toastIs = async (re, what) => { await b.until(`${re}.test(document.querySelector("#toast").textContent)`, 5000).catch(() => 0); const t = await J('document.querySelector("#toast").textContent'); ok(what, new RegExp(re.slice(1, -1)).test(t) && !/undefined|NaN|\{/.test(t), t); };
+  await calm(); await J('Object.assign(life.sim.s.neighbors.mek,{bond:70,lastContactDay:0});life.sim.s.life.calls=[{vid:"mek",kind:"miss",at:0}]');
+  await J('(async()=>{const G=await import("./src/logic/guests.js");life.sim.s.life.calls[0].at=G.now(life.sim.s)})()'); ok('โทรศัพท์ดัง', await run('s.ring', 5)); await sleep(700); await audit('มีสายเข้า'); await shot('ring');
+  await press('[data-act=answerCall]'); await toastIs('/เมฆ/', 'รับสายแล้วมีข้อความ'); ok('รับสายแล้วสนิทขึ้น 4', await bond('mek') === 74); await sleep(300); ok('ปุ่มรับสายหายไป', !await J('Boolean(document.querySelector("[data-act=answerCall]"))'));
+  const drop = () => J('(async()=>{const S=await import("./src/logic/street.js");life.sim.s.guests.length=0;return Boolean(S.startDrop(life.sim,"mek"))})()');
+  ok('เพื่อนสนิทแวะมา', await drop()); ok('ยืนรอหน้าประตู', await run('s.s.guests[0]?.ready', 60)); await run('false', 1); await sleep(700); await audit('เพื่อนแวะมาหา'); await shot('drop');
+  await J('life.sim.ring={vid:"nina",name:"นีน่า",kind:"miss",left:30}'); await sleep(700); ok('สองเรื่องพร้อมกันเห็นครบ', await J('[...document.querySelectorAll(".alert-pill")].length===3&&[...document.querySelectorAll(".alert-pill")].every(e=>{const r=e.getBoundingClientRect(),q=document.querySelector(".alert-strip").getBoundingClientRect();return r.right<=innerWidth&&r.bottom<=q.bottom+1})')); await audit('สองเรื่องพร้อมกัน'); await shot('two'); await J('life.sim.ring=null'); await sleep(400);
+  const b0 = await bond('mek'); await press('.pill-pair [data-k=ask_leave]'); await sleep(400); ok('บอกไม่สะดวก ลดนิดเดียว', await bond('mek') === b0 - 2 && await J('life.sim.s.guests[0]?.leaving===true')); await toastIs('/เมฆ/', 'มีข้อความตอนไม่สะดวก');
+  await drop(); await run('s.s.guests[0]?.ready', 60); await sleep(600); await press('.pill-pair [data-k=invite_in]'); ok('เชิญเข้าบ้านได้เลย', await J('life.sim.s.guests[0]?.mode==="visit"'));
+  await J(`(async()=>{const s=life.sim,S=await import("./src/logic/street.js");s.s.guests.length=0;for(const v of ["pim","khao","nina"]){s.s.neighbors[v].bond=50;s.inviteVisitor(v)}const g=s.s.guests;g.forEach((q,i)=>{q.cur=null;q.fade=1;q.score=0;q.x=[4,6,5][i];q.y=[5,5,7][i]});window.rowOk=S.startRow(s,g[0],g[1])})()`);
+  await calm(); ok('คู่ปรับทะเลาะกัน', await J('window.rowOk') && await run('s.s.guests[0].cur?.phase==="do"', 20)); await sleep(700); await audit('แขกทะเลาะกัน'); await shot('row'); await press('.alert-pill.is-row[data-k=calm]'); await sleep(500); await audit('กำลังไปห้าม');
+  ok('ห้ามทัพสำเร็จ', await run('!s.s.guests.some(g=>g.row)', 45) && await J('life.sim.s.guests.some(g=>g.marks.calm)')); await sleep(500); ok('ปุ่มทะเลาะหายไป', !await J('Boolean(document.querySelector(".alert-pill.is-row"))'));
+  await J(`(async()=>{const s=life.sim,S=await import("./src/logic/street.js");s.s.guests.length=0;for(const v of ["mali","nina"]){s.s.neighbors[v].bond=50;s.inviteVisitor(v)}const g=s.s.guests;g.forEach((q,i)=>{q.cur=null;q.fade=1;q.x=[4,6][i];q.y=5});S.startDuo(s,g[0],g[1],"joke",15)})()`); await calm(); await run('s.s.guests[0].cur?.phase==="do"&&s.s.guests[0].cur.t>2', 20); await sleep(700); await audit('แขกเล่นกันเอง'); await shot('duo');
+  await J('(()=>{const s=life.sim,n=s.s.neighbors,d=s.s.day;s.s.guests.length=0;s.s.money=500;n.pim.tags=[{tag:"slapped_or_fought",until:d+4}];n.mek.tags=[{tag:"great_visit",until:d+3}];n.khao.tags=[{tag:"bad_host",until:d+2}];n.fah.tags=[{tag:"caught_cheating",until:d+5}]})()');
+  await press('#dock [data-act=neighbors], #hud [data-act=neighbors]'); await sleep(300); await audit('เพื่อนบ้านจำเรื่องเก่า'); await J('document.querySelector("[data-act=sorry]")?.scrollIntoView({block:"center"})'); await sleep(200); await shot('memory'); await press('[data-act=sorry][data-id=pim]'); await sleep(300); ok('ส่งขนมขอโทษแล้วหายโกรธ', await J('!life.sim.s.neighbors.pim.tags.some(t=>t.tag==="slapped_or_fought")&&life.sim.s.money===420&&!document.querySelector("[data-act=sorry]")')); await press('[data-act=shut]');
+  await J('life.sim.inviteVisitor("mek")'); const g = '"' + await J('life.sim.s.guests[0].id') + '"', bad = [];
+  for (const [t, e] of [['callMissed', '{vid:"mek",name:"เมฆ"}'], ...['miss', 'promo', 'wedding', 'baby', 'home'].map((k, i) => ['callDone', `{pid:0,vid:"mek",name:"เมฆ",kind:"${k}",cash:${i % 2 ? 90 : 0},food:${i === 2 ? 2 : 0}}`]), ['dropGone', '{name:"เมฆ"}'], ['rideHome', `{id:${g},pid:0,vid:"mek",name:"เมฆ",kid:false}`], ['rideHome', `{id:${g},pid:0,vid:"boon",name:"บุญ",kid:true}`], ['studyPal', '{pid:0,name:"บุญ"}'], ['cheer', `{id:${g},mateId:${g},name:"มะลิ",mate:"นีน่า"}`], ['row', `{id:${g},mateId:${g},name:"พิม",mate:"ข้าว"}`], ['rowEnd', '{calm:true,name:"พิม",mate:"ข้าว"}'], ['rowEnd', '{calm:false,name:"พิม",mate:"ข้าว"}'], ...['guestComfort', 'guestDishes', 'guestYuck', 'guestKick', 'guestGlare', 'guestRefuse', 'jokeFlop'].map(k => [k, `{id:${g},pid:0,vid:"mek",name:"เมฆ"}`]), ['giftGiven', `{id:${g},vid:"mek",name:"เมฆ"}`], ['forgiven', '{vid:"mek",name:"เมฆ"}'], ['partnerJealous', `{id:${g},vid:"sorn",name:"ศร",target:"ฟ้า"}`], ['goodNews', '{name:"เมฆ",to:"ฟ้า"}'], ['gossip', '{vid:"mek",name:"เมฆ",n:2,bond:5}']]) { await J(`life.sim.emit("${t}",${e})`); await sleep(90); const x = await J('document.body.innerText'); if (/undefined|NaN|\{\w+\}/.test(x)) bad.push(t); }
+  ok('ข้อความเพื่อนบ้านครบถ้วน', !bad.length, bad.join()); await audit('ข้อความเพื่อนบ้าน');
+  await J('life.save()'); await b.send('Page.reload'); await sleep(500); await b.until('window.ready', 20000); await press('[data-act=resume]'); await sleep(300); ok('โหลดใหม่แล้วความทรงจำยังอยู่', await J('life.sim.s.neighbors.fah.tags[0]?.tag==="caught_cheating"&&life.sim.s.guests.length===0&&!life.sim.ring'));
+}
 // ระหว่างแต่งบ้าน: ได้เงินจากขั้นตั้งต้น แล้วกดย้อนกลับ เงินรางวัลต้องไม่หาย
 async function goalBuild({ J, ok, press, hit, at, audit, shot }) {
   await press('[data-act=build]'); await sleep(500); if (await J('Boolean(document.querySelector("#cam .tip"))')) await press('[data-act=camOk]');
@@ -210,6 +235,8 @@ const n = await Promise.all([
   run1('goals360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein('lot_empty'); await goalBuild(t); await goals(t); }),
   run1('guests390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await guests(t); }),
   run1('guests360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await guests(t); }),
+  run1('street390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await street(t); }),
+  run1('street360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await street(t); }),
   run1('desk', { w: 1280, h: 800, dpr: 1 }, u(''), async t => { await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await resume(t); }),
 ]);
 s.close(); const bad = n.reduce((a, b) => a + b, 0); console.log(bad ? `ไม่ผ่าน ${bad} ข้อ` : 'ผ่านทุกข้อ'); process.exit(bad ? 1 : 0);
