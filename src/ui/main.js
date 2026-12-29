@@ -4,7 +4,7 @@ import { createFoley } from '../../core/fx/foley.js';
 import { createPaperAudio } from '../../core/fx/audio.js';
 import { footprint } from '../../core/iso/project.js';
 import P from '../people-data.js';
-import { freshState, MIGRATIONS, OUTFIT_KEYS, sanitize, Sim, toSave, VERSION } from '../logic/sim.js';
+import { calcZodiac, freshState, MIGRATIONS, normalizePersonality, OUTFIT_KEYS, PERSONALITY_AXES, sanitize, Sim, toSave, VERSION } from '../logic/sim.js';
 import { drawModel, frame } from '../render/kit.js';
 import { model, MODELS } from '../render/furniture.js';
 import { lookKey, portrait } from '../render/doll.js';
@@ -137,10 +137,13 @@ async function main() {
           : 'ถึงตำแหน่งสูงสุดแล้ว ★ (มีโอกาสย้ายสายงานอัตโนมัติ)';
     const shiftText = J ? `${clockText(J.start ?? 540)}–${clockText(J.end ?? 960)} · ${baht(sim.jobPay(p.job.id, p.job.level))} บ.` : '';
     const spouseName = p.spouse !== null && p.spouse !== undefined ? sim.person(p.spouse)?.name : '';
+    const zInfo = data.people.zodiacs?.[p.zodiac];
+    const perLine = (data.people.personalityAxes || []).map(ax => `${ax.name} ${p.personality?.[ax.id] ?? 5}`).join(' · ');
     showTray(`<div class="head"><h2>${esc(p.name)} · ${sim.moodName(p)}</h2>${isChild ? `<span class="grade-badge ${gradeCls}">เกรด ${grade}</span>` : `<button class="fit" data-act="jobs" ${p.away ? 'disabled' : ''}>${icon('bag', 18)}<span>${p.job ? 'เปลี่ยนงาน' : 'สมัครงาน'}</span></button>`}<button class="fit" data-act="wardrobe">${icon('hanger', 18)}<span>แต่งตัว</span></button><button class="sq" data-act="close" aria-label="ปิด">${icon('close')}</button></div>
       ${data.balance.needs.map(n => `<div class="need"><span>${n.name}</span><i><u style="width:${Math.round(p.needs[n.id])}%;background:${n.color}"></u></i><span>${Math.round(p.needs[n.id])}</span></div>`).join('')}
       <p class="note">${isChild ? '' : p.job ? `${esc(sim.jobTitle(p))} (ขั้น ${p.job.level} · ${shiftText} · งาน ${Math.round(p.job.xp)}%) · ` : ''}${esc(promoNote)}</p>
-      <div class="facts"><div><span>${isChild ? 'วัยเรียน' : 'สายงาน'}</span><b>${isChild ? `เกรด ${grade}` : (J ? J.name : 'ว่างงาน')}</b></div><div><span>ความสวยห้อง</span><b>${sim.roomScoreAt(p.x, p.y)}% (+${Math.round((sim.roomScoreAt(p.x, p.y) / 100) * (data.balance.roomScore?.moodBonus ?? 12))})</b></div><div><span>เพื่อนสนิท</span><b>${sim.familyFriends()} คน</b></div>${spouseName ? `<div><span>คู่สมรส</span><b>${esc(spouseName)} ♥</b></div>` : ''}<div><span>นิสัย</span><b>${data.people.traits[p.trait].name}</b></div><div><span>${sim.bondName()}</span><b>${Math.round(sim.s.bond)}</b></div>${Object.entries(data.balance.skills).map(([k, n]) => `<div><span>${n}</span><b>${Math.floor(p.skills[k])}</b></div>`).join('')}</div>`);
+      <p class="note">${zInfo ? `ราศี${esc(zInfo.name)} · ` : ''}${esc(perLine)}</p>
+      <div class="facts"><div><span>${isChild ? 'วัยเรียน' : 'สายงาน'}</span><b>${isChild ? `เกรด ${grade}` : (J ? J.name : 'ว่างงาน')}</b></div><div><span>ความสวยห้อง</span><b>${sim.roomScoreAt(p.x, p.y)}% (+${Math.round((sim.roomScoreAt(p.x, p.y) / 100) * (data.balance.roomScore?.moodBonus ?? 12))})</b></div><div><span>เพื่อนสนิท</span><b>${sim.familyFriends()} คน</b></div>${spouseName ? `<div><span>คู่สมรส</span><b>${esc(spouseName)} ♥</b></div>` : ''}<div><span>ราศี</span><b>${esc(zInfo?.name || 'เมษ')}</b></div><div><span>${sim.bondName()}</span><b>${Math.round(sim.s.bond)}</b></div>${Object.entries(data.balance.skills).map(([k, n]) => `<div><span>${n}</span><b>${Math.floor(p.skills[k])}</b></div>`).join('')}</div>`);
   }
 
   // ---- decorating ----
@@ -188,26 +191,74 @@ async function main() {
   const open = html => { sheet.innerHTML = `<div class="page">${html}</div>`; if (!sheet.open) sheet.showModal(); };
   const head = t => `<div class="head"><h2>${t}</h2><button class="sq" data-act="shut" aria-label="ปิด">${icon('close')}</button></div>`;
   function title() {
-    open(`<div class="title"><div class="pair"><canvas></canvas><canvas></canvas></div><h1>Life Time</h1><p>สองคน หนึ่งบ้านกระดาษ<br>กับเรื่องเล็กๆ ที่ต้องทำทุกวัน</p>${saved ? `<button class="main" data-act="resume">เล่นต่อ วันที่ ${sim.s.day}</button><button data-act="new">เริ่มบ้านใหม่</button>` : '<button class="main" data-act="new">เลือกคนเข้าบ้าน</button>'}</div>`);
-    [...sheet.querySelectorAll('canvas')].forEach((c, i) => portrait(c, sim.person(i).look, true));
+    const shown = sim.s.people.slice(0, 2);
+    open(`<div class="title"><div class="pair">${shown.map(() => '<canvas></canvas>').join('')}</div><h1>Life Time</h1><p>${saved ? `ครอบครัว${esc(sim.s.familyName || 'บ้านกระดาษ')}<br>วันที่ ${sim.s.day} · สมาชิก ${sim.s.people.length} คน` : 'สร้างครอบครัวในบ้านกระดาษ<br>กับเรื่องเล็กๆ ที่ต้องทำทุกวัน'}</p>${saved ? `<button class="main" data-act="resume">เล่นต่อ วันที่ ${sim.s.day}</button><button data-act="new">เริ่มบ้านใหม่</button>` : '<button class="main" data-act="new">สร้างครอบครัว</button>'}</div>`);
+    [...sheet.querySelectorAll('canvas')].forEach((c, i) => portrait(c, shown[i].look, true));
   }
   let draft = null, closet = null;
   const labelsOf = k => data.people.wardrobe?.labels?.[k] || data.people.looks[k];
   const freeIdx = k => data.people.looks[k].map((_, i) => i).filter(i => sim.clothPrice(k, i) === 0);
   const pickRow = (k, label, list, dots, onlyFree = false) => `<fieldset><legend>${label}</legend><div class="pick">${list.map((v, i) => (onlyFree && sim.clothPrice(k, i) > 0) ? '' : `<button data-act="look" data-k="${k}" data-i="${i}" aria-pressed="${draft.list[draft.i].look[k] === i}" aria-label="${label} ${dots ? i + 1 : v}" ${dots ? `class="dot" style="background-color:${v}"` : ''}>${dots ? '' : v}</button>`).join('')}</div></fieldset>`;
+  const presetMatch = (look, presets, keys) => {
+    const idx = (presets || []).findIndex(pr => keys.every(k => look[k] === pr[k]));
+    return idx >= 0 ? idx : 0;
+  };
   function creator() {
-    const p = draft.list[draft.i], L = data.people.looks, top = sheet.querySelector('.page')?.scrollTop || 0;
-    open(`<h2>ใครจะย้ายเข้ามา</h2><div class="who">${draft.list.map((r, i) => `<button data-act="edit" data-i="${i}" aria-pressed="${i === draft.i}">${esc(r.name) || `คนที่ ${i + 1}`}</button>`).join('')}</div>
+    const top = sheet.querySelector('.page')?.scrollTop || 0;
+    const maxPts = data.people.personalityPoints ?? 25, maxPeople = data.balance.householdMax ?? 4;
+    const zods = data.people.zodiacs || {}, axes = data.people.personalityAxes || [];
+    if (draft.step === 0) {
+      const hasAdult = draft.list.some(r => r.age !== 'child');
+      open(`<h2>สร้างครอบครัวใหม่</h2>
+        <fieldset><legend>นามสกุลครอบครัว</legend><input id="famName" class="fam-input" maxlength="18" value="${esc(draft.familyName)}" placeholder="เช่น บ้านกระดาษ" autocomplete="off"></fieldset>
+        <fieldset><legend>เรื่องราวของบ้าน (ไม่บังคับ)</legend><input id="famBio" class="fam-input" maxlength="80" value="${esc(draft.familyBio)}" placeholder="บันทึกสั้นๆ ของบ้านนี้..." autocomplete="off"></fieldset>
+        <fieldset><legend>โหมดการเล่น</legend><div class="pick">
+          <button class="wide" data-act="cPreset" data-k="cozy" aria-pressed="${draft.preset !== 'classic'}">โหมดอบอุ่น (Cozy)<small>กู้ภัยช่วยเมื่อวิกฤต · เลือกงานติดตัวได้</small></button>
+          <button class="wide" data-act="cPreset" data-k="classic" aria-pressed="${draft.preset === 'classic'}">โหมดคลาสสิก (The Sims 1)<small>เริ่มว่างงานหางานเอง · ยมทูต · โรงเรียนทหาร</small></button>
+        </div></fieldset>
+        <fieldset><legend>สมาชิกในบ้าน (${draft.list.length}/${maxPeople} คน)</legend>
+          <div class="fam-list">${draft.list.map((r, i) => {
+            const zId = calcZodiac(data, r.personality), zName = zods[zId]?.name || 'เมษ';
+            return `<div class="fam-card"><canvas data-fam="${i}" width="48" height="48"></canvas><div><b>${esc(r.name) || `สมาชิก ${i + 1}`}</b><small>${r.age === 'child' ? 'เด็ก' : 'ผู้ใหญ่'} · ราศี${esc(zName)}</small></div><div class="fam-acts"><button data-act="cEdit" data-i="${i}">แต่งตัว</button>${draft.list.length > 1 ? `<button class="sq" data-act="cDel" data-i="${i}" aria-label="ลบสมาชิก">${icon('trash', 18)}</button>` : ''}</div></div>`;
+          }).join('')}</div>
+          ${draft.list.length < maxPeople ? `<button style="width:100%;margin-top:8px" data-act="cAdd">${icon('plus', 18)} เพิ่มสมาชิก</button>` : ''}
+        </fieldset>
+        ${hasAdult ? '' : '<p class="note bad" style="margin-top:8px">ต้องมีผู้ใหญ่อย่างน้อย 1 คนนะ ถึงจะย้ายเข้าบ้านได้</p>'}
+        <div class="foot"><button class="main" data-act="movein" ${hasAdult ? '' : 'disabled'}>ย้ายเข้าบ้าน (${draft.list.length} คน)</button></div>`);
+      for (const c of sheet.querySelectorAll('canvas[data-fam]')) { const r = draft.list[+c.dataset.fam]; if (r) portrait(c, r.look); }
+      sheet.querySelector('.page').scrollTop = top;
+      return;
+    }
+    const p = draft.list[draft.i], L = data.people.looks;
+    p.personality = normalizePersonality(data, p.personality, p.trait);
+    const usedPts = PERSONALITY_AXES.reduce((a, k) => a + (p.personality[k] ?? 0), 0), leftPts = Math.max(0, maxPts - usedPts);
+    const zId = calcZodiac(data, p.personality), zInfo = zods[zId] || { name: 'เมษ', note: '' };
+    const heads = data.people.headPresets || [], bodies = data.people.bodyPresets || [];
+    const hi = p.headIdx ?? presetMatch(p.look, heads, ['hair', 'hairColor', 'hat']);
+    const bi = p.bodyIdx ?? presetMatch(p.look, bodies, ['top', 'topColor', 'bottom', 'bottomColor']);
+    const tabHtml = draft.tab === 'traits'
+      ? `<div class="zodiac-stamp">${icon(zId, 28)}<div><b>ราศี${esc(zInfo.name)} · เหลือ ${leftPts}/${maxPts} แต้ม</b><small>${esc(zInfo.note)}</small></div></div>
+         <div class="pts-bar">${axes.map(ax => {
+           const v = p.personality[ax.id] ?? 5;
+           return `<div class="axis-row"><div class="axis-top"><b>${esc(ax.name)} (${v}/10)</b><small>${esc(ax.low)} ↔ ${esc(ax.high)}</small></div><div class="axis-ctrl"><button class="sq" data-act="cAxis" data-k="${ax.id}" data-d="-1" ${v <= 0 ? 'disabled' : ''} aria-label="ลด${ax.name}">${icon('minus', 18)}</button><div class="pips">${Array.from({ length: 10 }, (_, j) => `<i class="${j < v ? (v >= 7 ? 'on hi' : 'on') : ''}"></i>`).join('')}</div><button class="sq" data-act="cAxis" data-k="${ax.id}" data-d="1" ${v >= 10 || leftPts <= 0 ? 'disabled' : ''} aria-label="เพิ่ม${ax.name}">${icon('plus', 18)}</button></div></div>`;
+         }).join('')}</div>
+         <fieldset><legend>เลือกราศีด่วน (แจกแต้มตั้งต้น 25 แต้ม)</legend><div class="zodiac-grid">${Object.entries(zods).map(([id, z]) => `<button data-act="cZodiac" data-k="${id}" aria-pressed="${zId === id}">${icon(id, 18)}<span>${esc(z.name)}</span></button>`).join('')}</div></fieldset>
+         ${p.age === 'child'
+           ? '<p class="note" style="margin-top:10px">วัยเด็ก: ไปโรงเรียนและทำการบ้านทุกวันธรรมดา</p>'
+           : draft.preset === 'classic'
+             ? '<p class="note" style="margin-top:10px">โหมดคลาสสิก: เริ่มแบบว่างงาน หาสมัครเองจากหนังสือพิมพ์หรือคอมพิวเตอร์ในบ้าน</p>'
+             : `<fieldset><legend>งานตั้งต้น (โหมดอบอุ่น)</legend><div class="pick">${Object.entries(data.people.jobs).map(([k, t]) => { const p0 = Array.isArray(t.pay) ? t.pay[0] : t.pay, pMax = Array.isArray(t.pay) ? t.pay[t.pay.length - 1] : t.pay; return `<button class="wide" data-act="job" data-k="${k}" aria-pressed="${p.job === k}">${t.name}<small>${clockText(t.start ?? 540)}–${clockText(t.end ?? 960)} · ${p0}→${baht(pMax)} บ.</small></button>`; }).join('')}</div></fieldset>`}`
+      : `<fieldset><legend>วัย</legend><div class="slots"><button data-act="cAge" data-k="adult" aria-pressed="${p.age !== 'child'}">ผู้ใหญ่</button><button data-act="cAge" data-k="child" aria-pressed="${p.age === 'child'}">เด็ก</button></div></fieldset>
+         <fieldset><legend>เพศ</legend><div class="slots"><button data-act="cGender" data-k="f" aria-pressed="${p.gender === 'f'}">หญิง</button><button data-act="cGender" data-k="m" aria-pressed="${p.gender === 'm'}">ชาย</button><button data-act="cGender" data-k="n" aria-pressed="${p.gender !== 'f' && p.gender !== 'm'}">ไม่ระบุ</button></div></fieldset>
+         ${pickRow('skin', 'สีผิว', L.skin, true)}
+         <fieldset><legend>หัว (ทรงผม & ของติดผม)</legend><div class="stepper"><button class="sq" data-act="cHead" data-d="-1" aria-label="หัวก่อนหน้า">${icon('prev', 18)}</button><span>${esc(heads[hi]?.name || 'แบบที่ 1')}</span><button class="sq" data-act="cHead" data-d="1" aria-label="หัวถัดไป">${icon('next', 18)}</button></div></fieldset>
+         <fieldset><legend>ชุดสำเร็จรูป</legend><div class="stepper"><button class="sq" data-act="cBody" data-d="-1" aria-label="ชุดก่อนหน้า">${icon('prev', 18)}</button><span>${esc(bodies[bi]?.name || 'แบบที่ 1')}</span><button class="sq" data-act="cBody" data-d="1" aria-label="ชุดถัดไป">${icon('next', 18)}</button></div></fieldset>
+         <p class="note" style="margin-top:8px">ปรับเสื้อ กางเกง หมวก รองเท้าแยกชิ้นได้ละเอียดในตู้เสื้อผ้าในบ้าน</p>`;
+    open(`<div class="head"><h2>แต่งตัวละคร (${draft.i + 1}/${draft.list.length})</h2><button data-act="cBack">หน้าครอบครัว</button></div>
       <div class="make"><canvas></canvas><div><label for="nm"><b>ชื่อ</b></label><input id="nm" maxlength="14" value="${esc(p.name)}" autocomplete="off"><div class="row" style="margin-top:10px"><button data-act="dice" style="flex:1">สุ่มชุด</button><button data-act="cFlip" aria-label="พลิกหน้าหลัง">${draft.back ? 'หันหน้า' : 'หันหลัง'}</button></div></div></div>
-      ${pickRow('hair', 'ทรงผม', labelsOf('hair'))}${pickRow('hairColor', 'สีผม', L.hairColor, true)}${pickRow('skin', 'สีผิว', L.skin, true)}
-      ${pickRow('hat', 'หมวกและของติดผม', labelsOf('hat'), false, true)}
-      ${pickRow('top', 'เสื้อ', labelsOf('top'), false, true)}${pickRow('topColor', 'สีเสื้อ', L.topColor, true)}
-      ${pickRow('bottom', 'ท่อนล่าง', labelsOf('bottom'), false, true)}${pickRow('bottomColor', 'สีท่อนล่าง', L.bottomColor, true)}
-      ${pickRow('shoes', 'รองเท้า', labelsOf('shoes'), false, true)}${pickRow('shoeColor', 'สีรองเท้า', L.shoeColor, true)}
-      <fieldset><legend>นิสัย</legend><div class="pick">${Object.entries(data.people.traits).map(([k, t]) => `<button class="wide" data-act="trait" data-k="${k}" aria-pressed="${p.trait === k}">${t.name}<small>${t.note}</small></button>`).join('')}</div></fieldset>
-      <fieldset><legend>งาน</legend><div class="pick">${Object.entries(data.people.jobs).map(([k, t]) => { const p0 = Array.isArray(t.pay) ? t.pay[0] : t.pay, pMax = Array.isArray(t.pay) ? t.pay[t.pay.length - 1] : t.pay; return `<button class="wide" data-act="job" data-k="${k}" aria-pressed="${p.job === k}">${t.name}<small>${clockText(t.start ?? 540)}–${clockText(t.end ?? 960)} · ${p0}→${baht(pMax)} บ.</small></button>`; }).join('')}</div></fieldset>
-      <fieldset><legend>โหมดการเล่น (ปรับเปลี่ยนได้ภายหลัง)</legend><div class="pick"><button class="wide" data-act="cPreset" data-k="cozy" aria-pressed="${draft.preset !== 'classic'}">โหมดอบอุ่น (Cozy)<small>กู้ภัยช่วยเมื่อวิกฤต · สมัครงานครบ 10 อาชีพได้อิสระ</small></button><button class="wide" data-act="cPreset" data-k="classic" aria-pressed="${draft.preset === 'classic'}">โหมดคลาสสิก (The Sims 1)<small>เปิดครบ ยมทูต · โรงเรียนทหาร · ไฟช็อตตายได้ · ตลาดงานหนังสือพิมพ์/คอมพ์</small></button></div></fieldset>
-      <div class="foot">${draft.i ? '<button data-act="edit" data-i="0">ย้อนกลับ</button><button class="main" data-act="movein">ย้ายเข้าบ้าน</button>' : `<button class="main" data-act="edit" data-i="1">ต่อไป: คนที่ 2</button>`}</div>`);
+      <div class="slots" style="margin-top:10px"><button data-act="cTab" data-k="look" aria-pressed="${draft.tab !== 'traits'}">หน้าตา & ชุด</button><button data-act="cTab" data-k="traits" aria-pressed="${draft.tab === 'traits'}">นิสัย 25 แต้ม & ราศี</button></div>
+      ${tabHtml}
+      <div class="foot"><button class="main" data-act="cBack">บันทึกและกลับหน้าครอบครัว</button></div>`);
     portrait(sheet.querySelector('.make canvas'), p.look, true, { back: draft.back }); sheet.querySelector('.page').scrollTop = top;
   }
   const WTABS = [
@@ -373,18 +424,67 @@ async function main() {
     group: d => { build.group = d.id; buildTray(); tray.querySelector('.shelf').scrollLeft = 0; }, item: d => setGhost({ type: d.id, ...freeSpot(d.id) }), drop: () => setGhost(null), place,
     rotate: () => { const g = build.g; setGhost({ ...g, rot: (g.rot + 1) % 4 }); const n = build.g, [w, h] = footprint(T(n.type).w, T(n.type).d, n.rot); moveGhost(Math.min(n.x, data.home.cols - w), Math.min(n.y, data.home.rows - h)); },
     sell: () => { const id = build.g.id, v = sim.sell(id); setGhost(null); toast(`ขายแล้ว ได้ ${baht(v)}`); events(); save(); },
-    resume: enter, new: () => { draft = { i: 0, back: false, preset: 'cozy', list: structuredClone(data.people.start) }; creator(); },
+    resume: enter, new: () => { draft = { step: 0, tab: 'look', i: 0, back: false, preset: 'cozy', familyName: 'บ้านกระดาษ', familyBio: '', list: structuredClone(data.people.start) }; creator(); },
     cPreset: d => { draft.preset = d.k; creator(); },
+    cEdit: d => { draft.i = +d.i; draft.step = 1; draft.tab = 'look'; draft.back = false; creator(); },
+    cBack: () => { draft.step = 0; creator(); },
+    cTab: d => { draft.tab = d.k; creator(); },
+    cAdd: () => {
+      if (draft.list.length >= (data.balance.householdMax ?? 4)) return;
+      const tpl = structuredClone(data.people.start[draft.list.length % data.people.start.length]);
+      tpl.name = `สมาชิก ${draft.list.length + 1}`;
+      draft.list.push(tpl); draft.i = draft.list.length - 1; draft.step = 1; draft.tab = 'look'; creator();
+    },
+    cDel: d => { if (draft.list.length <= 1) return; draft.list.splice(+d.i, 1); if (draft.i >= draft.list.length) draft.i = 0; creator(); },
+    cAge: d => { const p = draft.list[draft.i]; p.age = d.k === 'child' ? 'child' : 'adult'; if (p.age === 'child') p.job = null; creator(); },
+    cGender: d => { draft.list[draft.i].gender = d.k; creator(); },
+    cHead: d => {
+      const p = draft.list[draft.i], heads = data.people.headPresets || [];
+      if (!heads.length) return;
+      const cur = p.headIdx ?? presetMatch(p.look, heads, ['hair', 'hairColor', 'hat']);
+      const nxt = (cur + +d.d + heads.length) % heads.length;
+      p.headIdx = nxt; Object.assign(p.look, { hair: heads[nxt].hair, hairColor: heads[nxt].hairColor, hat: heads[nxt].hat }); creator();
+    },
+    cBody: d => {
+      const p = draft.list[draft.i], bodies = data.people.bodyPresets || [];
+      if (!bodies.length) return;
+      const cur = p.bodyIdx ?? presetMatch(p.look, bodies, ['top', 'topColor', 'bottom', 'bottomColor']);
+      const nxt = (cur + +d.d + bodies.length) % bodies.length;
+      p.bodyIdx = nxt; const b = bodies[nxt];
+      Object.assign(p.look, { top: b.top, topColor: b.topColor, bottom: b.bottom, bottomColor: b.bottomColor, shoes: b.shoes, shoeColor: b.shoeColor }); creator();
+    },
+    cAxis: d => {
+      const p = draft.list[draft.i], maxPts = data.people.personalityPoints ?? 25;
+      p.personality = normalizePersonality(data, p.personality, p.trait);
+      const used = PERSONALITY_AXES.reduce((a, k) => a + p.personality[k], 0), delta = +d.d, next = p.personality[d.k] + delta;
+      if (next < 0 || next > 10 || (delta > 0 && used >= maxPts)) return;
+      p.personality[d.k] = next; creator();
+    },
+    cZodiac: d => {
+      const z = data.people.zodiacs?.[d.k]; if (!z?.base) return;
+      draft.list[draft.i].personality = { ...z.base }; creator();
+    },
     edit: d => { draft.i = +d.i; sheet.querySelector('.page').scrollTop = 0; creator(); }, cFlip: () => { draft.back = !draft.back; creator(); }, look: d => { draft.list[draft.i].look[d.k] = +d.i; creator(); }, trait: d => { draft.list[draft.i].trait = d.k; creator(); }, job: d => { draft.list[draft.i].job = d.k; creator(); },
-    dice: () => { const l = draft.list[draft.i].look; for (const k in l) { const opts = freeIdx(k); l[k] = opts[Math.floor(Math.random() * opts.length)]; } creator(); },
-    movein: () => { draft.list.forEach((p, i) => { p.name = p.name.trim() || data.people.start[i].name; }); sim = new Sim(data, freshState(data, draft.list, (Date.now() % 1e6) + 1, draft.preset)); sel = 0; speed = 1; warned = {}; scene.reload(sim); enter(); toast(`ย้ายเข้าบ้านแล้ว (${draft.preset === 'classic' ? 'โหมดคลาสสิก' : 'โหมดอบอุ่น'}) แตะของในบ้านเพื่อสั่งงาน`); },
+    dice: () => { const l = draft.list[draft.i].look; for (const k in l) { const opts = freeIdx(k); l[k] = opts[Math.floor(Math.random() * opts.length)]; } delete draft.list[draft.i].headIdx; delete draft.list[draft.i].bodyIdx; creator(); },
+    movein: () => {
+      if (!draft.list.some(r => r.age !== 'child')) return toast('ต้องมีผู้ใหญ่อย่างน้อย 1 คนนะ', true);
+      draft.list.forEach((p, i) => { p.name = (p.name || '').trim() || `สมาชิก ${i + 1}`; });
+      sim = new Sim(data, freshState(data, draft.list, (Date.now() % 1e6) + 1, draft.preset, { familyName: draft.familyName, familyBio: draft.familyBio }));
+      sel = 0; speed = 1; warned = {}; scene.reload(sim); enter();
+      toast(`ครอบครัว${sim.s.familyName}ย้ายเข้าบ้านแล้ว (${draft.preset === 'classic' ? 'โหมดคลาสสิก' : 'โหมดอบอุ่น'})`);
+    },
     quality: d => { scene.quality.setMode(d.k, performance.now()); settings(); }, calm: () => { opts.calm = !opts.calm; saveOpts(); settings(); }, center: () => { scene.home(); sheet.close(); },
     wipe: () => open(`<h2>ลบบ้านนี้จริงไหม</h2><p>ลบวันที่ ${sim.s.day} เงิน ของในบ้าน และสมุดทั้งหมด กู้คืนไม่ได้</p><div class="foot"><button data-act="settings">เก็บไว้</button><button class="main" data-act="wipeYes">ลบเลย</button></div>`),
     wipeYes: () => { wiped = true; store.clear(); location.reload(); },
   };
   addEventListener('pointerdown', () => { held = true; }, true); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { held = false; }, 80), true);
   document.addEventListener('click', e => { held = false; const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; foley.emit('ui.tap'); act[b.dataset.act]?.(b.dataset); refresh(); });
-  sheet.addEventListener('input', e => { if (e.target.id === 'nm') { draft.list[draft.i].name = e.target.value; sheet.querySelector('.who [aria-pressed=true]').textContent = e.target.value || `คนที่ ${draft.i + 1}`; } });
+  sheet.addEventListener('input', e => {
+    if (!draft) return;
+    if (e.target.id === 'nm') draft.list[draft.i].name = e.target.value;
+    else if (e.target.id === 'famName') draft.familyName = e.target.value;
+    else if (e.target.id === 'famBio') draft.familyBio = e.target.value;
+  });
   sheet.addEventListener('cancel', e => { if (!playing) e.preventDefault(); else activeEvent = null; });
   document.addEventListener('keydown', e => { if (!playing || sheet.open || e.target.closest('input')) return; if (e.key === 'Escape') { if (build) { if (build.g) setGhost(null); else endBuild(); } else closeTray(); } else if (e.key.toLowerCase() === 'r' && build?.g) act.rotate(); else if (/^[0-3]$/.test(e.key) && !build) { speed = data.balance.speeds[+e.key]; refresh(); } });
 
@@ -453,6 +553,7 @@ async function main() {
       }
       else if (e.type === 'neighborFriend') { foley.emit('skill.up'); toast(`${e.name} กลายเป็นเพื่อนสนิทของบ้านแล้ว ☺`); }
       else if (e.type === 'neighborEnemy') { foley.emit('need.warn'); toast(`${e.name} กลายเป็นศัตรูกันแล้ว ⚡`, true); }
+      else if (e.type === 'zodiacCompat') { const line = bark(data.narrative?.barks?.zodiac?.[e.compat > 0 ? 'good' : 'bad']); if (line) scene.say(e.pid, e.compat > 0 ? 'ถูกชะตา ★' : 'คลื่นไม่ตรง', e.compat > 0 ? '#2f6b66' : '#a42c22'); }
       else if (e.type === 'fightResult') { foley.emit('object.broken'); toast(`${p.name} ตบตีกับ ${e.name}: ${e.won ? 'ชนะ!' : 'แพ้จนหมดแรง'}`, !e.won); }
       else if (e.type === 'married') { foley.emit('memory'); toast(bark(data.narrative?.barks?.life?.proposeYes, null, { name: p.name, partner: e.name }) || `${p.name} แต่งงานกับ ${e.name} แล้ว! ย้ายเข้ามาอยู่ด้วยกัน ♥`); scene.burst(p.x + .5, p.y + .5, 28); save(); }
       else if (e.type === 'proposeRejected') { foley.emit('need.warn'); toast(`${bark(data.narrative?.barks?.life?.proposeNo, null, { name: e.name }) || `${e.name} ปฏิเสธคำขอแต่งงาน`} (${e.reason})`, true); }

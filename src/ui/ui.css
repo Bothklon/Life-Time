@@ -115,3 +115,29 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .grade-badge.g-a { background: #dcebd8; color: #26593a; }
 .grade-badge.g-c { background: #f8e4b4; color: #6b4308; }
 .grade-badge.g-f { background: #f7cfc4; color: #8c1e16; }
+/* Create-a-Family (Step 0/1), 25-point Personality Bars & Zodiac Stamp */
+.fam-input { width: 100%; min-height: 44px; border: 0; border-bottom: 2px solid var(--line); background: #fffaf0; padding: 6px 10px; font-size: 16px; border-radius: 5px; margin-top: 4px; }
+.fam-list { display: grid; gap: 8px; margin-top: 8px; }
+.fam-card { display: grid; grid-template-columns: 48px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; background: #f3e6ca; border-radius: 7px 10px 6px 9px; box-shadow: inset 1px 1px 0 #fff8ee; }
+.fam-card canvas { width: 48px; height: 48px; border-radius: 6px; background: #cfe0d8; }
+.fam-card b, .fam-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-card small { font-size: 14px; color: var(--soft); }
+.fam-acts { display: flex; gap: 6px; }
+.stepper { display: grid; grid-template-columns: 44px 1fr 44px; gap: 6px; align-items: center; margin-top: 4px; }
+.stepper > span { text-align: center; padding: 6px 8px; background: #fffaf0; border-radius: 6px; font-weight: 600; font-size: 14px; line-height: 1.5; }
+.zodiac-stamp { display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin: 8px 0; background: #f8e4b4 var(--grain); border-radius: 8px 11px 7px 10px; box-shadow: var(--lift), inset 0 0 0 2px var(--gold); }
+.zodiac-stamp .ic { color: var(--navy); }
+.zodiac-stamp b { display: block; font-size: 15px; color: var(--ink); }
+.zodiac-stamp small { display: block; font-size: 14px; color: var(--soft); }
+.pts-bar { display: grid; gap: 8px; margin-top: 8px; }
+.axis-row { padding: 8px 10px; background: #f5ead2; border-radius: 7px; }
+.axis-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
+.axis-top small { font-size: 14px; color: var(--soft); }
+.axis-ctrl { display: grid; grid-template-columns: 44px 1fr 44px; gap: 8px; align-items: center; margin-top: 4px; }
+.pips { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.pips i { display: block; height: 14px; border-radius: 3px; background: #dfd1b5; }
+.pips i.on { background: var(--teal); box-shadow: inset 0 1px 0 #fff8ee66; }
+.pips i.hi { background: var(--coral); }
+.zodiac-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+.zodiac-grid button { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; padding: 4px 6px; }
+.zodiac-grid [aria-pressed=true] { background: var(--navy); color: #fff3d1; }

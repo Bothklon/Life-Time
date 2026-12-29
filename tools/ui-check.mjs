@@ -24,7 +24,7 @@ async function run(name, opt, url, play) {
   const cam = async () => { await J('life.scene.home()'); await sleep(900); };
   const audit = async where => { const r = await J(AUDIT); ok(`หน้าจอ ${where} อ่านได้ กดได้ ไม่ล้น`, !r.length, r.join(' | ')); };
   const shot = f => b.shot(`shots/${name}-${f}.jpg`);
-  const movein = async () => { await press('[data-act=new]'); await audit('สร้างคน'); await press('.foot .main'); await press('.foot .main'); await b.until('!document.querySelector("dialog").open', 4000); await sleep(1000); };
+  const movein = async () => { await press('[data-act=new]'); await audit('สร้างครอบครัว'); await press('[data-act=cEdit]'); await audit('แต่งหน้าตา'); await press('[data-act=cTab][data-k=traits]'); await audit('นิสัย25แต้ม'); await press('[data-act=cBack]'); await press('.foot .main'); await b.until('!document.querySelector("dialog").open', 4000); await sleep(1000); };
   try { await b.until('window.ready', 20000); await play({ b, J, ok, press, hit, at, cam, audit, shot, movein }); ok('ไม่มีข้อผิดพลาดในคอนโซล', !b.errors.length, b.errors.join(' | ')); lines.push(`       ${await J('JSON.stringify(life.scene.stats())')}`); }
   catch (e) { ok('เล่นจนจบ', false, e.message + ' ' + b.errors.join(' | ')); await shot('fail').catch(() => 0); }
   await b.close();

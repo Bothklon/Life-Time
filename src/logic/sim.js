@@ -6,7 +6,38 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const num = (v, d, a = -Infinity, b = Infinity) => (Number.isFinite(v) ? clamp(v, a, b) : d);
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const FRONT = [1, 2, 3, 0]; // object rot -> direction index of its front
-export const VERSION = 11;
+export const VERSION = 12;
+export const PERSONALITY_AXES = ['neat', 'outgoing', 'active', 'playful', 'nice'];
+export function normalizePersonality(data, raw, trait = 'sunny') {
+  const maxPts = data?.people?.personalityPoints ?? 25;
+  const fallback = data?.people?.traitToPersonality?.[trait] || { neat: 5, outgoing: 5, active: 5, playful: 5, nice: 5 };
+  const out = {};
+  for (const k of PERSONALITY_AXES) out[k] = Math.round(num(raw?.[k], fallback[k] ?? 5, 0, 10));
+  let sum = PERSONALITY_AXES.reduce((a, k) => a + out[k], 0);
+  while (sum > maxPts) {
+    const top = PERSONALITY_AXES.reduce((best, k) => (out[k] > out[best] ? k : best), PERSONALITY_AXES[0]);
+    if (out[top] <= 0) break;
+    out[top]--; sum--;
+  }
+  return out;
+}
+export function calcZodiac(data, personality) {
+  const zods = data?.people?.zodiacs;
+  if (!zods) return 'aries';
+  let bestId = 'aries', bestDist = Infinity;
+  for (const [id, z] of Object.entries(zods)) {
+    const d = PERSONALITY_AXES.reduce((acc, k) => acc + Math.abs((personality?.[k] ?? 5) - (z.base?.[k] ?? 5)), 0);
+    if (d < bestDist) { bestDist = d; bestId = id; }
+  }
+  return bestId;
+}
+export function zodiacCompat(data, z1, z2) {
+  const z = data?.people?.zodiacs?.[z1];
+  if (!z || !z2) return 0;
+  if (z.good?.includes(z2)) return 1;
+  if (z.bad?.includes(z2)) return -1;
+  return 0;
+}
 export const OUTFIT_KEYS = ['hat', 'top', 'topColor', 'bottom', 'bottomColor', 'shoes', 'shoeColor'];
 const pickOutfit = look => Object.fromEntries(OUTFIT_KEYS.map(k => [k, look[k] ?? 0]));
 const defaultOutfits = look => ({
@@ -82,6 +113,12 @@ export const MIGRATIONS = {
     if (!raw || typeof raw !== 'object') return raw;
     return { ...raw, rooms: raw.rooms && typeof raw.rooms === 'object' ? raw.rooms : {} };
   },
+  11: raw => {
+    if (!raw || typeof raw !== 'object') return raw;
+    const map = { sunny: { neat: 5, outgoing: 8, active: 4, playful: 4, nice: 4 }, maker: { neat: 6, outgoing: 3, active: 6, playful: 5, nice: 5 }, foodie: { neat: 4, outgoing: 6, active: 4, playful: 6, nice: 5 }, sleepy: { neat: 5, outgoing: 4, active: 2, playful: 6, nice: 8 } };
+    const people = Array.isArray(raw.people) ? raw.people.map(r => (r && typeof r === 'object' ? { ...r, gender: r.gender || 'n', personality: r.personality || map[r.trait] || map.sunny } : r)) : raw.people;
+    return { ...raw, familyName: raw.familyName || 'บ้านกระดาษ', familyBio: raw.familyBio || '', people };
+  },
 };
 
 const defaultNeighbors = data => Object.fromEntries((data.people.visitors || []).map(v => [v.id, { bond: 10, visited: 0, married: false }]));
@@ -92,15 +129,25 @@ const LEGACY_JOB = { bakery: 'military', cards: 'science', florist: 'business', 
 const TRAIT_JOB = { sunny: 'entertainment', maker: 'science', foodie: 'business', sleepy: 'medicine' };
 const inWindow = (min, start, dur) => ((min - start + 1440) % 1440) < dur;
 
-export function freshState(data, people = data.people.start, seed = 7, preset = 'cozy') {
+export function freshState(data, people = data.people.start, seed = 7, preset = 'cozy', familyMeta = {}) {
   const b = data.balance, classic = preset === 'classic';
+  const maxPeople = b.householdMax ?? 4;
+  const list = (Array.isArray(people) && people.length ? people : data.people.start).slice(0, maxPeople);
+  const hasAdult = list.some(p => p.age !== 'child');
   return {
-    seed, day: 1, min: b.startMin, money: b.money, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, memorials: [], doors: defaultDoors(data), rooms: defaultRooms(data), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: data.home.objects.length + 1,
+    seed, day: 1, min: b.startMin, money: b.money, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, memorials: [], doors: defaultDoors(data), rooms: defaultRooms(data), familyName: String(familyMeta.familyName || 'บ้านกระดาษ').trim().slice(0, 18) || 'บ้านกระดาษ', familyBio: String(familyMeta.familyBio || '').trim().slice(0, 80), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: data.home.objects.length + 1,
     objects: data.home.objects.map((o, i) => ({ id: i + 1, ...o, ...(data.catalog.items[o.type].grows ? { grow: 0, wet: 0, sown: false } : {}) })),
-    people: people.map((p, i) => ({
-      id: i, name: p.name, trait: p.trait, age: p.age === 'child' ? 'child' : 'adult', school: p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: p.age === 'child' ? null : (p.job ? { id: p.job, level: 1, xp: 0 } : null), workTone: 'normal', missedWork: 0, spouse: null, x: 4 + i * 2, y: 6, dir: 1,
-      needs: Object.fromEntries(b.needs.map((n, j) => [n.id, 72 - ((i * 9 + j * 7) % 20)])), skills: Object.fromEntries(Object.keys(b.skills).map(s => [s, 0])),
-    })),
+    people: list.map((p, i) => {
+      const age = (!hasAdult && i === 0) ? 'adult' : (p.age === 'child' ? 'child' : 'adult');
+      const personality = normalizePersonality(data, p.personality, p.trait);
+      const zodiac = p.zodiac && data.people.zodiacs?.[p.zodiac] ? p.zodiac : calcZodiac(data, personality);
+      const startJob = (age === 'child' || classic) ? null : (p.job ? { id: p.job, level: 1, xp: 0 } : null);
+      const xs = [4, 6, 3, 5];
+      return {
+        id: i, name: p.name, trait: p.trait || 'sunny', gender: p.gender === 'm' || p.gender === 'f' ? p.gender : 'n', age, personality, zodiac, school: age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: startJob, workTone: 'normal', missedWork: 0, spouse: null, x: xs[i] ?? 4, y: 6, dir: 1,
+        needs: Object.fromEntries(b.needs.map((n, j) => [n.id, 72 - ((i * 9 + j * 7) % 20)])), skills: Object.fromEntries(Object.keys(b.skills).map(s => [s, 0])),
+      };
+    }),
   };
 }
 
@@ -118,6 +165,8 @@ export function sanitize(data, raw) {
   s.cozyMode = raw.cozyMode !== undefined ? Boolean(raw.cozyMode) : true;
   s.classicJobMarket = Boolean(raw.classicJobMarket);
   s.partyDay = Math.floor(num(raw.partyDay, 0, 0, 1e6));
+  s.familyName = typeof raw.familyName === 'string' && raw.familyName.trim() ? raw.familyName.trim().slice(0, 18) : 'บ้านกระดาษ';
+  s.familyBio = typeof raw.familyBio === 'string' ? raw.familyBio.trim().slice(0, 80) : '';
   s.memorials = Array.isArray(raw.memorials) ? raw.memorials.filter(m => m && typeof m.name === 'string').slice(0, 20).map(m => ({ name: m.name.slice(0, 14), day: Math.floor(num(m.day, 1, 1, 1e6)) })) : [];
   for (const d of home.doors || []) {
     const k = raw.doors?.[d.id];
@@ -165,10 +214,11 @@ export function sanitize(data, raw) {
   }
   const L = P.looks, slotIds = (P.wardrobe?.slots || []).map(x => x.id), maxPeople = b.householdMax ?? 4;
   const rawPeople = Array.isArray(raw.people) ? raw.people.slice(0, maxPeople) : [];
+  if (rawPeople.length > 0 && rawPeople.length < s.people.length) s.people.length = rawPeople.length;
   while (s.people.length < rawPeople.length) {
     const idx = s.people.length, tpl = P.start[0];
     s.people.push({
-      id: idx, name: `สมาชิก ${idx + 1}`, trait: tpl.trait, age: 'adult', school: null, crisisMin: 0, look: { ...tpl.look }, outfitSlot: 'everyday', outfits: defaultOutfits(tpl.look), job: null, workTone: 'normal', missedWork: 0, spouse: null, x: home.gate.x, y: home.gate.y - 1, dir: 1,
+      id: idx, name: `สมาชิก ${idx + 1}`, trait: tpl.trait, gender: 'n', age: 'adult', personality: normalizePersonality(data, null, tpl.trait), zodiac: 'aries', school: null, crisisMin: 0, look: { ...tpl.look }, outfitSlot: 'everyday', outfits: defaultOutfits(tpl.look), job: null, workTone: 'normal', missedWork: 0, spouse: null, x: home.gate.x, y: home.gate.y - 1, dir: 1,
       needs: Object.fromEntries(b.needs.map(n => [n.id, 65])), skills: Object.fromEntries(Object.keys(b.skills).map(k => [k, 0])),
     });
   }
@@ -176,7 +226,10 @@ export function sanitize(data, raw) {
     const r = rawPeople[i]; if (!r) return;
     if (typeof r.name === 'string' && r.name.trim()) p.name = r.name.trim().slice(0, 14);
     if (Object.hasOwn(P.traits, r.trait)) p.trait = r.trait;
+    p.gender = r.gender === 'm' || r.gender === 'f' ? r.gender : 'n';
     p.age = r.age === 'child' ? 'child' : 'adult';
+    p.personality = normalizePersonality(data, r.personality, p.trait);
+    p.zodiac = r.zodiac && P.zodiacs?.[r.zodiac] ? r.zodiac : calcZodiac(data, p.personality);
     p.school = p.age === 'child' ? { gradeXp: num(r.school?.gradeXp, 55, 0, 100), homeworkDone: Boolean(r.school?.homeworkDone), missedSchool: Math.floor(num(r.school?.missedSchool, 0, 0, 20)), fStreak: Math.floor(num(r.school?.fStreak, 0, 0, 10)) } : null;
     p.crisisMin = num(r.crisisMin, 0, 0, 1000);
     for (const k of Object.keys(L)) if (Number.isInteger(r.look?.[k]) && L[k][r.look[k]]) p.look[k] = r.look[k];
@@ -197,9 +250,10 @@ export function sanitize(data, raw) {
     if (r.away && (p.job || p.age === 'child')) { p.x = home.gate.x; p.y = home.gate.y; p.away = true; p.shift = num(r.shift, 0, 0, 1440); }
     else { p.x = Math.round(num(r.x, p.x, 0, home.cols - 1)); p.y = Math.round(num(r.y, p.y, 0, home.rows - 1)); }
   });
+  if (s.people.length && s.people.every(p => p.age === 'child')) { s.people[0].age = 'adult'; s.people[0].school = null; }
   return s;
 }
-export const toSave = s => ({ ...s, visitor: null, npcs: [], cozyMode: Boolean(s.cozyMode ?? true), classicJobMarket: Boolean(s.classicJobMarket), partyDay: s.partyDay || 0, memorials: structuredClone(s.memorials || []), doors: { ...(s.doors || {}) }, rooms: structuredClone(s.rooms || {}), bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, age, school, crisisMin, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift }) => ({ id, name, trait, age: age || 'adult', school: school ? { ...school } : null, crisisMin: crisisMin || 0, look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
+export const toSave = s => ({ ...s, visitor: null, npcs: [], cozyMode: Boolean(s.cozyMode ?? true), classicJobMarket: Boolean(s.classicJobMarket), partyDay: s.partyDay || 0, familyName: s.familyName || 'บ้านกระดาษ', familyBio: s.familyBio || '', memorials: structuredClone(s.memorials || []), doors: { ...(s.doors || {}) }, rooms: structuredClone(s.rooms || {}), bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, gender, age, personality, zodiac, school, crisisMin, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift }) => ({ id, name, trait, gender: gender || 'n', age: age || 'adult', personality: personality ? { ...personality } : undefined, zodiac: zodiac || undefined, school: school ? { ...school } : null, crisisMin: crisisMin || 0, look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
 
 export class Sim {
   constructor(data, state) {
@@ -211,7 +265,7 @@ export class Sim {
     for (const r of data.home.rooms || []) state.rooms[r.id] ??= { floor: r.defaultFloor || 'oak', wall: r.defaultWall || 'rose_leaves' };
     state.neighbors ??= defaultNeighbors(data);
     for (const v of data.people.visitors || []) { state.neighbors[v.id] ??= { bond: 10, visited: 0, married: false }; state.neighbors[v.id].married = Boolean(state.neighbors[v.id].married); }
-    for (const p of state.people) { p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; p.spouse ??= null; p.age ??= 'adult'; p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; }
+    for (const p of state.people) { p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; p.spouse ??= null; p.gender ??= 'n'; p.age ??= 'adult'; p.personality ??= normalizePersonality(data, null, p.trait); p.zodiac ??= calcZodiac(data, p.personality); p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; }
     this.rebuild();
     for (const p of state.people) this.unstick(p);
   }
@@ -1039,18 +1093,20 @@ export class Sim {
       this.emit('broken', { id: o.id, itemType: o.type });
     }
     const hz = this.data.balance.hazards || {};
+    const neat = p.personality?.neat ?? 5;
+    const dirtMul = 1.35 - neat * 0.07; // neat 0 -> 1.35x dirt, neat 10 -> 0.65x dirt
     if (o && !o.fire && c.action === 'cook') {
       const cookSkill = p.skills.cook || 0;
       const fireMax = hz.fireSkillMax ?? 3;
       const fireChance = cookSkill < fireMax ? ((hz.fireBase ?? 0.22) / (1 + cookSkill * 0.9)) * (o.type === 'stove_deluxe' ? 0.5 : 1) : 0;
       if (fireChance > 0 && this.rand() < fireChance) this.startFire(o);
-      else if (this.rand() < (hz.dirtCook ?? 0.35)) {
+      else if (this.rand() < (hz.dirtCook ?? 0.35) * dirtMul) {
         const messTarget = s.objects.find(q => (q.type === 'counter' || q.type === 'table') && !q.dirty) || o;
         messTarget.dirty = true;
       }
-    } else if (o && (c.action === 'shower' || c.action === 'wash') && this.rand() < (hz.dirtBath ?? 0.30)) {
+    } else if (o && (c.action === 'shower' || c.action === 'wash') && this.rand() < (hz.dirtBath ?? 0.30) * dirtMul) {
       o.dirty = true;
-    } else if (o && c.action === 'use_toilet' && this.rand() < (hz.dirtToilet ?? 0.22)) {
+    } else if (o && c.action === 'use_toilet' && this.rand() < (hz.dirtToilet ?? 0.22) * dirtMul) {
       o.dirty = true;
     }
     if (c.action === 'play_piano') {
@@ -1063,8 +1119,12 @@ export class Sim {
       if (v?.needs && a.gain) for (const [k, g] of Object.entries(a.gain)) if (k in v.needs) v.needs[k] = clamp(v.needs[k] + g * (a.min || 10));
       if (nb && a.bond) {
         const was = nb.bond, th = this.data.balance.work.friendBond ?? 50;
-        const delta = a.bond > 0 ? a.bond * (c.auto ? 0.5 : 1.5) : a.bond;
+        const niceMul = 0.8 + (p.personality?.nice ?? 5) * 0.05; // nice 0 -> 0.8x, nice 10 -> 1.3x
+        const compat = zodiacCompat(this.data, p.zodiac, v.zodiac);
+        const compatMul = compat > 0 ? 1.3 : compat < 0 ? 0.75 : 1;
+        const delta = a.bond > 0 ? a.bond * (c.auto ? 0.5 : 1.5) * niceMul * compatMul : a.bond;
         nb.bond = clamp(nb.bond + delta, -100, 100);
+        if (compat !== 0 && !c.auto && a.bond > 0) this.emit('zodiacCompat', { pid: p.id, name: v.name, compat });
         if (was < th && nb.bond >= th) this.emit('neighborFriend', { vid: v.vid, name: v.name });
         if (was > -50 && nb.bond <= -50) this.emit('neighborEnemy', { vid: v.vid, name: v.name });
       }
@@ -1100,8 +1160,8 @@ export class Sim {
           const b = this.data.balance, newId = s.people.length;
           const jobId = TRAIT_JOB[v.trait] || 'military';
           const spouse = {
-            id: newId, name: v.name, trait: v.trait, look: { ...v.look }, outfitSlot: 'everyday', outfits: defaultOutfits(v.look),
-            job: { id: jobId, level: 1, xp: 0 }, workTone: 'normal', missedWork: 0, spouse: p.id,
+            id: newId, name: v.name, trait: v.trait, gender: v.gender || 'n', age: 'adult', personality: normalizePersonality(this.data, v.personality, v.trait), zodiac: v.zodiac || calcZodiac(this.data, normalizePersonality(this.data, v.personality, v.trait)), look: { ...v.look }, outfitSlot: 'everyday', outfits: defaultOutfits(v.look),
+            job: this.s.classicJobMarket ? null : { id: jobId, level: 1, xp: 0 }, workTone: 'normal', missedWork: 0, spouse: p.id,
             x: Math.round(v.x), y: Math.round(v.y), dir: v.dir,
             needs: v.needs ? { ...v.needs } : Object.fromEntries(b.needs.map(n => [n.id, 75])),
             skills: Object.fromEntries(Object.keys(b.skills).map(k => [k, 0])),
@@ -1119,7 +1179,13 @@ export class Sim {
         }
       }
     }
-    else if (a.bond) s.bond = clamp(s.bond + a.bond * (this.mood(p) > 40 ? 1 : 0.5) * (c.auto ? this.data.balance.auto.bond : 1));
+    else if (a.bond) {
+      const mate = c.mate !== undefined ? this.person(c.mate) : null;
+      const niceMul = 0.8 + (p.personality?.nice ?? 5) * 0.05;
+      const compat = mate ? zodiacCompat(this.data, p.zodiac, mate.zodiac) : 0;
+      const compatMul = compat > 0 ? 1.25 : compat < 0 ? 0.8 : 1;
+      s.bond = clamp(s.bond + a.bond * (this.mood(p) > 40 ? 1 : 0.5) * (c.auto ? this.data.balance.auto.bond : 1) * niceMul * compatMul);
+    }
     if (c.action !== 'walk') this.emit('done', { pid: p.id, action: c.action });
     const objMult = o ? (this.item(o).mult || 1) : 1;
     const quality = a.then ? (1 + p.skills.cook * 0.05) * objMult : 1;
@@ -1145,8 +1211,10 @@ export class Sim {
         if (p.age !== 'child' && p.needs.energy > 35) opts.push({ v: 13 / (1 + r.d * 0.03) * (0.85 + this.rand() * 0.3), q: { action: 'repair', obj: o.id, auto: true } });
         continue;
       }
-      if (o.serving?.spoiled && p.needs.energy > 40) opts.push({ v: 12 / (1 + r.d * 0.03), q: { action: 'clear_spoiled', obj: o.id, auto: true } });
-      if (o.dirty && p.needs.energy > 45) opts.push({ v: 10 / (1 + r.d * 0.03) * (0.85 + this.rand() * 0.3), q: { action: 'clean', obj: o.id, auto: true } });
+      const neatP = p.personality?.neat ?? 5;
+      const cleanMul = 0.6 + neatP * 0.09; // neat 0 -> 0.6x, neat 10 -> 1.5x
+      if (o.serving?.spoiled && p.needs.energy > 40) opts.push({ v: 12 * cleanMul / (1 + r.d * 0.03), q: { action: 'clear_spoiled', obj: o.id, auto: true } });
+      if (o.dirty && p.needs.energy > 45 && (neatP >= 2 || p.needs.clean < 40)) opts.push({ v: 10 * cleanMul / (1 + r.d * 0.03) * (0.85 + this.rand() * 0.3), q: { action: 'clean', obj: o.id, auto: true } });
       if (o.baby?.crying && p.age !== 'child') {
         const actId = o.baby.hunger <= o.baby.mood ? 'feed_baby' : 'rock_baby';
         opts.push({ v: 42 / (1 + r.d * 0.03), q: { action: actId, obj: o.id, auto: true } });
@@ -1164,6 +1232,12 @@ export class Sim {
         if (a.then) v += score(this.data.actions[a.then], 22) + (id === 'leftover' ? 3 : 0);
         if (id === 'use_toilet' && p.needs.bladder < 35) v *= 1.8;
         if (id === 'sleep') v *= night ? 2 : p.needs.energy < 25 ? 1 : 0.15;
+        const per = p.personality || {};
+        if (id === 'shower' || id === 'wash') v *= 0.8 + (per.neat ?? 5) * 0.04;
+        if (id === 'workout' || id === 'hottub') v *= 0.75 + (per.active ?? 5) * 0.05;
+        if (id === 'watch' || id === 'relax') v *= 1.25 - (per.active ?? 5) * 0.04;
+        if (id === 'dance' || id === 'play_toys' || id === 'play_dollhouse') v *= 0.75 + (per.playful ?? 5) * 0.05;
+        if (id === 'read' || id === 'read_cook') v *= 1.25 - (per.playful ?? 5) * 0.04;
         if (a.when && a.when !== 'leftovers' && a.when !== 'serving') { if (id !== 'water') continue; v += 1; } // sowing and harvesting are the player's call
         if (id === 'paint' || id === 'mourn' || id === 'browse_jobs' || id === 'serve_meal') continue;
         opts.push({ v: v / (1 + r.d * 0.03) * (0.85 + this.rand() * 0.3), q: { action: id, obj: o.id, auto: true } });
@@ -1200,7 +1274,7 @@ export class Sim {
     if (!chosen || this.s.neighbors?.[chosen.id]?.married) return false;
     const tpl = chosen, gate = this.data.home.gate;
     const v = {
-      id: 'v', vid: tpl.id, name: tpl.name, trait: tpl.trait, age: tpl.age === 'child' ? 'child' : 'adult', look: { ...tpl.look }, x: gate.x, y: gate.y, dir: 3, leaveAt: this.s.min + 180, leaving: false, cur: null, idle: 0, on: null, away: false,
+      id: 'v', vid: tpl.id, name: tpl.name, trait: tpl.trait, age: tpl.age === 'child' ? 'child' : 'adult', personality: normalizePersonality(this.data, tpl.personality, tpl.trait), zodiac: tpl.zodiac || calcZodiac(this.data, normalizePersonality(this.data, tpl.personality, tpl.trait)), look: { ...tpl.look }, x: gate.x, y: gate.y, dir: 3, leaveAt: this.s.min + 180, leaving: false, cur: null, idle: 0, on: null, away: false,
       needs: Object.fromEntries(this.data.balance.needs.map(n => [n.id, 75])),
     };
     this.s.visitor = v;
@@ -1244,7 +1318,7 @@ export class Sim {
     c.t += dt;
     if (c.phase === 'wait') { if (c.t > 60) v.cur = null; return; }
     if (c.phase === 'walk') {
-      let left = b.walk * dt;
+      let left = b.walk * (0.85 + (v.personality?.active ?? 5) * 0.035) * dt;
       while (left > 0 && c.path.length) {
         const [x, y] = c.path[0], dx = x - v.x, dy = y - v.y, d = Math.abs(dx) + Math.abs(dy);
         if (d > 1e-6) v.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3;
@@ -1489,8 +1563,17 @@ export class Sim {
   live(p, dt) {
     const s = this.s, b = this.data.balance, w = b.work, trait = this.data.people.traits[p.trait], act = p.cur?.phase === 'do' ? this.data.actions[p.cur.action] : null;
     const tone = w.tones?.[p.workTone] || w.tones?.normal || { xp: 1, energy: 1, social: 1, event: 0.45 };
+    const per = p.personality || {};
+    const pDecay = {
+      social: 0.78 + (per.outgoing ?? 5) * 0.05, // 0.78x..1.28x
+      energy: 1.22 - (per.active ?? 5) * 0.04,   // 1.22x..0.82x
+    };
+    const pGain = {
+      social: 0.85 + (per.outgoing ?? 5) * 0.05, // 0.85x..1.35x
+      fun: 0.85 + (per.playful ?? 5) * 0.045,    // 0.85x..1.30x
+    };
     for (const n of b.needs) {
-      let k = n.decay * (trait.decay[n.id] ?? 1);
+      let k = n.decay * (pDecay[n.id] ?? (trait.decay[n.id] ?? 1));
       if (p.away) {
         k *= w.needDrift[n.id];
         if (n.id === 'energy') k *= tone.energy ?? 1;
@@ -1587,7 +1670,7 @@ export class Sim {
     if (c.phase === 'walk') {
       if (c.doorWait > 0) { c.doorWait = Math.max(0, c.doorWait - dt); if (c.doorWait <= 0 && !c.path.length) this.arrive(p); return; }
       if (c.lastX === undefined) { c.lastX = Math.round(p.x); c.lastY = Math.round(p.y); }
-      let left = b.walk * dt;
+      let left = b.walk * (0.85 + (per.active ?? 5) * 0.035) * dt;
       while (left > 0 && c.path.length) {
         const [x, y] = c.path[0];
         const dx = x - p.x, dy = y - p.y, d = Math.abs(dx) + Math.abs(dy);
@@ -1608,7 +1691,7 @@ export class Sim {
       c.t += dt * (b.doors?.kitchenBonus ?? 0.2);
     }
     const objMult = obj ? (this.item(obj).mult || 1) : 1;
-    for (const [k, g] of Object.entries(a.gain)) p.needs[k] = clamp(p.needs[k] + g * dt * (g > 0 ? (trait.gain[k] ?? 1) * (c.quality ?? 1) * objMult : 1));
+    for (const [k, g] of Object.entries(a.gain)) p.needs[k] = clamp(p.needs[k] + g * dt * (g > 0 ? (pGain[k] ?? (trait.gain[k] ?? 1)) * (c.quality ?? 1) * objMult : 1));
     if (trait.eatFun && a.pose === 'eat') p.needs.fun = clamp(p.needs.fun + trait.eatFun * dt);
     if (a.skill) { const was = Math.floor(p.skills[a.skill]); p.skills[a.skill] = Math.min(b.skillMax, p.skills[a.skill] + b.skillPerMin * dt * (trait.learn ?? 1) / (1 + p.skills[a.skill] * 0.25)); if (Math.floor(p.skills[a.skill]) > was) this.emit('skill', { pid: p.id, skill: a.skill, level: was + 1 }); }
     if (c.lead) return; // the one who asked ends the scene

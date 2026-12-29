@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from '../tools/load.mjs';
-import { Sim, freshState, sanitize, toSave, MIGRATIONS, VERSION } from '../src/logic/sim.js';
+import { Sim, freshState, sanitize, toSave, MIGRATIONS, VERSION, calcZodiac, normalizePersonality, PERSONALITY_AXES, zodiacCompat } from '../src/logic/sim.js';
 import { createStorage } from '../core/storage.js';
 import { isoOrder } from '../core/iso/order.js';
 import { iso, unIso, turn, inBox } from '../core/iso/project.js';
@@ -1036,4 +1036,65 @@ test('phase F: Tragic Clown spawns on critically low mood, annoys residents, and
   assert.ok(sim.drain().some(e => e.type === 'clownDismissed'));
   for (let i = 0; i < 120 && sim.s.npcs.some(n => n.role === 'clown'); i++) sim.advance(1);
   assert.equal(sim.s.npcs.some(n => n.role === 'clown'), false, 'dismissed clown should walk out');
+});
+
+test('create-a-family: 1-4 members, adult>=1 guard, classic starts unemployed, familyName persists', () => {
+  const onlyKids = freshState(data, [{ ...data.people.start[0], age: 'child' }], 201, 'classic', { familyName: 'สุขใจ', familyBio: 'บ้านอบอุ่น' });
+  assert.equal(onlyKids.people.length, 1);
+  assert.equal(onlyKids.people[0].age, 'adult');
+  assert.equal(onlyKids.people[0].job, null, 'classic preset starts unemployed');
+  assert.equal(onlyKids.familyName, 'สุขใจ');
+  assert.equal(onlyKids.familyBio, 'บ้านอบอุ่น');
+
+  const restored = sanitize(data, JSON.parse(JSON.stringify(toSave(onlyKids))));
+  assert.equal(restored.people.length, 1);
+  assert.equal(restored.familyName, 'สุขใจ');
+
+  const bigFam = freshState(data, [
+    { ...data.people.start[0], age: 'adult', job: 'science' },
+    { ...data.people.start[1], age: 'child', name: 'น้องหนึ่ง' },
+    { ...data.people.start[0], age: 'child', name: 'น้องสอง' },
+    { ...data.people.start[1], age: 'child', name: 'น้องสาม' },
+  ], 202, 'cozy');
+  assert.equal(bigFam.people.length, 4);
+  assert.equal(bigFam.people[0].job.id, 'science');
+  assert.equal(bigFam.people.filter(p => p.age === 'child').length, 3);
+});
+
+test('5-axis 25-point personality, 12 zodiacs, compatibility & v11->v12 migration', () => {
+  const over = normalizePersonality(data, { neat: 12, outgoing: 10, active: 10, playful: 10, nice: 10 });
+  const sum = PERSONALITY_AXES.reduce((a, k) => a + over[k], 0);
+  assert.ok(sum <= 25, `total personality points must be <= 25, got ${sum}`);
+  for (const k of PERSONALITY_AXES) assert.ok(over[k] >= 0 && over[k] <= 10);
+
+  const zods = data.people.zodiacs;
+  assert.equal(Object.keys(zods).length, 12);
+  for (const [id, z] of Object.entries(zods)) assert.equal(calcZodiac(data, z.base), id);
+  for (const v of data.people.visitors) assert.ok(v.zodiac && zods[v.zodiac], `visitor ${v.id} should have a valid zodiac`);
+
+  assert.equal(zodiacCompat(data, 'aries', 'gemini'), 1);
+  assert.equal(zodiacCompat(data, 'aries', 'cancer'), -1);
+
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v11 = { v: 11, game: 'life-time', data: { day: 10, money: 1200, rooms: {}, people: [{ name: 'ปุยนุ่น', trait: 'sunny', age: 'adult', look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v11));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded);
+  assert.equal(loaded.familyName, 'บ้านกระดาษ');
+  assert.equal(loaded.people[0].personality.outgoing, 8);
+  assert.ok(zods[loaded.people[0].zodiac]);
+  assert.ok(mem.has('papercut:life-time:backup-v11'));
+});
+
+test('extreme 0/10 personality builds stay finite and sane over 7 days', () => {
+  const extreme = freshState(data, [
+    { ...data.people.start[0], personality: { neat: 0, outgoing: 10, active: 0, playful: 10, nice: 5 } },
+    { ...data.people.start[1], personality: { neat: 10, outgoing: 0, active: 10, playful: 0, nice: 5 } },
+  ], 203, 'classic');
+  const sim = new Sim(data, extreme);
+  for (let i = 0; i < 7 * 24; i++) sim.advance(60);
+  assert.ok(Number.isFinite(sim.s.money));
+  for (const p of sim.s.people) for (const v of Object.values(p.needs)) assert.ok(Number.isFinite(v) && v >= 0 && v <= 100);
 });
