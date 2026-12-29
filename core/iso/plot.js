@@ -1,0 +1,33 @@
+// PaperCut Core iso: looks at one plot of land from any of its four corners. Rules and saves keep their own
+// coordinates; only the picture turns. "World" = the game's tiles, "view" = the same tiles as the camera sees them.
+import { footprint, iso, turn, turnBox, unIso } from './project.js';
+
+export const quarter = n => ((n % 4) + 4) % 4;
+
+export function plotView(cols, rows, by = 0) {
+  const q = quarter(by), [vc, vr] = footprint(cols, rows, q);
+  const to = (x, y) => turn(x, y, cols, rows, q), from = (x, y) => turn(x, y, vc, vr, quarter(-q));
+  const cell = (x, y) => to(x + .5, y + .5).map(Math.floor);
+  const edge = (dir, x, y) => { // 'h' lies along x, 'v' along y; both start at their smallest corner
+    const a = to(x, y), b = dir === 'h' ? to(x + 1, y) : to(x, y + 1);
+    return { dir: a[1] === b[1] ? 'h' : 'v', x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]) };
+  };
+  const cellKey = k => cell(...k.split(',').map(Number)).join(',');
+  const edgeKey = k => { const m = /^([hv]):(-?\d+),(-?\d+)$/.exec(k); if (!m) return k; const e = edge(m[1], +m[2], +m[3]); return `${e.dir}:${e.x},${e.y}`; };
+  const keys = (o, f) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [f(k), v]));
+  return {
+    q, cols: vc, rows: vr, to, from, cell, edge,
+    iso: (x, y, z = 0) => iso(...to(x, y), z),
+    unIso: (sx, sy) => from(...unIso(sx, sy)),
+    box: b => turnBox(b, cols, rows, q),
+    rot: r => quarter(r + q), // furniture: 0 faces +y, 1 -x, 2 -y, 3 +x
+    dir: d => quarter(d + q), // people: 0 walks +x, 1 +y, 2 -x, 3 -y
+    lot: l => (l && q ? { ...l, floors: keys(l.floors, cellKey), pool: (l.pool || []).map(cellKey), walls: (l.walls || []).map(edgeKey), openings: keys(l.openings, edgeKey), wallPaint: keys(l.wallPaint, edgeKey), wallExtPaint: keys(l.wallExtPaint, edgeKey) } : l),
+    mask(m) { // one number per tile, row by row
+      if (!m || !q) return m;
+      const out = m.slice();
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const [a, b] = cell(x, y); out[b * vc + a] = m[y * cols + x]; }
+      return out;
+    },
+  };
+}

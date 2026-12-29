@@ -114,7 +114,7 @@ export const BATCH3_PRESETS = {
   },
   grim_reaper: {
     label: 'ยมทูต',
-    sub: 'ตำนาน Sims 1',
+    sub: 'ตำนานคลาสสิก',
     look: { skin: 0, hairColor: 0, hair: 0, hat: 0, top: 3, topColor: 7, bottom: 0, bottomColor: 2, shoes: 2, shoeColor: 1, npcRole: 'grim_reaper' },
   },
   ghost: {

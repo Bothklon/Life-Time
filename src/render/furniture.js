@@ -185,7 +185,7 @@ const M = {
     }
     return { w: 1, d: 1, shade: .65, pad: crying ? 22 : 16, parts };
   },
-  // ---- v0.6.0 Sims 1 Base Game Extended Catalog ----
+  // ---- v0.6.0 Classic Base Game Extended Catalog ----
   bed_iron: ({ sleeper }) => ({ w: 1, d: 2, parts: [
     ...posts(1, 2, .72, '#5e6678', .06, .06),
     { b: [.08, .08, .12, .92, 1.92, .32], c: '#7c8599' },

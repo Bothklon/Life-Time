@@ -1,4 +1,4 @@
-// The plot of land: garden slab, floors and the two tall back walls in one bake; low cutaway walls as separate pieces; backdrop and front frame.
+// The plot of land: garden slab, floors and the two tall back walls in one bake; low cutaway walls as separate pieces; front frame of the box. The town around it is in town.js.
 import { bakeCanvas, cut, cutPoly, dot, halo, line, mix, oval, path, rect, rng, round } from '../../core/paper.js';
 import { iso } from '../../core/iso/project.js';
 import { facePaper, onPlane, U } from './kit.js';
@@ -72,29 +72,29 @@ function picture(g, x, y, w, h, kind) {
 export function islandFrame(home) { const e = 40, x = -home.rows * 32 - e, y = -WALL * U - e, w = (home.cols + home.rows) * 32 + e * 2, h = (home.cols + home.rows) * 16 + (WALL + DEEP) * U + e * 2; return { x, y, w, h }; }
 
 // Static lot base: stacked paper slab, grass, wildflowers, front sidewalk & fixed mailbox/trash can. Re-baked only when lot theme changes!
-export function bakeLotBase(home, theme = 'suburb') {
-  const f = islandFrame(home), { cols: C, rows: R, gate } = home, isFountain = theme === 'fountain';
+export function bakeLotBase(V, home, theme = 'suburb') { // V: the corner the camera looks from (core/iso/plot.js)
+  const f = islandFrame(V), { cols: C, rows: R, gate } = home, W = V.cols, D = V.rows, P = V.iso, isFountain = theme === 'fountain';
   return bakeCanvas(f.w, f.h, g => {
     g.translate(-f.x, -f.y);
     const slab = isFountain ? ['#3d516e', '#567085', '#76919a', '#a8b7ad'] : ['#584468', '#7a5668', '#a86f5c', '#c9905f'];
-    slab.forEach((c, i) => { const z = -DEEP + i * .16, o = (3 - i) * .05; cut(g, cutPoly([iso(-o, -o, z), iso(C + o, -o, z), iso(C + o, -o, z - .16), iso(C + o, R + o, z - .16), iso(-o, R + o, z - .16), iso(-o, R + o, z)], 9 + i, 1.3, 13), c, { depth: i ? 2 : 9, rim: .9 }); });
-    cut(g, cutPoly([iso(0, 0), iso(C, 0), iso(C, R), iso(0, R)], 21, 1.5, 11), isFountain ? '#78a88b' : '#7fa678', { depth: 3, seed: 5 });
+    slab.forEach((c, i) => { const z = -DEEP + i * .16, o = (3 - i) * .05; cut(g, cutPoly([iso(-o, -o, z), iso(W + o, -o, z), iso(W + o, -o, z - .16), iso(W + o, D + o, z - .16), iso(-o, D + o, z - .16), iso(-o, D + o, z)], 9 + i, 1.3, 13), c, { depth: i ? 2 : 9, rim: .9 }); });
+    cut(g, cutPoly([P(0, 0), P(C, 0), P(C, R), P(0, R)], 21, 1.5, 11), isFountain ? '#78a88b' : '#7fa678', { depth: 3, seed: 5 });
     // Non-buildable front sidewalk strip (row R - 1)
-    facePaper(g, [iso(0, R - 1), iso(C, R - 1), iso(C, R), iso(0, R)], isFountain ? '#e2d8c5' : '#d9c9ab', 41, { rim: .6 });
-    onPlane(g, iso(0, R - 1), iso(C, R - 1), iso(0, R), C, 1, (q, A, B) => {
+    facePaper(g, [P(0, R - 1), P(C, R - 1), P(C, R), P(0, R)], isFountain ? '#e2d8c5' : '#d9c9ab', 41, { rim: .6 });
+    onPlane(g, P(0, R - 1), P(C, R - 1), P(0, R), C, 1, (q, A, B) => {
       for (let i = 1; i < C; i++) line(q, `M${i * (A / C)} 0V${B}`, '#9f8b6c', 1.1, .5);
       line(q, `M0 1.5H${A}`, '#fff8ee', 1.4, .7);
     });
     const r = rng(8);
     for (let i = 0; i < 200; i++) {
       const x = r() * C, y = r() * (R - 1.05);
-      const [a, b] = iso(x, y);
+      const [a, b] = P(x, y);
       line(g, `M${a - 2} ${b - 3}L${a} ${b}L${a + 2.5} ${b - 4}`, r() > .5 ? '#a8c794' : '#4f7f60', 1.2, .75);
       if (i % 10 === 0) dot(g, a + 4, b, 1.5, (isFountain ? ['#b8e8f0', '#fff3d1', '#f4c7d0'] : ['#f6d98a', '#f3b7a2', '#fff3d1'])[i % 3]);
     }
     if (isFountain) {
       // Paper-cut ornamental fountain on the front sidewalk corner (non-buildable strip)
-      const [fx, fy] = iso(1.4, R - .48);
+      const [fx, fy] = P(1.4, R - .48);
       cut(g, oval(fx, fy, 20, 10), '#e8dec8', { depth: 2.2, rim: .9 });
       cut(g, oval(fx, fy - 1, 15, 7), '#5aa8bd', { depth: 0, rim: .5 });
       cut(g, oval(fx, fy - 8, 7, 3.5), '#efe5d0', { depth: 1.5, rim: .8 });
@@ -102,14 +102,14 @@ export function bakeLotBase(home, theme = 'suburb') {
       line(g, `M${fx} ${fy - 14}q-6 -5 -9 2M${fx} ${fy - 14}q6 -5 9 2`, '#d8f6fc', 1.5, .85);
     }
     // Stepping stones at gate
-    const [gx, gy] = iso(gate.x + .5, R - .5);
+    const [gx, gy] = P(gate.x + .5, R - .5);
     cut(g, oval(gx, gy, 15, 8, .08), '#efe2c6', { depth: 1.4, seed: 7 });
     // Fixed Mailbox (left of gate) and Trash Can (right of gate) on the sidewalk
-    const [mx, my] = iso(Math.max(1, gate.x - 1.2), R - .38);
+    const [mx, my] = P(Math.max(1, gate.x - 1.2), R - .38);
     line(g, `M${mx} ${my}v-16`, '#6f4b38', 3);
     cut(g, rect(mx - 7, my - 24, 14, 9, 3, .3), '#5b82a8', { depth: 1.8, rim: .8 });
     line(g, `M${mx + 5} ${my - 19}v-6h3`, '#c84232', 1.8);
-    const [tx, ty] = iso(Math.min(C - 1, gate.x + 1.4), R - .38);
+    const [tx, ty] = P(Math.min(C - 1, gate.x + 1.4), R - .38);
     cut(g, rect(tx - 6, ty - 16, 12, 15, 4, .3), '#7b8a8e', { depth: 1.8, rim: .8 });
     cut(g, rect(tx - 7, ty - 19, 14, 4, 5, .3), '#98a6aa', { depth: 1.2, rim: .8 });
   });
@@ -125,7 +125,8 @@ export function bakeFloors(home, lot) {
       const m = /^(\d+),(\d+)$/.exec(k); if (!m) continue;
       const x = +m[1], y = +m[2], P = fMap[fid]; if (!P) continue;
       facePaper(g, [iso(x, y), iso(x + 1, y), iso(x + 1, y + 1), iso(x, y + 1)], P.floorColor, x + y * 7 + 2, { rim: 0 });
-      onPlane(g, iso(x, y), iso(x + 1, y), iso(x, y + 1), 1, 1, (q, A, B) => {
+      const across = home.turned && P.floor === 'plank'; // planks keep their direction in the house when the camera turns
+      onPlane(g, iso(x, y), across ? iso(x, y + 1) : iso(x + 1, y), across ? iso(x + 1, y) : iso(x, y + 1), 1, 1, (q, A, B) => {
         if (P.floor === 'plank') {
           const s = rng(x * 13 + y * 7 + 3);
           for (let j = 0; j * 10 < B; j++) {
@@ -139,7 +140,9 @@ export function bakeFloors(home, lot) {
             q.fillRect(i * (A / 2) + .6, j * (B / 2) + .6, A / 2 - 1.2, B / 2 - 1.2); q.globalAlpha = 1;
           }
         }
-        // Soft contact shadow under top/left walls
+      });
+      // Soft contact shadow under top/left walls
+      onPlane(g, iso(x, y), iso(x + 1, y), iso(x, y + 1), 1, 1, (q, A, B) => {
         if (wallSet.has(`h:${x},${y}`)) { const gr = q.createLinearGradient(0, 0, 0, 12); gr.addColorStop(0, 'rgba(22,27,51,.32)'); gr.addColorStop(1, 'rgba(22,27,51,0)'); q.fillStyle = gr; q.fillRect(0, 0, A, 12); }
         if (wallSet.has(`v:${x},${y}`)) { const gr = q.createLinearGradient(0, 0, 12, 0); gr.addColorStop(0, 'rgba(22,27,51,.28)'); gr.addColorStop(1, 'rgba(22,27,51,0)'); q.fillStyle = gr; q.fillRect(0, 0, 12, B); }
       });
@@ -272,16 +275,6 @@ export function doorPiece(d, kind = 'door') {
 }
 
 // ---- the box the house sits in ----
-const wave = (w, h, y, a, n, seed) => { const r = rng(seed); let d = `M-10 ${h + 10}V${y}`; const s = (w + 20) / n; for (let i = 0; i < n; i++) d += `q${s / 2} ${-(a * (.7 + r() * .8)) * (i % 2 ? -1 : 1)} ${s} 0`; return path(`${d}V${h + 10}Z`, -10, y - a, w + 20, h - y + a + 10); };
-export const bakeSky = (w, h) => bakeCanvas(w, h, g => {
-  const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#5a86a6'); s.addColorStop(.55, '#a9c6bd'); s.addColorStop(1, '#e9cf9f'); g.fillStyle = s; g.fillRect(0, 0, w, h);
-  cut(g, rect(-6, -6, w + 12, h * .16, 4, 2), '#4c7799', { depth: 6 });
-  halo(g, w * .5, h * .42, w * .7, '255,236,196', .4);
-}, 1);
-export const bakeHills = (w, h, i) => bakeCanvas(w, h, g => { const [y, c, n, a] = [[.3, '#8fb3ad', 5, 30], [.5, '#6f9a94', 4, 26], [.7, '#527e80', 5, 24], [.86, '#3c5f6c', 4, 20]][i]; cut(g, wave(w, h, h * y, a, n, i + 3), c, { depth: 7, rim: .9, seed: i + 2 }); const r = rng(i + 20); if (i < 3) for (let k = 0; k < 9; k++) { const x = r() * w, yy = h * y + 24 + r() * h * .1, s = 9 + i * 4; line(g, `M${x} ${yy}v${s * 1.400}`, '#6b4a48', 2.500); cut(g, oval(x, yy - s * .6, s * .62, s), mix(c, i % 2 ? '#e6bf62' : '#2f5a55', .28), { depth: 2.500 }); } }, 1);
-export const bakeCloud = i => bakeCanvas(120, 60, g => cut(g, path(['M12 46q-10 -14 8 -20q2 -18 24 -14q14 -14 30 2q22 -4 22 14q18 4 8 18z', 'M14 44q-8 -16 12 -18q8 -14 26 -6q20 -8 26 8q22 0 18 16z'][i % 2], 8, 6, 100, 42), i % 2 ? '#fdf1dc' : '#f6e6cf', { depth: 5, rim: 1 }));
-export const bakeSun = () => bakeCanvas(90, 90, g => { const pts = []; for (let i = 0; i < 28; i++) { const a = i / 28 * 6.283, r = i % 2 ? 27 : 37; pts.push([45 + Math.cos(a) * r, 43 + Math.sin(a) * r]); } cut(g, cutPoly(pts, 3, .4, 30), '#e59a4c', { depth: 4 }); cut(g, oval(45, 43, 22), '#f4c869', { depth: 3 }); });
-export const bakeMoon = () => bakeCanvas(90, 90, g => cut(g, path('M56 12A34 34 0 1 0 76 60A28 28 0 0 1 56 12Z', 14, 10, 62, 68), '#fbeec6', { depth: 4 }));
 export const bakeFront = (w, h) => bakeCanvas(w, h, g => { // cut-out opening of the shadow box
   const e = 9, r = rng(5), p = []; const push = (x, y) => p.push([x + (r() - .5) * 7, y + (r() - .5) * 7]);
   for (let x = e; x < w - e; x += 24) push(x, e); for (let y = e; y < h - e; y += 24) push(w - e, y); for (let x = w - e; x > e; x -= 24) push(x, h - e); for (let y = h - e; y > e; y -= 24) push(e, y);

@@ -1,40 +1,7 @@
-// PaperCut Core fx: reusable active-actor mood crystal (Plumbob) and thought/speech paper bubbles.
-import { Container, Sprite, Texture } from '../../vendor/pixi.min.mjs';
-import { bakeCanvas, cut, mix, oval, path } from '../paper.js';
+// PaperCut Core fx: thought/speech paper bubbles above actors.
+import { Container } from '../../vendor/pixi.min.mjs';
+import { bakeCanvas, cut, oval } from '../paper.js';
 import { beatAt } from './puppet.js';
-
-export const MOOD_TIERS = [
-  { id: 'great', min: 70, hex: '#3fd47a', edge: '#1f8a4c' },
-  { id: 'ok', min: 45, hex: '#f2c94c', edge: '#b88618' },
-  { id: 'low', min: 25, hex: '#f2994a', edge: '#b85a18' },
-  { id: 'crit', min: -Infinity, hex: '#eb5757', edge: '#a42323' },
-];
-
-export function moodTier(mood = 60) {
-  const m = Number.isFinite(mood) ? mood : 60;
-  return MOOD_TIERS.find(t => m >= t.min) || MOOD_TIERS[MOOD_TIERS.length - 1];
-}
-
-export function bakeCrystal(tier) {
-  const { hex, edge } = typeof tier === 'string' ? (MOOD_TIERS.find(t => t.id === tier) || MOOD_TIERS[1]) : tier;
-  return bakeCanvas(34, 48, g => {
-    g.translate(17, 24);
-    // Outer die-cut cream paper rim + shadow
-    cut(g, path('M0 -20L12 0L0 20L-12 0Z', -12, -20, 24, 40), '#fffdf6', { depth: 2.2, rim: 1, wash: .15 });
-    // Left bright facet
-    cut(g, path('M0 -16L-9 0L0 16L0 -16Z', -9, -16, 9, 32), mix(hex, '#ffffff', .22), { depth: 0, rim: .6, wash: .2 });
-    // Right rich facet
-    cut(g, path('M0 -16L9 0L0 16L0 -16Z', 0, -16, 9, 32), hex, { depth: 0, rim: .5, wash: .25 });
-    // Lower shadow facet for 2.5D paper-cut fold
-    cut(g, path('M-9 0L0 16L9 0L0 3Z', -9, 0, 18, 16), mix(hex, edge, .42), { depth: 0, rim: 0, wash: .2 });
-    // Specular paper crease highlight
-    g.save();
-    g.strokeStyle = 'rgba(255,253,246,.85)';
-    g.lineWidth = 1.4;
-    g.beginPath(); g.moveTo(0, -15); g.lineTo(0, 15); g.stroke();
-    g.restore();
-  }, 3);
-}
 
 export function bakeBubbleDisc(kind = 'thought') {
   const fill = kind === 'alert' ? '#fde1d8' : kind === 'speech' ? '#fff8ec' : '#fffdf6';
@@ -57,41 +24,6 @@ export function bakeBubbleDisc(kind = 'thought') {
     g.beginPath(); g.ellipse(22, 18, 14.5, 11.5, 0, 0, Math.PI * 2); g.stroke();
     g.restore();
   }, 3);
-}
-
-export function createCrystal(layer, { tex, reduced = () => false, stopMotion = () => true } = {}) {
-  const sp = new Sprite(Texture.EMPTY);
-  sp.anchor.set(.5, .9);
-  sp.visible = false;
-  layer.addChild(sp);
-  let tierId = '', phase = 0, baseX = 0, baseY = 0;
-  const poseAt = () => {
-    const t = stopMotion() ? beatAt(phase) : phase;
-    const bob = reduced() ? 0 : Math.sin(t * 3.4) * 3.2;
-    sp.position.set(baseX, baseY + bob);
-    sp.rotation = reduced() ? 0 : Math.sin(t * 2.1) * .06;
-  };
-  return {
-    node: sp,
-    get tier() { return tierId; },
-    set(x, y, mood, visible = true) {
-      sp.visible = Boolean(visible);
-      if (!sp.visible) return;
-      const t = moodTier(mood);
-      if (t.id !== tierId) {
-        tierId = t.id;
-        tex.show(sp, `crystal|${t.id}`, () => bakeCrystal(t));
-      }
-      baseX = x; baseY = y;
-      poseAt();
-    },
-    step(dt) {
-      phase += dt;
-      if (!sp.visible) return;
-      poseAt();
-    },
-    destroy() { sp.destroy(); },
-  };
 }
 
 export function createThoughtCues(layer, { tex, makeIcon, reduced = () => false, stopMotion = () => true } = {}) {

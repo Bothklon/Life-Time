@@ -47,7 +47,7 @@ async function run(name, opt, url, play) {
 async function living({ J, ok, press, hit, at, b, audit, shot, cam }) {
   const kitchen = await J(`(()=>{const o=life.sim.s.objects.find(o=>o.type==='fridge');return [o.x+.5,o.y+.5]})()`);
   await hit(...await at(...kitchen, 1)); ok('แตะตู้เย็นแล้วเห็นรายการงาน', await J('!document.querySelector("#tray").hidden')); await audit('รายการงาน'); await shot('actions');
-  await press('.acts button:not([disabled])'); ok('รับคำสั่งเข้าคิว', await J('(p=>Boolean(p.cur&&!p.cur.auto||p.queue.length))(life.sim.person(0))'));
+  await press('.acts button:not([disabled])'); await sleep(300); ok('คิวงานไม่ทับปุ่มกล้อง', await J('document.querySelector(".queue button")!==null&&[...document.querySelectorAll("#cam .pill")].every(e=>e.getBoundingClientRect().bottom<=document.querySelector("#dock .queue").getBoundingClientRect().top)')); ok('รับคำสั่งเข้าคิว', await J('(p=>Boolean(p.cur&&!p.cur.auto||p.queue.length))(life.sim.person(0))'));
   await hit(...await at(5.5, 9.4)); ok('แตะพื้นแล้วสั่งเดิน', await J('(p=>[p.cur,...p.queue].some(c=>c?.action==="walk"))(life.sim.person(0))'));
   const n = await J('life.sim.person(0).queue.length'); await press('.queue button:last-child'); ok('ยกเลิกคิวได้', await J('life.sim.person(0).queue.length') < n || n === 0);
   await J(`(()=>{const [a,b]=life.sim.s.people;for(const p of [a,b]){p.queue.length=0;p.cur=null;p.on=null}a.x=3;a.y=6;b.x=5;b.y=7})()`); await sleep(700);
@@ -68,7 +68,7 @@ async function camera({ b, J, ok, cam }) {
   await b.touch('touchStart', [[170, 420]]); await b.touch('touchStart', [[170, 420], [230, 420]]); for (let i = 1; i < 8; i++) await b.touch('touchMove', [[170 - i * 8, 420], [230 + i * 8, 420]]); await b.touch('touchEnd', []); ok('ถ่างสองนิ้วซูม', (await v()).z > c.z * 1.2); await cam();
 }
 async function build({ J, ok, press, hit, at, audit, shot, b }) {
-  await press('[data-act=build]'); await sleep(500); await J('life.sim.s.day=123;life.sim.s.money=234567'); await sleep(350); await audit('วันและเงินหลักใหญ่'); await shot('long'); await J('life.sim.s.day=1;life.sim.s.money=900'); await sleep(350); await audit('แต่งบ้าน'); await shot('build'); const n = await J('life.sim.s.objects.length'), m = await J('life.sim.s.money');
+  await press('[data-act=build]'); await sleep(500); if (await J('Boolean(document.querySelector("#cam .tip"))')) await press('[data-act=camOk]'); await J('life.sim.s.day=123;life.sim.s.money=234567'); await sleep(350); await audit('วันและเงินหลักใหญ่'); await shot('long'); await J('life.sim.s.day=1;life.sim.s.money=900'); await sleep(350); await audit('แต่งบ้าน'); await shot('build'); const n = await J('life.sim.s.objects.length'), m = await J('life.sim.s.money');
   await press('[data-act=group]:nth-child(2)'); const id = await J(`[...document.querySelectorAll('.shelf button:not(.poor)')][0].dataset.id`); await press(`.shelf [data-id="${id}"]`); await sleep(500); await audit('เลือกที่วาง'); await shot('ghost');
   const r0 = await J('life.build.g.rot'); await press('[data-act=rotate]'); ok('หมุนได้', await J('life.build.g.rot') !== r0); await J(`(()=>{const g=life.build.g;g.rot=${r0}})()`); await press('[data-act=drop]');
   await press(`.shelf [data-id="${id}"]`); await press('[data-act=place]'); ok('ซื้อแล้วเงินลด ของเพิ่ม', await J('life.sim.s.objects.length') === n + 1 && await J('life.sim.s.money') < m); await sleep(900);
@@ -82,6 +82,31 @@ async function build({ J, ok, press, hit, at, audit, shot, b }) {
   await press('[data-act=bTab][data-k=floor]'); await sleep(250); await audit('โหมดก่อสร้าง-พื้น');
   await press('[data-act=wallVis]'); await press('[data-act=wallVis]'); await sleep(250);
   await press('[data-act=endBuild]'); ok('ออกจากโหมดแต่งบ้าน', await J('!life.build && !document.querySelector("#dock").hidden'));
+}
+// แถบมุมกล้อง: เห็นคำแนะนำครั้งแรก หมุนครบ 4 ด้านแล้วแตะ วาง ก่อผนัง ตรงช่องเดิมทุกด้าน
+async function corners({ b, J, ok, press, hit, at, audit, shot }) {
+  await press('[data-act=build]'); await sleep(600);
+  ok('เข้าแต่งบ้านครั้งแรกเห็นคำแนะนำกล้อง', await J('Boolean(document.querySelector("#cam .tip"))')); await audit('คำแนะนำกล้อง'); await shot('cam-tip');
+  await press('[data-act=camOk]'); ok('ปิดคำแนะนำได้ และไม่ขึ้นอีก', await J('!document.querySelector("#cam .tip") && JSON.parse(localStorage.getItem("papercut:life-time:options")||"{}").camSeen === true'));
+  const z = () => J('life.scene.view.tz'), z0 = await z(); await press('[data-act=zoomIn]'); const z1 = await z(); await press('[data-act=zoomOut]'); ok('ปุ่มซูมเข้าออก', z1 > z0 * 1.2 && await z() < z1);
+  for (let i = 0; i < 8; i++) if (!await J('document.querySelector("[data-act=zoomOut]").disabled')) await press('[data-act=zoomOut]'); await sleep(300);
+  ok('ซูมออกสุดแล้วปุ่มบอก', await J('document.querySelector("[data-act=zoomOut]").disabled'));
+  const save0 = await J('JSON.stringify([life.sim.s.lot,life.sim.s.objects.map(o=>[o.id,o.x,o.y,o.rot])])'), wrong = []; let slow = 0;
+  for (let i = 1; i <= 4; i++) {
+    const t = Date.now(); await press('[data-act=camR]'); await J('life.scene.settled()'); slow = Math.max(slow, Date.now() - t); await J('life.scene.home()'); await sleep(900);
+    if (await J('life.scene.turn') !== i % 4) wrong.push(`ด้าน ${i}: ไม่หมุน`);
+    const o = await J('(o=>({id:o.id,x:o.x+1,y:o.y+.5}))(life.sim.s.objects.find(o=>o.type==="bench"))'); await hit(...await at(o.x, o.y, .3));
+    if (await J('life.build.g?.id') !== o.id) wrong.push(`ด้าน ${i}: แตะม้านั่งไม่โดน`);
+    else { await hit(...await at(6.5, 4.5)); const g = await J('[life.build.g.x,life.build.g.y]'); if (Math.abs(g[0] - 6) > 1 || Math.abs(g[1] - 4) > 1) wrong.push(`ด้าน ${i}: ย้ายไป ${g}`); if (i === 1) await shot('cam-ghost'); await press('[data-act=drop]'); }
+    await press('[data-act=bMode][data-k=build]'); const w = await J('life.sim.s.lot.walls.length'); await hit(...await at(4.5, 6)); await sleep(250);
+    if (!await J('life.sim.s.lot.walls.includes("h:4,6")') || await J('life.sim.s.lot.walls.length') !== w + 1) wrong.push(`ด้าน ${i}: ผนังไม่ลงช่อง h:4,6`); await shot(`cam-${i % 4}`);
+    await press('[data-act=bUndo]'); await press('[data-act=bMode][data-k=buy]');
+  }
+  ok('หมุนครบ 4 ด้าน แตะ ย้าย และก่อผนังตรงช่อง', !wrong.length, wrong.join(' | ')); ok('หมุนเสร็จไว', slow < 4000, `${slow} ms`); console.log(`       หมุนช้าสุด ${slow} ms`);
+  ok('หมุนกล้องไม่เปลี่ยนบ้านจริง', await J('JSON.stringify([life.sim.s.lot,life.sim.s.objects.map(o=>[o.id,o.x,o.y,o.rot])])') === save0);
+  await J('for(let i=0;i<7;i++)life.scene.rotate(1)'); await J('life.scene.settled()'); ok('กดหมุนรัวแล้วจบถูกด้าน', await J('life.scene.turn') === 3);
+  ok('ภาพใช้หน่วยความจำไม่เกิน 90 MB', await J('life.scene.stats().bytes') < 90e6); await press('[data-act=camR]'); await J('life.scene.settled()');
+  await press('[data-act=endBuild]'); await sleep(600);
 }
 async function resume({ b, J, ok, press }) {
   await J('life.sim.s.money=1234;life.save()'); const d = await J('JSON.stringify([life.sim.s.day,life.sim.s.money,life.sim.s.people.map(p=>p.name),life.sim.s.objects.length])');
@@ -115,9 +140,9 @@ mkdirSync('shots', { recursive: true });
 const s = await serve(0), u = x => `${s.url.replace(/\/$/, '')}/?debug${x}`;
 const n = await Promise.all([
   run('gpu390', {}, u(''), async t => { await t.audit('หน้าแรก'); await t.shot('title'); await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await living(t); await camera(t); await pages(t); await night(t); }),
-  run('gl360', { w: 360, h: 640 }, u('&renderer=webgl'), async t => { await t.movein(); t.ok('ใช้ WebGL', await t.J('life.scene.kind') === 'webgl', await t.J('life.scene.kind')); await t.audit('บ้าน'); await t.shot('home'); await build(t); await living(t); await resume(t); }),
+  run('gl360', { w: 360, h: 640 }, u('&renderer=webgl'), async t => { await t.movein(); t.ok('ใช้ WebGL', await t.J('life.scene.kind') === 'webgl', await t.J('life.scene.kind')); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await living(t); await resume(t); }),
   run('calm390', { h: 700, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await build(t); await resume(t); await night(t); }),
   run('career390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await career(t); }),
-  run('desk', { w: 1280, h: 800, dpr: 1 }, u(''), async t => { await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await build(t); await resume(t); }),
+  run('desk', { w: 1280, h: 800, dpr: 1 }, u(''), async t => { await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await resume(t); }),
 ]);
 s.close(); const bad = n.reduce((a, b) => a + b, 0); console.log(bad ? `ไม่ผ่าน ${bad} ข้อ` : 'ผ่านทุกข้อ'); process.exit(bad ? 1 : 0);

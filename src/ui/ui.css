@@ -17,6 +17,15 @@ h1, h2, h3, p { margin: 0; } h1, h2 { font-family: var(--head); font-weight: 700
 #boot { position: fixed; inset: 0; display: grid; place-items: center; background: var(--navy); color: #fff3d1; font: 700 20px/1.7 var(--head); z-index: 20; text-align: center; padding: 24px; }
 #hud, #dock, #tray { position: absolute; left: 50%; transform: translateX(-50%); width: min(100%, 520px); z-index: 3; contain: layout style; }
 #hud { top: 0; padding: calc(12px + env(safe-area-inset-top)) 14px 0; pointer-events: none; } #hud > * { pointer-events: auto; }
+#cam { position: absolute; left: 50%; bottom: calc(var(--foot, 150px) + 8px); transform: translateX(-50%); z-index: 3; display: flex; justify-content: center; gap: 8px; width: min(100%, 520px); pointer-events: none; }
+#cam[hidden] { display: none; } #cam > * { pointer-events: auto; }
+#cam .pill { display: flex; align-items: center; gap: 2px; padding: 0 3px; background: var(--navy); color: #fff3d1; border-radius: 9px 7px 8px 6px; box-shadow: 0 4px 9px #161b3355; white-space: nowrap; }
+#cam .pill span { font-size: 14px; font-weight: 600; padding: 0 2px; }
+#cam .pill button { background: none; box-shadow: none; color: #fff3d1; } #cam .pill button:disabled { opacity: .35; }
+#cam .tip { position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%); width: 280px; padding: 10px 12px; background: #fffaf0 var(--grain); color: var(--ink); border-radius: 6px 9px 5px 8px; box-shadow: var(--lift); font-size: 15px; line-height: 1.55; }
+#cam .tip p { margin: 0 0 4px; } #cam .tip b { color: var(--teal); } #cam .tip button { width: 100%; margin-top: 6px; }
+#cam.new .pill button { animation: camGlow 1.2s ease-in-out infinite alternate; } @keyframes camGlow { to { background: #f0c25c66; } }
+@media (max-height: 700px) { #cam { justify-content: space-between; padding: 0 8px; } #cam .pill { flex-direction: column; padding: 0; } #cam .tip { bottom: 0; width: min(280px, calc(100% - 124px)); } }
 .bar { display: flex; gap: 6px; align-items: stretch; }
 .tag { flex: 1 0 auto; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 11px; background: var(--paper) var(--grain); box-shadow: var(--lift); border-radius: 5px 8px 4px 7px; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tag b { font-size: 17px; } .tag .neg { color: var(--bad); }
@@ -27,6 +36,7 @@ h1, h2, h3, p { margin: 0; } h1, h2 { font-family: var(--head); font-weight: 700
 .goal { flex: 1; min-width: 0; text-align: left; font-weight: 400; font-size: 14px; line-height: 1.6; padding: 2px 10px; background-color: #f8e4b4; display: flex; align-items: center; gap: 7px; }
 #dock { bottom: 0; padding: 0 14px calc(13px + env(safe-area-inset-bottom)); }
 .queue { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px 2px 8px; }
+#dock .queue { min-height: 56px; pointer-events: none; } #dock .queue > * { pointer-events: auto; } /* always keeps its row, so the camera buttons above never jump or get covered */
 .queue button { position: relative; overflow: hidden; flex: none; display: flex; align-items: center; gap: 6px; font-size: 14px; padding: 2px 10px; border: 2px solid transparent; }
 .queue button > * { position: relative; z-index: 1; }
 .queue button.is-user { border-color: var(--navy); background-color: var(--paper); }
@@ -68,7 +78,7 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .need { display: grid; grid-template-columns: 74px 1fr 34px; align-items: center; gap: 8px; } .need i { height: 11px; background: #dfcfae; border-radius: 6px; overflow: hidden; } .need u { display: block; height: 100%; border-radius: 6px; } .need span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; margin-top: 8px; } .facts div { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); }
 .mem { display: grid; gap: 7px; } .mem div { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 7px 10px; background: #f3e6ca; border-radius: 5px; } .mem .got { background: #dcebd8; } .mem b, .mem small { display: block; } .mem small { font-size: 14px; color: var(--soft); } .mem .ic { color: var(--coral); }
-/* Sims 1 HUD extensions: alert strip, tier badges, visitor chip, washi-tape chance card, mini-needs */
+/* Classic HUD extensions: alert strip, tier badges, visitor chip, washi-tape chance card, mini-needs */
 .alert-strip { display: flex; gap: 6px; margin-top: 6px; overflow-x: auto; scrollbar-width: none; contain: layout style; }
 .alert-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 11px; font-size: 14px; font-weight: 600; line-height: 1.5; border-radius: 6px 9px 5px 8px; background: var(--paper) var(--grain); box-shadow: var(--lift); color: var(--ink); }
 .alert-pill.is-fire { background-color: #f7cfc4; color: #7d1e17; box-shadow: var(--lift), inset 0 0 0 2px var(--bad); }
@@ -166,7 +176,7 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .danger-bar { background: #f7cfc4; color: #7d1e17; padding: 8px 12px; border-radius: 6px; font-weight: 600; margin-bottom: 10px; border-left: 4px solid var(--bad); }
 .swatch-shelf button { width: 104px; padding: 6px 6px; }
 .swatch-shelf .sw { display: block; width: 100%; height: 28px; border-radius: 5px; margin-bottom: 4px; border: 1.5px solid #3a335033; box-shadow: inset 1px 1px 0 #fff8ee66; }
-/* v0.7.2 Sims 1 Neighborhood Lot Picker */
+/* v0.7.2 Classic Neighborhood Lot Picker */
 .lot-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .lot-card { display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left; padding: 10px 12px; border-left: 5px solid var(--teal); border-radius: 8px; background: #fffbf2; min-height: 44px; font-size: 14px; line-height: 1.45; }
 .lot-card small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); }

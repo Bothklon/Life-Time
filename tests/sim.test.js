@@ -225,7 +225,7 @@ test('save migration v2 to v3 adds neighbors and workTone safely', () => {
   assert.equal(loaded.neighbors.mali.bond, 10);
   assert.ok(mem.has('papercut:life-time:backup-v2'));
 });
-test('sims 1 career: mood check on promotion, 1-hour carpool, and fired after 2 consecutive missed days', () => {
+test('classic career: mood check on promotion, 1-hour carpool, and fired after 2 consecutive missed days', () => {
   const s = make(51), p = s.person(0);
   p.job = { id: 'military', level: 1, xp: 98 }; p.skills.body = 2;
   // low mood blocks promotion
@@ -505,7 +505,7 @@ test('softlock guard: last remaining adult with a child is always rescued even i
   assert.equal(s.triggerCrisis(s.person(0)), 'rescue');
   assert.equal(s.s.people.filter(p => p.age !== 'child').length, 1);
 });
-test('10 Sims 1 careers: inverse pay curve, 4h Science shift, overnight Medicine shift, and Career Hopping', () => {
+test('10 Classic careers: inverse pay curve, 4h Science shift, overnight Medicine shift, and Career Hopping', () => {
   const s = make(77), p = s.person(0);
   assert.equal(Object.keys(data.people.jobs).length, 10);
   // Inverse pay curve: Entertainment starts lowest (100) & ends highest (1400); Military starts highest (250) & ends lowest (650)
@@ -989,7 +989,7 @@ test('phase E: child toys (toybox, dollhouse) are childOnly and build fun + skil
   assert.ok(child.skills.charisma > 0, 'dollhouse should train child charisma');
 });
 
-test('phase F: 52 chance cards cover all 10 Sims 1 careers with at least 4 cards each', () => {
+test('phase F: 52 chance cards cover all 10 Classic careers with at least 4 cards each', () => {
   const evs = data.narrative.events;
   assert.ok(evs.length >= 50, `expected >= 50 chance cards, got ${evs.length}`);
   const jobs = Object.keys(data.people.jobs);
@@ -1409,7 +1409,7 @@ test('v0.7.0 removeWall refunds floating wall-mounted items cleanly', () => {
   assert.equal(sim.obj(pos.id), undefined);
 });
 
-test('v0.7.2 Sims 1 lot picker start: startingFund 20,000 deducts chosen lot price and builds matching lot', () => {
+test('v0.7.2 classic lot picker start: startingFund 20,000 deducts chosen lot price and builds matching lot', () => {
   const fund = data.balance.build?.startingFund ?? 20000;
   const emptyLot = data.home.neighborhood.find(l => l.id === 'lot_empty');
   const sEmpty = new Sim(data, freshState(data, undefined, 310, 'cozy', { familyName: 'สายสร้าง', lotId: 'lot_empty' }));
@@ -1427,7 +1427,7 @@ test('v0.7.2 Sims 1 lot picker start: startingFund 20,000 deducts chosen lot pri
   assert.equal(sCozy.s.cozyMode, false);
 
   const villaLot = data.home.neighborhood.find(l => l.id === 'lot_villa');
-  assert.ok(villaLot.price > fund, 'luxury villa should exceed starting fund as aspirational Sims 1 goal');
+  assert.ok(villaLot.price > fund, 'luxury villa should exceed starting fund as aspirational Classic goal');
 });
 
 test('v0.8.0 living neighborhood: 9 lots, 4 NPC families (all 10 neighbors), marriage move-out, evictNpcLot & Save v15->v16', () => {

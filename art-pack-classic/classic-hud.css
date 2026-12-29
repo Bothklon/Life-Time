@@ -1,4 +1,4 @@
-/* Sims 1 Paper-Cut HUD Extension (drop-in after src/ui/ui.css)
+/* Classic Paper-Cut HUD Extension (drop-in after src/ui/ui.css)
  * Mobile 390px first, Thai >= 14px, touch targets >= 44px, zero backdrop-filter blur. */
 
 /* 1. Status Alert Pill Strip (Broken / Fire / Visitor / Bill) */
@@ -79,7 +79,7 @@
   font-weight: 600;
 }
 
-/* 4. Sims 1 Chance Card Modal (Washi-Tape Paper-Cut Event Card) */
+/* 4. Classic Chance Card Modal (Washi-Tape Paper-Cut Event Card) */
 .chance-card {
   position: relative;
   padding: 18px 16px calc(16px + env(safe-area-inset-bottom));

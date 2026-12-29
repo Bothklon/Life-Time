@@ -1,4 +1,4 @@
-// Sims 1 Paper-Cut Art Pack: Tier-2 deluxe furniture & reusable object status overlays (broken, dirty, fire).
+// Classic Paper-Cut Art Pack: Tier-2 deluxe furniture & reusable object status overlays (broken, dirty, fire).
 // Drop-in compatible with src/render/furniture.js and src/render/kit.js.
 import { cut, cutPoly, dot, halo, line, mix, oval, path, rect, round } from '../core/paper.js';
 import { drawHead } from '../src/render/doll.js';
@@ -10,7 +10,7 @@ const posts = (w, d, h, c, t = .09, i = .05) => [
 ].map(([x, y]) => ({ b: [x, y, 0, x + t, y + t, h], c }));
 
 // Tier-2 Deluxe Furniture (distinct silhouettes + brass/watercolor accents, readable at 390px)
-export const SIMS1_MODELS = {
+export const CLASSIC_MODELS = {
   bed_deluxe: ({ sleeper } = {}) => ({
     w: 1, d: 2, pad: 14,
     parts: [
@@ -177,5 +177,5 @@ export function withStatus(baseModel, { broken = false, dirty = false, fire = fa
   };
 }
 
-export const SIMS1_MODEL_NAMES = Object.keys(SIMS1_MODELS);
+export const CLASSIC_MODEL_NAMES = Object.keys(CLASSIC_MODELS);
 export { mix };

@@ -50,6 +50,8 @@ export const ICONS = {
   window: 'M4 5h16v14H4zM12 5v14M4 12h16',
   floor: 'M4 12l8-6 8 6-8 6-8-6zM8 9l8 6M16 9l-8 6',
   paint: 'M5 5h12v5H5zM17 7h2v4l-7 2v6',
+  turnLeft: 'M4 4.5V10h5.5M4.8 10a8 8 0 1 1-.5 4.5',
+  turnRight: 'M20 4.5V10h-5.5M19.2 10a8 8 0 1 0 .5 4.5',
   undo: 'M9 7H4v5M4 12a8 8 0 1 1 2.3 5.7',
   eye: 'M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM12 12a2.5 2.5 0 1 0 0 .1',
   bulldoze: 'M3 16h13l3-6h-5l-2-4H6v10M6 19a2 2 0 1 0 0-.1M14 19a2 2 0 1 0 0-.1M19 10l2 6',

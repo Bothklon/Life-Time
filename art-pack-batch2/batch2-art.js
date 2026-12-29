@@ -1,4 +1,4 @@
-// Batch 2 Paper-Cut Art Pack: Burglar Alarm (normal + alert state) & 5 Sims 1 NPC Paper-Doll Costumes.
+// Batch 2 Paper-Cut Art Pack: Burglar Alarm (normal + alert state) & 5 Classic NPC Paper-Doll Costumes.
 // Drop-in compatible with core/paper.js, src/render/kit.js, src/render/furniture.js, and src/render/doll.js.
 import { cut, dot, halo, line, mix, oval, path, rect, round } from '../core/paper.js';
 import { drawDoll } from '../src/render/doll.js';
@@ -39,7 +39,7 @@ export function alarmModel({ alert = false } = {}) {
   };
 }
 
-// 2. 5 Sims 1 NPC Base Looks (valid people.json indices + npcRole tag)
+// 2. 5 Classic NPC Base Looks (valid people.json indices + npcRole tag)
 export const NPC_PRESETS = {
   maid: {
     label: 'แม่บ้าน',
@@ -81,7 +81,7 @@ export function drawNpcHeadAccent(g, role, { back = false } = {}) {
     cut(g, path('M-11 -10C-11 -21 11 -21 11 -10Z', -11, -21, 22, 11), '#ebd08d', o);
     cut(g, round(-10.5, -13.2, 21, 3.2, 1.4), '#5d8250', flat);
   } else if (role === 'burglar') {
-    // Dark charcoal knit beanie + classic Sims 1 domino eye mask
+    // Dark charcoal knit beanie + classic Classic domino eye mask
     cut(g, path('M-13.5 -6C-13.5 -21 13.5 -21 13.5 -6Z', -13.5, -21, 27, 15), '#2c2938', o);
     cut(g, round(-14, -9.5, 28, 4.5, 2), '#3c384c', flat);
     if (!back) {

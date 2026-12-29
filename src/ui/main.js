@@ -54,7 +54,9 @@ async function main() {
 
   const save = () => { if (playing && !wiped) store.save(toSave(sim.s)); };
   function toast(text, bad) { const box = $('toast'); const d = document.createElement('div'); d.textContent = text; if (bad) d.className = 'bad'; box.append(d); while (box.children.length > 2) box.firstChild.remove(); setTimeout(() => d.remove(), 2600); }
-  const pads = () => scene.pads(hud.hidden ? 40 : hud.offsetHeight + 8, Math.min(innerHeight * .5, tray.hidden ? (dock.hidden ? 40 : dock.offsetHeight) : tray.offsetHeight));
+  const LOW_SCREEN = matchMedia('(max-height: 700px)'); // low screens: camera buttons stand in the two corners instead of under the house
+  const footH = () => (tray.hidden ? (dock.hidden ? 40 : dock.offsetHeight) : tray.offsetHeight);
+  const pads = () => { const top = hud.hidden ? 40 : hud.offsetHeight + 8, foot = footH(); $('app').style.setProperty('--foot', `${foot}px`); scene.pads(top, Math.min(innerHeight * .5, foot + (hud.hidden || LOW_SCREEN.matches ? 0 : 44))); };
 
   // ---- HUD ----
   const clockText = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60 / 10) * 10).padStart(2, '0')}`;
@@ -62,6 +64,7 @@ async function main() {
   const doing = p => p.inCrisis ? 'กำลังวิกฤต!' : p.away ? (p.age === 'child' ? 'ไปโรงเรียน' : 'ไปทำงาน') : p.cur ? (p.cur.phase === 'walk' ? 'กำลังเดิน' : p.cur.phase === 'wait' ? 'รอเพื่อน' : data.actions[p.cur.action].name) : sim.moodName(p);
   function refresh() {
     if (!playing || held) return; // never swap a button out from under a finger
+    camBar();
     if (sel >= sim.s.people.length) sel = 0;
     const s = sim.s, next = data.memories.find(m => !s.memories[m.id]);
     const alerts = [];
@@ -178,6 +181,16 @@ async function main() {
       <div class="facts"><div><span>${isChild ? 'วัยเรียน' : 'สายงาน'}</span><b>${isChild ? `เกรด ${grade}` : (J ? J.name : 'ว่างงาน')}</b></div><div><span>ความสวยห้อง</span><b>${sim.roomScoreAt(p.x, p.y)}% (+${Math.round((sim.roomScoreAt(p.x, p.y) / 100) * (data.balance.roomScore?.moodBonus ?? 12))})</b></div><div><span>เพื่อนสนิท</span><b>${sim.familyFriends()} คน</b></div>${spouseName ? `<div><span>คู่สมรส</span><b>${esc(spouseName)} ♥</b></div>` : ''}<div><span>ราศี</span><b>${esc(zInfo?.name || 'เมษ')}</b></div><div><span>${sim.bondName()}</span><b>${Math.round(sim.s.bond)}</b></div>${Object.entries(data.balance.skills).map(([k, n]) => `<div><span>${n}</span><b>${Math.floor(p.skills[k])}</b></div>`).join('')}</div>`);
   }
 
+  // ---- camera buttons: always in sight, so nobody has to guess that the house can be turned ----
+  let camTip = false;
+  const seenCam = () => { if (!camTip) return; camTip = false; opts.camSeen = true; saveOpts(); };
+  function camBar() {
+    const z = scene.view.tz, [lo, hi] = scene.limits(), mouse = matchMedia('(pointer: fine)').matches, b = (act, ic, label, off) => `<button class="sq" data-act="${act}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${icon(ic)}</button>`;
+    const tip = camTip ? `<div class="tip" role="note"><p>มองมุมไหนไม่ชัด <b>หมุนบ้านได้ 4 ด้าน</b></p><p>${mouse ? 'ลากเมาส์เพื่อเลื่อน หมุนล้อเมาส์เพื่อซูม หรือกด Q กับ E เพื่อหมุน' : 'ลากนิ้วเพื่อเลื่อน ถ่างสองนิ้วเพื่อซูม หรือกดปุ่มหมุนกับซูมที่กะพริบอยู่'}</p><button data-act="camOk">เข้าใจแล้ว</button></div>` : '';
+    const el = $('cam'); el.hidden = hud.hidden; el.classList.toggle('new', camTip);
+    put(el, `${tip}<div class="pill">${b('camL', 'turnLeft', 'หมุนบ้านทวนเข็ม')}<span>หมุน</span>${b('camR', 'turnRight', 'หมุนบ้านตามเข็ม')}</div><div class="pill">${b('zoomOut', 'minus', 'ซูมออก', z <= lo * 1.01)}<span>ซูม</span>${b('zoomIn', 'plus', 'ซูมเข้า', z >= hi * .99)}</div>`);
+  }
+
   // ---- decorating & sandbox build mode ----
   const T = id => data.catalog.items[id];
   const DOOR_LABELS = { door: 'ประตูบานเปิด', archway: 'ซุ้มประตู', open: 'เปิดโล่ง' };
@@ -191,7 +204,7 @@ async function main() {
   function startBuild(initialMode = 'buy', initialTool = 'wall') {
     closeTray();
     build = { mode: initialMode, group: data.catalog.groups[0]?.id || 'seating', tab: 'wall', tool: initialTool, floorId: 'oak', wallId: 'rose_leaves', extId: 'brick', wallSide: 'in', fill: true, sticky: false, roomA: null, undo: [], g: null, door: null, was: speed };
-    speed = 0; scene.build(true); buildTray(); scene.home(); refresh();
+    speed = 0; if (!opts.camSeen) camTip = true; scene.build(true); buildTray(); scene.home(); refresh();
   }
   function endBuild() { speed = build.was; build = null; scene.build(false); closeTray(); scene.home(); save(); refresh(); }
   function buildTray() {
@@ -492,7 +505,7 @@ async function main() {
         <fieldset><legend>เรื่องราวของบ้าน (ไม่บังคับ)</legend><input id="famBio" class="fam-input" maxlength="80" value="${esc(draft.familyBio)}" placeholder="บันทึกสั้นๆ ของบ้านนี้..." autocomplete="off"></fieldset>
         <fieldset><legend>โหมดการเล่น</legend><div class="pick">
           <button class="wide" data-act="cPreset" data-k="cozy" aria-pressed="${draft.preset !== 'classic'}">โหมดอบอุ่น (Cozy)<small>กู้ภัยช่วยเมื่อวิกฤต · เลือกงานติดตัวได้</small></button>
-          <button class="wide" data-act="cPreset" data-k="classic" aria-pressed="${draft.preset === 'classic'}">โหมดคลาสสิก (The Sims 1)<small>เริ่มว่างงานหางานเอง · ยมทูต · โรงเรียนทหาร</small></button>
+          <button class="wide" data-act="cPreset" data-k="classic" aria-pressed="${draft.preset === 'classic'}">โหมดคลาสสิก<small>เริ่มว่างงานหางานเอง · ยมทูต · โรงเรียนทหาร</small></button>
         </div></fieldset>
         <fieldset><legend>สมาชิกในบ้าน (${draft.list.length}/${maxPeople} คน)</legend>
           <div class="fam-list">${draft.list.map((r, i) => {
@@ -626,13 +639,13 @@ async function main() {
   function jobsSheet() {
     const p = sim.person(sel), daily = sim.dailyJobs(p), classic = Boolean(sim.s.classicJobMarket), hasPc = sim.hasComputer();
     const srcNote = hasPc ? 'คอมพิวเตอร์ (เปิดรับวันละ 3 งาน)' : 'หนังสือพิมพ์รายวัน (เปิดรับวันละ 1 งาน · ซื้อคอมพ์เพิ่มเป็น 3)';
-    open(`${head(`${p.job ? 'เปลี่ยนสายงาน' : 'สมัครงาน'} · ${esc(p.name)}`)}<div class="slots"><button data-act="classicJobs" aria-pressed="${classic}">${classic ? 'ตลาดงานคลาสสิก: เปิด' : 'โหมดอิสระ: เลือกได้ครบ 10 งาน'}</button></div><p class="note">${classic ? `เปิดรับวันนี้ผ่าน ${srcNote}` : `10 สายอาชีพ The Sims 1 · งานเด่นวันนี้จาก${srcNote}`}</p><div class="pick">${Object.entries(data.people.jobs).map(([k, j]) => {
+    open(`${head(`${p.job ? 'เปลี่ยนสายงาน' : 'สมัครงาน'} · ${esc(p.name)}`)}<div class="slots"><button data-act="classicJobs" aria-pressed="${classic}">${classic ? 'ตลาดงานคลาสสิก: เปิด' : 'โหมดอิสระ: เลือกได้ครบ 10 งาน'}</button></div><p class="note">${classic ? `เปิดรับวันนี้ผ่าน ${srcNote}` : `10 สายอาชีพ · งานเด่นวันนี้จาก${srcNote}`}</p><div class="pick">${Object.entries(data.people.jobs).map(([k, j]) => {
       const p0 = j.ranks[0].pay, top = j.ranks[j.ranks.length - 1];
       const offered = daily.includes(k), locked = classic && !offered && p.job?.id !== k;
       return `<button class="wide" data-act="pickJob" data-k="${k}" aria-pressed="${p.job?.id === k}" ${p.job?.id === k || locked ? 'disabled' : ''}>${esc(j.name)} (${esc(top.title)})${offered ? ' ★' : ''}<small>${locked ? 'วันนี้ไม่เปิดรับในตลาดงาน' : `${clockText(j.start ?? 540)}–${clockText(j.end ?? 960)} · ${p0}→${baht(top.pay)} บ. · ใช้เพื่อนสนิทถึง ${top.friends} คน`}</small></button>`;
     }).join('')}</div>`);
   }
-  function settings() { const pm = sim.presetMode(); open(`${head('ตั้งค่า')}<fieldset><legend>โหมดการเล่น (Preset)</legend><div class="pick"><button class="wide" data-act="preset" data-k="cozy" aria-pressed="${pm === 'cozy'}">โหมดอบอุ่น (Cozy)<small>กู้ภัยช่วยเมื่อวิกฤต · สมัครงานครบ 10 อาชีพได้อิสระ · หยุดเสาร์-อาทิตย์</small></button><button class="wide" data-act="preset" data-k="classic" aria-pressed="${pm === 'classic'}">โหมดคลาสสิก (The Sims 1)<small>เปิดครบ ยมทูต · โรงเรียนทหาร · ไฟช็อตตายได้ · ตลาดงานหนังสือพิมพ์/คอมพ์ · ทำงานทุกวันไม่มีวันหยุด</small></button></div></fieldset><fieldset><legend>ปรับแต่งย่อย</legend><div class="pick"><button class="wide" data-act="cozyMode" aria-pressed="${sim.s.cozyMode}">${sim.s.cozyMode ? 'วิกฤต: โหมดอบอุ่น (กู้ภัยช่วย)' : 'วิกฤต: โหมดคลาสสิก (ยมทูต)'}<small>${sim.s.cozyMode ? 'หิวจัดมีหน่วยกู้ภัยพาไปดูแล ไม่ตายถาวร' : 'หิวจัดยมทูตเดินมาบ้าน ขอร้องช่วยชีวิตได้'}</small></button><button class="wide" data-act="classicJobs" aria-pressed="${Boolean(sim.s.classicJobMarket)}">${sim.s.classicJobMarket ? 'ตลาดงาน: คลาสสิก (หนังสือพิมพ์/คอมพ์)' : 'ตลาดงาน: อิสระครบ 10 งาน'}<small>${sim.s.classicJobMarket ? 'หางานจากหนังสือพิมพ์ (1/วัน) หรือคอมพิวเตอร์ (3/วัน)' : 'เลือกสมัครงานทั้ง 10 สายอาชีพได้อิสระทุกวัน'}</small></button></div></fieldset><fieldset><legend>เวลา</legend><div class="pick"><button class="wide" data-act="autoSpeed" aria-pressed="${opts.autoSpeed !== false}">เร่งเวลาอัตโนมัติ: ${opts.autoSpeed !== false ? 'เปิด' : 'ปิด'}<small>ข้ามช่วงที่ทุกคนออกจากบ้านหรือหลับอยู่ หยุดเร่งเองเมื่อมีเรื่อง</small></button></div></fieldset><fieldset><legend>เสียงในเกม</legend><div class="pick"><button data-act="mute" aria-pressed="${!audio.isMuted()}">${audio.isMuted() ? 'ปิดเสียงอยู่' : 'เปิดเสียงอยู่'}</button></div></fieldset><fieldset><legend>ความคมของภาพ (ล็อกนิ่ง 30 FPS ทั้งเกม)</legend><div class="pick">${[['auto', 'อัตโนมัติ'], ['sharp', 'คมสุด (2x)'], ['smooth', 'ลื่นสุด (1.25x)'], ['saver', 'ประหยัดเครื่อง (1x)']].map(([k, n]) => `<button data-act="quality" data-k="${k}" aria-pressed="${scene.quality.mode === k}">${n}</button>`).join('')}</div></fieldset><fieldset><legend>การเคลื่อนไหว (Hybrid Stop-Motion)</legend><div class="pick"><button class="wide" data-act="stopMotion" aria-pressed="${opts.stopMotion !== false}">Stop-Motion 12 FPS (หุ่นกระดาษ)<small>ตัวละครและฟองความคิดขยับ 12 FPS · กล้องและฉากล็อกนิ่ง 30 FPS ประหยัดแบต</small></button><button data-act="calm" aria-pressed="${Boolean(opts.calm)}">ลดการเคลื่อนไหว</button><button data-act="center">จัดกล้องกลางบ้าน</button></div></fieldset><fieldset><legend>เซฟเกม</legend><p class="note">บันทึกในเครื่องนี้อัตโนมัติ</p><button data-act="wipe">ลบบ้านนี้แล้วเริ่มใหม่</button></fieldset>`); }
+  function settings() { const pm = sim.presetMode(); open(`${head('ตั้งค่า')}<fieldset><legend>โหมดการเล่น (Preset)</legend><div class="pick"><button class="wide" data-act="preset" data-k="cozy" aria-pressed="${pm === 'cozy'}">โหมดอบอุ่น (Cozy)<small>กู้ภัยช่วยเมื่อวิกฤต · สมัครงานครบ 10 อาชีพได้อิสระ · หยุดเสาร์-อาทิตย์</small></button><button class="wide" data-act="preset" data-k="classic" aria-pressed="${pm === 'classic'}">โหมดคลาสสิก<small>เปิดครบ ยมทูต · โรงเรียนทหาร · ไฟช็อตตายได้ · ตลาดงานหนังสือพิมพ์/คอมพ์ · ทำงานทุกวันไม่มีวันหยุด</small></button></div></fieldset><fieldset><legend>ปรับแต่งย่อย</legend><div class="pick"><button class="wide" data-act="cozyMode" aria-pressed="${sim.s.cozyMode}">${sim.s.cozyMode ? 'วิกฤต: โหมดอบอุ่น (กู้ภัยช่วย)' : 'วิกฤต: โหมดคลาสสิก (ยมทูต)'}<small>${sim.s.cozyMode ? 'หิวจัดมีหน่วยกู้ภัยพาไปดูแล ไม่ตายถาวร' : 'หิวจัดยมทูตเดินมาบ้าน ขอร้องช่วยชีวิตได้'}</small></button><button class="wide" data-act="classicJobs" aria-pressed="${Boolean(sim.s.classicJobMarket)}">${sim.s.classicJobMarket ? 'ตลาดงาน: คลาสสิก (หนังสือพิมพ์/คอมพ์)' : 'ตลาดงาน: อิสระครบ 10 งาน'}<small>${sim.s.classicJobMarket ? 'หางานจากหนังสือพิมพ์ (1/วัน) หรือคอมพิวเตอร์ (3/วัน)' : 'เลือกสมัครงานทั้ง 10 สายอาชีพได้อิสระทุกวัน'}</small></button></div></fieldset><fieldset><legend>เวลา</legend><div class="pick"><button class="wide" data-act="autoSpeed" aria-pressed="${opts.autoSpeed !== false}">เร่งเวลาอัตโนมัติ: ${opts.autoSpeed !== false ? 'เปิด' : 'ปิด'}<small>ข้ามช่วงที่ทุกคนออกจากบ้านหรือหลับอยู่ หยุดเร่งเองเมื่อมีเรื่อง</small></button></div></fieldset><fieldset><legend>เสียงในเกม</legend><div class="pick"><button data-act="mute" aria-pressed="${!audio.isMuted()}">${audio.isMuted() ? 'ปิดเสียงอยู่' : 'เปิดเสียงอยู่'}</button></div></fieldset><fieldset><legend>ความคมของภาพ (ล็อกนิ่ง 30 FPS ทั้งเกม)</legend><div class="pick">${[['auto', 'อัตโนมัติ'], ['sharp', 'คมสุด (2x)'], ['smooth', 'ลื่นสุด (1.25x)'], ['saver', 'ประหยัดเครื่อง (1x)']].map(([k, n]) => `<button data-act="quality" data-k="${k}" aria-pressed="${scene.quality.mode === k}">${n}</button>`).join('')}</div></fieldset><fieldset><legend>การเคลื่อนไหว (Hybrid Stop-Motion)</legend><div class="pick"><button class="wide" data-act="stopMotion" aria-pressed="${opts.stopMotion !== false}">Stop-Motion 12 FPS (หุ่นกระดาษ)<small>ตัวละครและฟองความคิดขยับ 12 FPS · กล้องและฉากล็อกนิ่ง 30 FPS ประหยัดแบต</small></button><button data-act="calm" aria-pressed="${Boolean(opts.calm)}">ลดการเคลื่อนไหว</button><button data-act="center">จัดกล้องกลางบ้าน</button></div></fieldset><fieldset><legend>เซฟเกม</legend><p class="note">บันทึกในเครื่องนี้อัตโนมัติ</p><button data-act="wipe">ลบบ้านนี้แล้วเริ่มใหม่</button></fieldset>`); }
   function openEvent(ev, pid = sel) {
     const p = sim.person(pid) || sim.person(0);
     activeEvent = { ev, pid: p.id };
@@ -814,6 +827,7 @@ async function main() {
       foley.emit('object.sold'); toast(`ทุบบ้านเรียบร้อย! คืนเงิน +${baht(r.refund)} บ. เริ่มสร้างบ้านใหม่ได้เลย`); save(); buildTray();
     },
     group: d => { build.group = d.id; buildTray(); tray.querySelector('.shelf').scrollLeft = 0; }, item: d => setGhost({ type: d.id, ...freeSpot(d.id) }), drop: () => setGhost(null), place,
+    camL: () => { seenCam(); scene.rotate(-1); }, camR: () => { seenCam(); scene.rotate(1); }, zoomIn: () => { seenCam(); scene.zoom(1.35); }, zoomOut: () => { seenCam(); scene.zoom(1 / 1.35); }, camOk: seenCam,
     rotate: () => { const g = build.g; setGhost({ ...g, rot: (g.rot + 1) % 4 }); const n = build.g, [w, h] = footprint(T(n.type).w, T(n.type).d, n.rot); moveGhost(Math.min(n.x, data.home.cols - w), Math.min(n.y, data.home.rows - h)); },
     sell: () => { pushUndo(); const id = build.g.id, v = sim.sell(id); if (!v) { build.undo.pop(); return; } setGhost(null); toast(`ขายแล้ว ได้ +${baht(v)} บ.`); events(); save(); },
     resume: enter, new: () => { draft = { step: 0, tab: 'look', i: 0, back: false, preset: 'cozy', lotId: 'lot_empty', familyName: 'บ้านกระดาษ', familyBio: '', list: structuredClone(data.people.start) }; creator(); },
@@ -891,7 +905,8 @@ async function main() {
     else if (e.target.id === 'famBio') draft.familyBio = e.target.value;
   });
   sheet.addEventListener('cancel', e => { if (!playing) e.preventDefault(); else activeEvent = null; });
-  document.addEventListener('keydown', e => { if (!playing || sheet.open || e.target.closest('input')) return; if (e.key === 'Escape') { if (build) { if (build.g) setGhost(null); else endBuild(); } else closeTray(); } else if (e.key.toLowerCase() === 'r' && build?.g) act.rotate(); else if (/^[0-3]$/.test(e.key) && !build) { speed = data.balance.speeds[+e.key]; refresh(); } });
+  const CAM_KEYS = { q: 'camL', e: 'camR', '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut' };
+  document.addEventListener('keydown', e => { if (!playing || sheet.open || e.target.closest('input')) return; if (e.key === 'Escape') { if (build) { if (build.g) setGhost(null); else endBuild(); } else closeTray(); } else if (e.key.toLowerCase() === 'r' && build?.g) act.rotate(); else if (CAM_KEYS[e.key.toLowerCase()] && !e.ctrlKey && !e.metaKey && !e.altKey) { act[CAM_KEYS[e.key.toLowerCase()]](); refresh(); } else if (/^[0-3]$/.test(e.key) && !build) { speed = data.balance.speeds[+e.key]; refresh(); } });
 
   // ---- what happened ----
   function events() {

@@ -1,5 +1,5 @@
-// Sims 1 Paper-Cut Icon Extension: 24x24 hand-drawn line icons matching src/render/icons.js
-export const SIMS1_ICONS = {
+// Classic Paper-Cut Icon Extension: 24x24 hand-drawn line icons matching src/render/icons.js
+export const CLASSIC_ICONS = {
   wrench: 'M14.7 6.3a4.5 4.5 0 0 0-5.8 5.8L4 17l3 3 4.9-4.9a4.5 4.5 0 0 0 5.8-5.8l-2.6 2.6-2.8-2.8 2.4-2.8z',
   sparkle: 'M12 3l1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8zM18.5 3.5l.7 2.3 2.3.7-2.3.7-.7 2.3-.7-2.3-2.3-.7 2.3-.7z',
   flame: 'M12 3c2 4 6 6 6 11a6 6 0 1 1-12 0c0-3 1.8-5.2 3.4-6.8C9.6 9.5 11 10.5 11 12c0-3 1-6.5 1-9z',
@@ -11,5 +11,5 @@ export const SIMS1_ICONS = {
   chanceCard: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM9.5 9.5a2.5 2.5 0 1 1 4.2 1.8c-.9.7-1.7 1.2-1.7 2.2M12 16.8h.01',
 };
 
-export const sims1Icon = (id, size = 22) =>
-  `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${SIMS1_ICONS[id] || SIMS1_ICONS.sparkle}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+export const classicIcon = (id, size = 22) =>
+  `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${CLASSIC_ICONS[id] || CLASSIC_ICONS.sparkle}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

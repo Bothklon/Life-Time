@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>Life Time — Sims 1 Paper-Cut Art & UI Pack Preview</title>
+<title>Life Time — Classic Paper-Cut Art & UI Pack Preview</title>
 <link rel="stylesheet" href="../assets/fonts/fonts.css">
 <link rel="stylesheet" href="../src/ui/ui.css">
-<link rel="stylesheet" href="./sims1-hud.css">
+<link rel="stylesheet" href="./classic-hud.css">
 <style>
   html, body { height: auto; overflow: auto; background: #2c3e5e; color: var(--ink); }
   .board { max-width: 1120px; margin: 0 auto; padding: 20px 16px 40px; display: grid; gap: 18px; }
@@ -35,7 +35,7 @@
 <body>
 <main class="board">
   <section class="panel">
-    <h1>Life Time: Sims 1 Paper-Cut Art & UI Pack</h1>
+    <h1>Life Time: Classic Paper-Cut Art & UI Pack</h1>
     <p class="sub">ชิ้นงานตัวอย่างที่รันบนเอนจินวาดกระดาษตัดจริง (core/paper.js + src/render/kit.js) พร้อมเสียบเข้าเกม</p>
   </section>
 
@@ -46,7 +46,7 @@
   </section>
 
   <section class="panel">
-    <h2>2. สถานะวัตถุแบบ The Sims 1 (ซ้อนทับได้กับเฟอร์นิเจอร์ทุกชิ้น)</h2>
+    <h2>2. สถานะวัตถุแบบคลาสสิก (ซ้อนทับได้กับเฟอร์นิเจอร์ทุกชิ้น)</h2>
     <p class="sub">ใช้ฟังก์ชัน withStatus(model, { broken, dirty, fire }) ไม่ต้องวาดเฟอร์นิเจอร์ใหม่ทุกตัว</p>
     <div id="states" class="status-row"></div>
   </section>
@@ -100,7 +100,7 @@
       </div>
 
       <div class="phone">
-        <div class="phone-label">HUD จอ 390px: การ์ดเหตุการณ์สุ่ม (Sims 1 Chance Card)</div>
+        <div class="phone-label">HUD จอ 390px: การ์ดเหตุการณ์สุ่ม (Classic Chance Card)</div>
         <article class="chance-card">
           <div class="chance-tape" aria-hidden="true"></div>
           <div class="chance-kicker" id="card-kicker">เหตุการณ์ที่ทำงาน</div>
@@ -126,8 +126,8 @@
 import { canvas } from '../core/paper.js';
 import { drawModel, frame } from '../src/render/kit.js';
 import { model } from '../src/render/furniture.js';
-import { SIMS1_MODELS, withStatus } from './sims1-furniture.js';
-import { SIMS1_ICONS, sims1Icon } from './sims1-icons.js';
+import { CLASSIC_MODELS, withStatus } from './classic-furniture.js';
+import { CLASSIC_ICONS, classicIcon } from './classic-icons.js';
 
 function renderModelCanvas(mo, rot = 0, scale = 1.15) {
   const f = frame(mo, rot);
@@ -161,7 +161,7 @@ for (const [title, t1, t2, p1, p2] of tierPairs) {
   const f2 = document.createElement('figure');
   const cap2 = document.createElement('figcaption');
   cap2.textContent = `T2 รุ่นพรีเมียม (${p2})`;
-  f2.append(renderModelCanvas(SIMS1_MODELS[t2](), 0, 1.05), cap2);
+  f2.append(renderModelCanvas(CLASSIC_MODELS[t2](), 0, 1.05), cap2);
   box.append(f1, f2);
   tiersEl.append(card);
 }
@@ -186,27 +186,27 @@ for (const [label, mo] of stateDemos) {
 
 // 3. Icons
 const iconsEl = document.getElementById('icons');
-for (const id of Object.keys(SIMS1_ICONS)) {
+for (const id of Object.keys(CLASSIC_ICONS)) {
   const span = document.createElement('span');
   span.className = 'icon-chip';
-  span.innerHTML = `${sims1Icon(id, 20)}<span>${id}</span>`;
+  span.innerHTML = `${classicIcon(id, 20)}<span>${id}</span>`;
   iconsEl.append(span);
 }
 
 // 4. Phone HUD demos
-document.getElementById('btn-bill').innerHTML = sims1Icon('bill', 20);
-document.getElementById('card-kicker').innerHTML = `${sims1Icon('chanceCard', 18)} เหตุการณ์ที่ทำงาน`;
+document.getElementById('btn-bill').innerHTML = classicIcon('bill', 20);
+document.getElementById('card-kicker').innerHTML = `${classicIcon('chanceCard', 18)} เหตุการณ์ที่ทำงาน`;
 document.getElementById('alerts').innerHTML = [
-  `<button class="alert-pill is-fire">${sims1Icon('flame', 18)} ไฟไหม้เตา!</button>`,
-  `<button class="alert-pill is-broken">${sims1Icon('wrench', 18)} ฝักบัวพัง</button>`,
-  `<button class="alert-pill is-visitor">${sims1Icon('bell', 18)} แขกมาเคาะประตู</button>`,
+  `<button class="alert-pill is-fire">${classicIcon('flame', 18)} ไฟไหม้เตา!</button>`,
+  `<button class="alert-pill is-broken">${classicIcon('wrench', 18)} ฝักบัวพัง</button>`,
+  `<button class="alert-pill is-visitor">${classicIcon('bell', 18)} แขกมาเคาะประตู</button>`,
 ].join('');
 
 const shelfEl = document.getElementById('shelf-demo');
 for (const [name, mo, price, tier] of [
   ['เตียงผ้านวม', model('bed'), '฿380', 1],
-  ['เตียงสี่เสาทอง', SIMS1_MODELS.bed_deluxe(), '฿920', 2],
-  ['เตาอบทองแดง', SIMS1_MODELS.stove_deluxe(), '฿1,050', 2],
+  ['เตียงสี่เสาทอง', CLASSIC_MODELS.bed_deluxe(), '฿920', 2],
+  ['เตาอบทองแดง', CLASSIC_MODELS.stove_deluxe(), '฿1,050', 2],
 ]) {
   const btn = document.createElement('button');
   const badge = document.createElement('span');
