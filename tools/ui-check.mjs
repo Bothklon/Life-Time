@@ -1,4 +1,4 @@
-// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 7 สถานการณ์พร้อมกัน ภาพหน้าจอเก็บใน shots/
+// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 9 สถานการณ์พร้อมกัน ภาพหน้าจอเก็บใน shots/
 import { mkdirSync } from 'node:fs';
 import { serve } from './serve.mjs';
 import { open, sleep } from './browser.mjs';
@@ -166,6 +166,29 @@ async function goals({ b, J, ok, press, audit, shot }) {
   const d = await J('JSON.stringify([life.sim.s.goals.claimed,life.sim.s.goals.done])'); await J('life.save()'); await b.send('Page.reload'); await sleep(500); await b.until('window.ready', 20000); await press('[data-act=resume]'); await sleep(300);
   ok('โหลดใหม่แล้วเป้าหมายไม่หายและไม่จ่ายซ้ำ', await J('JSON.stringify([life.sim.s.goals.claimed,life.sim.s.goals.done])') === d && await J('life.sim.s.goals.tier') === 6);
 }
+// แขกและเพื่อนบ้าน: ขบวนต้อนรับ คนเดินผ่าน แขกหลายคนพร้อมกัน คำลา และการนอนค้าง
+async function guests({ b, J, ok, press, hit, audit, shot }) {
+  await press('[data-v="0"]'); const calm = () => J('(()=>{const s=life.sim;for(const p of s.s.people){for(const k in p.needs)p.needs[k]=88;p.auto=false;p.queue.length=0}s.s.npcs.length=0})()');
+  const run = (cond, max = 200) => J(`(()=>{const s=life.sim;for(let i=0;i<${max}*4;i++){if(${cond})return true;s.step?s.step(.25):s.advance(.25);}return Boolean(${cond})})()`);
+  await calm(); await J('life.sim.s.min=599'); ok('ขบวนต้อนรับมาถึงหน้าประตู', await run('s.s.guests.some(g=>g.ready)')); await sleep(900); await audit('ขบวนต้อนรับ'); await shot('wagon');
+  ok('มีปุ่มเชิญเข้าบ้าน', await J('Boolean(document.querySelector("[data-act=greetGuest][data-k=welcome_in]"))')); await press('[data-act=greetGuest]');
+  ok('เดินไปรับแล้วทั้งกลุ่มเข้าบ้าน', await run('s.s.guests.length>1&&s.s.guests.every(g=>g.mode==="visit")', 60)); await sleep(700); await audit('แขกเข้าบ้าน'); await run('s.s.min>720', 200); await sleep(900); await shot('party');
+  ok('แขกมีความต้องการของตัวเอง แต่ไม่ขึ้นแถบให้เห็น', await J('life.sim.s.guests.every(g=>g.needs.hunger>0)'));
+  const id = await J("(g=>{g.cur=null;g.on=null;g.x=5;g.y=5;return g.id})(life.sim.s.guests[0])"), spot = () => J(`(()=>{const g=life.sim.person(${JSON.stringify(id)});return life.scene.screen(g.x+.5,g.y+.5,.5)})()`); await J('life.scene.home()'); await sleep(900); await hit(...await spot()); await sleep(450);
+  ok('แตะแขกแล้วมีเมนูขอให้กลับบ้าน', await J('Boolean(document.querySelector("#tray:not([hidden]) [data-id=ask_leave]"))')); await audit('เมนูแขก'); await shot('menu');
+  if (await J('Boolean(document.querySelector("#tray:not([hidden]) [data-id=ask_leave]"))')) await press('#tray [data-id=ask_leave]'); await sleep(300); ok('ขอให้กลับแล้วแขกเดินออก', await J('life.sim.s.guests.some(g=>g.leaving)')); await shot('bye');
+  await press('#dock [data-act=neighbors], #hud [data-act=neighbors]'); await sleep(300); await audit('เพื่อนบ้านตอนมีแขก'); await shot('list'); await press('[data-act=shut]');
+  await J('(()=>{const s=life.sim;s.s.guests.length=0;s.s.min=620;Math.random=()=>.99})()'); await calm(); ok('มีคนเดินผ่านหน้าบ้าน', await J('(async()=>{const G=await import("./src/logic/guests.js");return Boolean(G.startWalk(life.sim,"mek"))||life.sim.s.guests.length>0})()'));
+  await run('s.s.guests[0]?.x>2||s.s.guests[0]?.x<0', 4); await sleep(700); await audit('คนเดินผ่าน'); await shot('walkby');
+  await press('[data-act=greetGuest][data-k=greet]'); ok('วิ่งออกไปทักได้', await run('s.s.guests[0]?.met', 40)); await run('!s.s.guests[0]?.cur?.mate&&s.s.people.every(p=>!p.cur)', 20); await sleep(700); await audit('ทักแล้ว'); await shot('met');
+  ok('ทักแล้วปุ่มเปลี่ยนเป็นชวนเข้าบ้าน', await J('Boolean(document.querySelector("[data-act=greetGuest][data-k=invite_in]"))')); await press('[data-act=greetGuest]'); ok('ชวนเข้าบ้านแล้วเป็นแขก', await J('life.sim.s.guests[0]?.mode==="visit"'));
+  for (const c of ['{kind:"great",reason:null}', '{kind:"storm",reason:"rude"}', ...['hunger', 'toilet', 'energy', 'dirty', 'dull', 'rude', 'late', 'alone'].flatMap(r => ['bad', 'ok'].map(k => `{kind:"${k}",reason:"${r}"}`))]) {
+    await J(`document.querySelector("#toast").textContent="";life.sim.emit("guestBye",{id:life.sim.s.guests[0].id,vid:"mek",name:"เมฆ",score:0,why:"late",...${c}})`); await b.until(`document.querySelector("#toast").textContent`, 2000).catch(() => 0); const t = await J(`document.querySelector("#toast").textContent`); if (!/เมฆ: \S/.test(t) || /undefined|NaN|\{/.test(t)) ok('คำลา ' + c, false, t);
+  }
+  for (const x of ['"guestHint",{id:"v1",name:"เมฆ",need:"hunger"}', '"guestHint",{id:"v1",name:"เมฆ",need:"bladder"}', '"guestStay",{id:"v1",name:"เมฆ"}', '"wagon",{kind:"left",n:2,name:"เมฆ",meals:2}', '"mealCall",{id:1,n:2}']) await J(`life.sim.emit(${x})`); await sleep(300);
+  ok('ข้อความเรื่องแขกครบถ้วน', !(await J('document.querySelector("#toast").textContent')).match(/undefined|NaN|\{/)); await audit('ข้อความแขก');
+  await J('life.save()'); await b.send('Page.reload'); await sleep(500); await b.until('window.ready', 20000); await press('[data-act=resume]'); await sleep(300); ok('โหลดใหม่แล้วไม่มีแขกค้างในเซฟ', await J('life.sim.s.guests.length===0'));
+}
 // ระหว่างแต่งบ้าน: ได้เงินจากขั้นตั้งต้น แล้วกดย้อนกลับ เงินรางวัลต้องไม่หาย
 async function goalBuild({ J, ok, press, hit, at, audit, shot }) {
   await press('[data-act=build]'); await sleep(500); if (await J('Boolean(document.querySelector("#cam .tip"))')) await press('[data-act=camOk]');
@@ -185,6 +208,8 @@ const n = await Promise.all([
   run1('career390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await career(t); }),
   run1('goals390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await goals(t); }),
   run1('goals360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein('lot_empty'); await goalBuild(t); await goals(t); }),
+  run1('guests390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await guests(t); }),
+  run1('guests360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await guests(t); }),
   run1('desk', { w: 1280, h: 800, dpr: 1 }, u(''), async t => { await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await resume(t); }),
 ]);
 s.close(); const bad = n.reduce((a, b) => a + b, 0); console.log(bad ? `ไม่ผ่าน ${bad} ข้อ` : 'ผ่านทุกข้อ'); process.exit(bad ? 1 : 0);

@@ -257,7 +257,7 @@ test('classic career: mood check on promotion, 1-hour carpool, and fired after 2
   assert.equal(p2.job.id, 'medicine');
 });
 test('social -100..+100 tiers, enemy fight, propose rejection, and marriage moves neighbor in', () => {
-  const s = make(53); s.s.day = 6; s.s.min = 600;
+  const s = make(53); s.s.life.wagon = 'done'; s.s.day = 6; s.s.min = 600;
   assert.equal(s.relTier(-60).id, 'enemy');
   assert.equal(s.relTier(55).id, 'friend');
   assert.equal(s.relTier(75).id, 'crush');
@@ -270,6 +270,10 @@ test('social -100..+100 tiers, enemy fight, propose rejection, and marriage move
   assert.ok(s.order(0, 'fight', { person: 'v' }).ok);
   s.advance(40);
   assert.ok(s.drain().some(e => e.type === 'fightResult'));
+  assert.ok(!s.s.visitor || s.s.visitor.leaving, 'a guest who was hit goes home at once');
+  s.s.visitor = null; s.s.neighbors.mali.bond = 50;
+  assert.equal(s.inviteVisitor('mali').ok, true);
+  s.advance(25);
   // propose rejected if bond < 100
   s.s.neighbors.mali.bond = 95;
   assert.ok(s.order(0, 'propose', { person: 'v' }).ok);

@@ -53,13 +53,14 @@ export function track(sim, type, d) {
   } else if (type === 'done') {
     const c = s.people[d.pid]?.cur;
     if (!g.acts.includes(d.action)) g.acts.push(d.action);
-    if (c?.mate === 'v' && s.visitor?.vid && !g.talked.includes(s.visitor.vid)) g.talked.push(s.visitor.vid);
+    const guest = typeof c?.mate === 'string' ? sim.person(c.mate) : null;
+    if (guest?.vid && !g.talked.includes(guest.vid)) g.talked.push(guest.vid);
     if (d.action === 'flirt') {
-      const bond = c?.mate === 'v' ? s.neighbors[s.visitor?.vid]?.bond ?? 0 : s.bond;
+      const bond = guest ? s.neighbors[guest.vid]?.bond ?? 0 : s.bond;
       if (bond >= 70 && !sim.goalCaught) n.flirts++; // caught in the act is not a success
       sim.goalCaught = false;
     }
-    if (d.action === 'grab_plate' && g.meal && c?.obj === g.meal.id) {
+    if ((d.action === 'grab_plate' || d.action === 'take_plate') && g.meal && c?.obj === g.meal.id) {
       if (!g.meal.eaters.includes(d.pid)) g.meal.eaters.push(d.pid);
       if (s.people.every(p => g.meal.eaters.includes(p.id))) { n.meals++; g.meal = null; }
     }

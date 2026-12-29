@@ -11,6 +11,7 @@ import { lookKey, portrait } from '../render/doll.js';
 import { LOW, bloomOf } from '../../core/fx/bloom.js';
 import { mix } from '../../core/paper.js';
 import { icon } from '../render/icons.js';
+import { canInvite, hasTag, isGuestId } from '../logic/guests.js';
 import * as Goals from '../logic/goals.js';
 import { bookButton, catChips, familyCard, goalList, onboarding, pinBar, pinWindow, tabs, tierBadge } from './goal-ui.js';
 
@@ -95,6 +96,9 @@ async function main() {
     if (s.npcs?.some(n => n.role === 'ghost')) alerts.push(`<div class="alert-pill is-spooky">${icon('ghost', 18)}<span>ผีเที่ยงคืนกำลังหลอกในบ้าน!</span></div>`);
     const clownNpc = s.npcs?.find(n => n.role === 'clown' && !n.leaving);
     if (clownNpc) alerts.push(`<button class="alert-pill is-spooky" data-act="dismissClown">${icon('clown', 18)}<span>ตัวตลกเศร้ามาป่วน! · ส่งกลับ (${data.balance.quirks?.clownDismissCost ?? 60} บ.)</span></button>`);
+    const door = s.guests.filter(g => g.mode === 'wagon' && !g.leaving), bell = door.find(g => g.ready), going = id => s.people.some(r => r.cur?.mate === id || r.queue.some(q => q.person === id));
+    if (bell) alerts.push(door.some(g => going(g.id)) ? `<div class="alert-pill is-visitor">${icon('basket', 18)}<span>กำลังไปรับเพื่อนบ้านที่หน้าประตู</span></div>` : `<button class="alert-pill is-visitor" data-act="greetGuest" data-id="${bell.id}" data-k="welcome_in">${icon('basket', 18)}<span>เพื่อนบ้าน ${door.length} คนมาต้อนรับ · เชิญเข้าบ้าน</span></button>`);
+    for (const g of s.guests) if (g.mode === 'walk' && !g.leaving && !going(g.id)) alerts.push(`<button class="alert-pill is-visitor" data-act="greetGuest" data-id="${g.id}" data-k="${g.met ? 'invite_in' : 'greet'}">${icon(g.met ? 'door' : 'chat', 18)}<span>${esc(g.name)}${g.met ? ' · ชวนเข้าบ้าน' : 'เดินผ่าน · ออกไปทักทาย'}</span></button>`);
     if (rushing()) alerts.push(`<div class="alert-pill is-rush">⚡ <span>เร่งข้าม${s.people.every(r => r.away) ? 'บ้านว่าง' : 'เวลาหลับ'}</span></div>`);
     for (const o of s.objects) {
       if (o.baby?.crying) alerts.push(`<div class="alert-pill is-baby">${icon('baby', 18)}<span>น้อง${esc(o.baby.name)} ร้องไห้!</span></div>`);
@@ -140,7 +144,7 @@ async function main() {
     else if (speed === 0) toast('รับคำสั่งแล้ว กดเดินเวลาได้เลย');
     refresh();
   }
-  function give(id, t) { const r = sim.order(sel, id, t); if (!r.ok) toast(r.reason, true); else if (speed === 0) toast('รับคำสั่งแล้ว กดเดินเวลาได้เลย'); refresh(); }
+  function give(id, t) { const r = sim.order(sel, id, t); if (!r.ok) toast(r.reason, true); else if (r.note !== undefined) { if (r.note) toast(r.note); events(); save(); } else if (speed === 0) toast('รับคำสั่งแล้ว กดเดินเวลาได้เลย'); refresh(); }
   const showTray = html => { put(tray, html); tray.hidden = false; dock.hidden = true; pads(); };
   function closeTray() { if (tray.hidden) return; tray.hidden = true; kept.delete(tray); target = null; dock.hidden = false; pads(); }
   const gainText = a => {
@@ -160,10 +164,10 @@ async function main() {
   };
   function actions() {
     const p = sim.person(sel), other = target.person !== undefined ? sim.person(target.person) : null, o = target.obj !== undefined ? sim.obj(target.obj) : null;
-    const isGuest = target.person === 'v';
+    const isGuest = isGuestId(target.person), guestWord = other?.mode === 'walk' ? 'เดินผ่านหน้าบ้าน' : other?.mode === 'wagon' ? 'มาต้อนรับ' : other?.age === 'child' ? 'เพื่อนบ้านวัยเด็ก' : 'แขก';
     const cribInfo = o?.baby ? ` · น้อง${esc(o.baby.name)} (วันที่ ${o.baby.days + 1}/${data.balance.baby?.daysToChild ?? 3})` : '';
     const srvInfo = o?.serving ? (o.serving.spoiled ? ' · อาหารบูด!' : ` · ${o.serving.kind === 'pizza' ? 'กล่องพิซซ่า' : 'มื้อใหญ่'} (${o.serving.portions} ที่)`) : '';
-    const title = other ? `${esc(p.name)} กับ ${esc(other.name)}${isGuest ? (other.age === 'child' ? ' (เพื่อนบ้านวัยเด็ก)' : ' (เพื่อนบ้าน)') : ''}` : `${sim.item(o).name}${cribInfo}${srvInfo}${o.fire ? ' · ไฟไหม้!' : o.broken ? ' · พังอยู่' : o.dirty ? ' · สกปรก' : ''}`;
+    const title = other ? `${esc(p.name)} กับ ${esc(other.name)}${isGuest ? ` (${guestWord})` : ''}` : `${sim.item(o).name}${cribInfo}${srvInfo}${o.fire ? ' · ไฟไหม้!' : o.broken ? ' · พังอยู่' : o.dirty ? ' · สกปรก' : ''}`;
     const warn = o?.broken ? '<p class="note bad">ของชิ้นนี้พังอยู่ — กดซ่อมเองหรือเรียกช่างมาซ่อมได้เลย</p>' : o?.fire ? '<p class="note bad">ไฟกำลังไหม้! รีบดับไฟหรือโทรเรียกดับเพลิง</p>' : '';
     showTray(`<div class="head"><h2>${title}</h2>${other && !isGuest ? `<button class="fit" data-act="who" data-i="${other.id}">${icon('swap', 16)}<span>สลับมาคุม</span></button>` : ''}<button class="sq" data-act="close" aria-label="ปิด">${icon('close')}</button></div>${warn}
       <div class="acts">${sim.options(p, target).map(act => `<button data-act="do" data-id="${act.id}" class="${act.blocked ? 'is-locked' : ''}" ${act.blocked ? 'disabled' : ''}>${icon(act.icon, 24)}<span>${act.name}<small class="${act.blocked ? 'lock-why' : 'fx-tag'}">${act.blocked || gainText(act)}</small></span></button>`).join('')}</div>`);
@@ -644,7 +648,7 @@ async function main() {
   }
   function memories() { const s = sim.s, got = data.memories.filter(m => s.memories[m.id]).length; return `<p class="note">เก็บได้ ${got} จาก ${data.memories.length} เรื่อง</p><div class="mem">${data.memories.map(m => { const d = s.memories[m.id]; return `<div class="${d ? 'got' : ''}">${icon(m.icon, 26)}<span><b>${m.title}</b><small>${d ? `เกิดขึ้นวันที่ ${d}` : m.hint}</small></span><small>${d ? icon('check') : `${Math.floor(Math.min(m.goal, sim.progress(m)))}/${m.goal}`}</small></div>`; }).join('')}</div>`; }
   function neighborsSheet() {
-    const list = data.people.visitors || [], th = data.balance.work.friendBond ?? 50, busy = Boolean(sim.s.visitor), late = sim.s.min < 420 || sim.s.min > 1260;
+    const list = data.people.visitors || [], th = data.balance.work.friendBond ?? 50;
     const pcfg = data.balance.party || { cost: 120, minHour: 480, maxHour: 1260 };
     const partyDone = sim.s.partyDay === sim.s.day;
     const partyHour = sim.s.min >= (pcfg.minHour ?? 480) && sim.s.min <= (pcfg.maxHour ?? 1260);
@@ -652,8 +656,8 @@ async function main() {
     open(`${head(`เพื่อนบ้าน · สนิท ${sim.familyFriends()}/${list.length}`)}<div class="slots"><button data-act="neighbors" aria-pressed="true">เพื่อนบ้าน</button><button data-act="services" aria-pressed="false">โทรเรียกบริการ</button></div>
       <div class="svc-card ${partyDone ? 'is-hired' : ''}" style="margin:8px 0">${icon('star', 24)}<span><b>จัดปาร์ตี้บ้านกระดาษ · ${pcfg.cost ?? 120} บ.</b><small>${partyDone ? 'วันนี้จัดปาร์ตี้ไปแล้ว ชวนใหม่พรุ่งนี้นะ' : 'ชวนเพื่อนบ้านทุกคนสนิทขึ้นพร้อมกัน (+10 ทุกคน + แขกมาเยี่ยม)'}</small></span><button class="svc-act" data-act="throwParty" ${canParty ? '' : 'disabled'}>${partyDone ? 'จัดแล้ว' : 'จัดปาร์ตี้'}</button></div>
       <p class="note">ความสัมพันธ์ -100 ถึง +100 · สนิท ${th}+ เป็นเพื่อน · 90+ ขอแต่งงานได้</p><div class="mem">${list.map(v => {
-      const b = Math.round(sim.neighborBond(v.id)), tier = sim.relTier(b), here = sim.s.visitor?.vid === v.id, close = b >= th, married = Boolean(sim.s.neighbors?.[v.id]?.married), isChild = v.age === 'child';
-      return `<div class="${close ? 'got' : ''}"><canvas data-nb="${v.id}" width="44" height="44" style="width:44px;height:44px"></canvas><span><b>${esc(v.name)}${isChild ? ' (วัยเด็ก)' : ''}${tier.badge ? ` ${tier.badge}` : ''}</b><small>${esc(tier.name)} (${b}) · ${esc(v.note || '')}</small></span><button data-act="invite" data-id="${v.id}" ${married || busy || late ? 'disabled' : ''}>${married ? 'อยู่บ้านเดียวกัน' : here ? 'อยู่ที่บ้าน' : 'ชวนมาบ้าน'}</button></div>`;
+      const b = Math.round(sim.neighborBond(v.id)), tier = sim.relTier(b), guest = sim.s.guests.find(g => g.vid === v.id && !g.leaving), here = guest && guest.mode !== 'walk', why = canInvite(sim, v), fond = hasTag(sim, v.id, 'great_visit'), close = b >= th, married = Boolean(sim.s.neighbors?.[v.id]?.married), isChild = v.age === 'child';
+      return `<div class="${close ? 'got' : ''}"><canvas data-nb="${v.id}" width="44" height="44" style="width:44px;height:44px"></canvas><span><b>${esc(v.name)}${isChild ? ' (วัยเด็ก)' : ''}${tier.badge ? ` ${tier.badge}` : ''}</b><small>${esc(tier.name)} (${b}) · ${esc(fond ? 'จำได้ว่ามาเยี่ยมแล้วสนุกมาก' : v.note || '')}${why && !married && !here ? `<br>${esc(why)}` : ''}</small></span><button data-act="invite" data-id="${v.id}" ${married || why ? 'disabled' : ''}>${married ? 'อยู่บ้านเดียวกัน' : here ? 'อยู่ที่บ้าน' : 'ชวนมาบ้าน'}</button></div>`;
     }).join('')}</div>`);
     for (const c of sheet.querySelectorAll('canvas[data-nb]')) { const v = list.find(x => x.id === c.dataset.nb); if (v) portrait(c, v.look); }
   }
@@ -727,6 +731,11 @@ async function main() {
     hopNo: () => { const r = sim.answerHop(sel, false); if (!r.ok) return toast(r.reason, true); toast('ตอบไปแล้วว่าขออยู่สายเดิม'); save(); profile(); },
     pickJob: d => { const r = sim.changeJob(sel, d.k); if (!r.ok) return toast(r.reason, true); sheet.close(); events(); save(); if (!tray.hidden && target?.me) profile(); },
     invite: d => { const r = sim.inviteVisitor(d.id); if (!r.ok) return toast(r.reason, true); sheet.close(); events(); save(); },
+    greetGuest: d => {
+      const near = [sim.person(sel), ...sim.s.people].find(x => x && !x.away && !x.inCrisis && x.age !== 'child'); if (!near) return toast('ไม่มีผู้ใหญ่อยู่บ้านออกไปรับ', true);
+      const r = sim.order(near.id, d.k, { person: d.id }); if (!r.ok) return toast(r.reason, true);
+      if (r.note) toast(r.note); events(); save(); refresh();
+    },
     payBill: () => { const r = sim.payBills(); if (!r.ok) return toast(r.reason, true); events(); save(); },
     goWork: d => { const r = sim.order(+d.i, 'work'); if (!r.ok) return toast(r.reason, true); events(); },
     goSchool: d => { const r = sim.order(+d.i, 'school'); if (!r.ok) return toast(r.reason, true); events(); },
@@ -798,7 +807,7 @@ async function main() {
       const occ = sim.lotOccupants(d.id);
       if (!occ?.members?.length) return toast('ไม่มีสมาชิกอยู่ในบ้านนี้แล้ว', true);
       const guest = occ.members[0];
-      const r = sim.inviteNeighbor(guest.id);
+      const r = sim.inviteVisitor(guest.id);
       if (!r.ok) return toast(r.reason, true);
       sheet.close();
       if (build) endBuild();
@@ -949,7 +958,8 @@ async function main() {
     wipeYes: () => { wiped = true; store.clear(); location.reload(); },
   };
   addEventListener('pointerdown', () => { held = true; }, true); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => setTimeout(() => { held = false; if (!e.target.closest?.('[data-act]')) refresh(); }, 80), true); // an order given on the floor shows at once
-  document.addEventListener('click', e => { held = false; const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; foley.emit('ui.tap'); act[b.dataset.act]?.(b.dataset); refresh(); });
+  let downInTray = false; document.addEventListener('pointerdown', e => { downInTray = tray.contains(e.target); }, true);
+  document.addEventListener('click', e => { held = false; const b = e.target.closest('[data-act]'); if (!b || b.disabled || (e.detail && tray.contains(b) && !downInTray)) return; /* the tap that opened the menu must not press it */ foley.emit('ui.tap'); act[b.dataset.act]?.(b.dataset); refresh(); });
   sheet.addEventListener('input', e => {
     if (!draft) return;
     if (e.target.id === 'nm') draft.list[draft.i].name = e.target.value;
@@ -962,7 +972,8 @@ async function main() {
 
   // ---- what happened ----
   function events() {
-    for (const e of sim.drain()) {
+    const news = sim.drain(), crowd = news.filter(e => e.type === 'visitor' && e.kind === 'arrive').length > 1, G = data.narrative?.barks?.guest || {};
+    for (const e of news) {
       const p = e.pid !== undefined ? sim.person(e.pid) : null, life = k => bark(data.narrative?.barks?.life?.[k], null, { name: p?.name || '', friend: e.name || '', amount: e.amount ?? '' });
       if (CALLS.has(e.type)) rushHold = performance.now() + data.balance.autoSpeed.holdSec * 1000;
       if (e.type === 'money') { if (e.amount > 0) foley.emit('money.in'); if (e.why === 'work') { toast(`ค่าจ้างเข้า +${baht(e.amount)} บ.`); scene.pop(`+${baht(e.amount)} บ.`, data.home.gate.x + .5, data.home.gate.y + .5, '#1f6a45'); } else if (e.why !== 'sell') { const w = sim.s.people.find(x => !x.away); if (w) scene.say(w.id, `${e.amount > 0 ? '+' : ''}${baht(e.amount)} บ.`, e.amount > 0 ? '#1f6a45' : '#a42c22'); } }
@@ -980,7 +991,7 @@ async function main() {
       else if (e.type === 'fireOut') { foley.emit('action.done'); const o = sim.obj(e.id); toast(`${e.by} ดับไฟเรียบร้อยแล้ว!`); if (o) scene.burst(o.x + .5, o.y + .5, 16); }
       else if (e.type === 'fireBurned') { foley.emit('object.broken'); toast(`${e.item} โดนไฟเผาจนพังแล้ว! ต้องซ่อมและทำความสะอาด`, true); }
       else if (e.type === 'shocked') { foley.emit('object.broken'); toast(`${e.name} โดนไฟช็อตตอนซ่อม${e.item}! พลังลดฮวบ (เรียกช่างจะปลอดภัยกว่านะ)`, true); if (p) scene.say(p.id, 'ไฟช็อต!', '#c84232'); }
-      else if (e.type === 'cleaned') { foley.emit('maid.clean'); const o = sim.obj(e.id); toast('เช็ดทำความสะอาดเรียบร้อย ห้องสดชื่นขึ้นแล้ว'); if (o) scene.burst(o.x + .5, o.y + .5, 10); }
+      else if (e.type === 'cleaned') { foley.emit('maid.clean'); const o = sim.obj(e.id); toast(e.guest ? `${e.guest} ช่วยเก็บกวาดให้ น่ารักมาก` : 'เช็ดทำความสะอาดเรียบร้อย ห้องสดชื่นขึ้นแล้ว'); if (o) scene.burst(o.x + .5, o.y + .5, 10); }
       else if (e.type === 'bladderAccident') { foley.emit('need.warn'); toast(`${e.name} อั้นไม่ไหวจนฉี่ราด! ความสะอาดและอารมณ์ลดฮวบ`, true); if (p) scene.say(p.id, 'อ๊าก อั้นไม่ไหว!', '#5ea6c8'); }
       else if (e.type === 'militarySchool') { foley.emit('need.warn'); if (e.taken) { sel = 0; scene.select(0); toast(`${e.name} สอบได้เกรด F ติดกัน 2 วัน! ถูกส่งไปโรงเรียนทหารแล้ว`, true); save(); } else toast(`เตือนครั้งสุดท้าย! ${e.name} เกรด F ติดกันแล้ว รีบให้ทำการบ้านนะ (โหมดอบอุ่นช่วยกันไว้)`, true); }
       else if (e.type === 'ghostArrive') { foley.emit('grim.arrive'); toast(`บรื๋อ... วิญญาณของ ${e.name} ลอยออกมาจากป้ายหลุมศพตอนเที่ยงคืน!`, true); }
@@ -994,7 +1005,7 @@ async function main() {
       else if (e.type === 'mealServed') { foley.emit('action.done'); toast(e.onTable ? `${e.name} ทำมื้อใหญ่ ${e.portions} ที่วางบนโต๊ะแล้ว! ทุกคนมาหยิบกินได้เลย` : `${e.name} ทำมื้อใหญ่เก็บเข้าตู้เย็นแล้ว (+${e.portions} มื้อ)`); const o = e.tableId ? sim.obj(e.tableId) : null; if (o) scene.burst(o.x + .5, o.y + .5, 16); }
       else if (e.type === 'foodSpoiled') { foley.emit('need.warn'); toast(`อาหารที่วางทิ้งไว้บนโต๊ะบูดแล้ว! แตะโต๊ะเพื่อเก็บทิ้งนะ`, true); }
       else if (e.type === 'roomStyled') { foley.emit('object.placed'); toast(`เปลี่ยน${e.kind === 'floor' ? 'พื้น' : 'ผนัง'}${e.roomName}เป็น${e.styleName}แล้ว!`); }
-      else if (e.type === 'partyThrown') { foley.emit('memory'); toast(`ปาร์ตี้บ้านกระดาษเริ่มแล้ว! เพื่อนบ้านทั้ง ${e.count} คนสนิทขึ้นและทุกคนสนุกสุดๆ!`); const w = sim.s.people.find(x => !x.away); if (w) scene.burst(w.x + .5, w.y + .5, 28); }
+      else if (e.type === 'partyThrown') { foley.emit('memory'); toast(`ปาร์ตี้บ้านกระดาษเริ่มแล้ว! สนิทขึ้น ${e.count} คน${e.coming ? ` กำลังเดินมา ${e.coming} คน` : ''}`); const w = sim.s.people.find(x => !x.away); if (w) scene.burst(w.x + .5, w.y + .5, 28); }
       else if (e.type === 'jealousy') { foley.emit('object.broken'); toast(`${e.witnessName} เห็น ${e.name} จีบ ${e.targetName} คาหนังคาเขา! ตบฉาดจนความสัมพันธ์ดิ่งเหว!`, true); scene.say(e.witnessId, 'กล้าจีบคนอื่นต่อหน้าเหรอ!', '#c84232'); }
       else if (e.type === 'broken') {
         foley.emit('object.broken'); const o = sim.obj(e.id), homeOne = sim.s.people.find(x => !x.away);
@@ -1009,12 +1020,29 @@ async function main() {
       }
       else if (e.type === 'visitor') {
         const vb = data.narrative?.barks?.visitor?.[e.vid];
-        if (e.kind === 'arrive') {
+        if (e.kind === 'arrive' && !crowd) {
           foley.emit('visitor.arrive');
-          toast(bark(vb?.arrive) || `เพื่อนบ้าน ${e.name} แวะมาเยี่ยมที่บ้าน!`);
+          toast(`${e.name}: ${e.again ? bark(G.again) : bark(vb?.arrive)}`);
           maybeEvent(ev => ev.trigger?.visitor === e.vid, sel, 0.6);
-        } else toast(bark(vb?.leave) || `${e.name} กลับบ้านแล้ว`);
+        }
       }
+      else if (e.type === 'guestBye') {
+        const bad = e.kind === 'bad' || e.kind === 'storm', line = e.kind === 'great' ? bark(G.great) : e.kind === 'storm' ? bark(G.storm) : e.reason ? bark(G[bad ? 'bad' : 'soft']?.[e.reason] || G.bad?.[e.reason]) : bark(data.narrative?.barks?.visitor?.[e.vid]?.leave);
+        foley.emit(e.kind === 'great' ? 'memory' : bad ? 'need.warn' : 'talk'); toast(`${e.name}: ${line}`, bad);
+        scene.cue(e.id, { kind: 'speech', icon: e.kind === 'great' ? 'visitor' : bad ? 'frown' : 'home', duration: 2.4 }); scene.say(e.id, e.kind === 'great' ? 'สนุกมาก!' : bad ? 'ไม่ไหวแล้ว' : 'กลับก่อนนะ', bad ? '#a42c22' : '#1f6a45');
+        save();
+      }
+      else if (e.type === 'guestKnock') { foley.emit('visitor.arrive'); scene.say(e.id, 'ก๊อกๆ', '#2f6b66'); }
+      else if (e.type === 'wagon') {
+        if (e.kind === 'in') { foley.emit('memory'); toast(`${e.names.join(' ')} เข้าบ้านพร้อมตะกร้าขนม${e.onTable ? ' วางไว้บนโต๊ะแล้ว' : ' เก็บเข้าตู้เย็นแล้ว'}`); }
+        else { foley.emit('talk'); toast(`เพื่อนบ้านวางขนมไว้หน้าประตูแล้วกลับไป (+${e.meals} มื้อในตู้เย็น)`); }
+        save();
+      }
+      else if (e.type === 'guestMet') { scene.cue(e.id, { kind: 'speech', icon: 'chat', duration: 1.8 }); toast(`${e.name}: ${bark(G.met)}`); }
+      else if (e.type === 'guestHint') { scene.cue(e.id, { kind: 'thought', icon: { hunger: 'bowl', bladder: 'toilet', energy: 'moon' }[e.need], duration: 2.6 }); toast(`${e.name}: ${bark(G.hint?.[e.need])}`); }
+      else if (e.type === 'guestStay') { foley.emit('talk'); toast(`${e.name} ค้างคืนนี้ พรุ่งนี้เช้าค่อยกลับ`); }
+      else if (e.type === 'guestMess') { const o = sim.obj(e.obj); if (o) scene.pop('เลอะ', o.x + .5, o.y + .5, '#a42c22'); }
+      else if (e.type === 'mealCall') foley.emit('visitor.arrive');
       else if (e.type === 'home') { maybeEvent(ev => ev.trigger?.phase === 'work' && ev.trigger?.job === e.job && (p?.job?.level ?? 0) >= (ev.trigger?.minRank ?? 1), e.pid, e.eventChance ?? 0.45); }
       else if (e.type === 'jobChanged') { foley.emit('job.hired'); toast(`${p.name} ได้งานใหม่: ${e.title} · เริ่มกะแรกพรุ่งนี้`); }
       else if (e.type === 'promoBlocked') {

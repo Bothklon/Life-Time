@@ -208,7 +208,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     return { o, x: o.x + x, y: o.y + y, z };
   }
   function stepActors(t, dt, tick) {
-    const cast = [...sim.s.people, ...(sim.s.visitor ? [sim.s.visitor] : []), ...(sim.s.npcs || [])];
+    const cast = [...sim.s.people, ...sim.s.guests, ...(sim.s.npcs || [])];
     const activeIds = new Set(cast.map(p => p.id));
     for (const [id, old] of actors) if (!activeIds.has(id)) { old.rig.node.destroy({ children: true }); old.bub.destroy({ children: true }); actors.delete(id); }
     for (const p of cast) {
@@ -234,11 +234,11 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       a.s = s; a.gone = p.away; a.rig.node.visible = !p.away && !lying; a.lying = lying;
       const [sx, sy] = V.iso(a.x, a.y, a.z), sit = s && !s.o.type.startsWith('shower'), isGhost = p.role === 'ghost';
       const poolBob = p.inPool ? 14 + Math.sin(t * 3 + a.seed) * 1.6 : 0;
-      a.rig.node.position.set(sx, sy + (sit ? 9 : isGhost ? -6 : poolBob)); a.rig.node.scale.set(p.age === 'child' ? 0.78 : 1); a.rig.node.alpha = isGhost ? .76 : 1; a.shade.visible = !s && !isGhost && !p.inPool;
+      a.rig.node.position.set(sx, sy + (sit ? 9 : isGhost ? -6 : poolBob)); a.rig.node.scale.set(p.age === 'child' ? 0.78 : 1); a.rig.node.alpha = isGhost ? .76 : Math.max(0, Math.min(1, p.fade ?? 1)); a.shade.visible = !s && !isGhost && !p.inPool;
       a.px = sx; a.py = sy;
       if (lying) { const [w, d] = sim.size(sim.obj(p.on.obj)), o = sim.obj(p.on.obj); [a.px, a.py] = V.iso(o.x + w / 2, o.y + d / 2, .3); }
-      const npcIcon = p.role ? NPC_ICON[p.role] : '';
-      const crit = !p.role && !p.away ? sim.criticalNeed?.(p) : null;
+      const npcIcon = p.role ? NPC_ICON[p.role] : p.mode === 'wagon' && !p.leaving ? (p.basket ? 'basket' : p.ready ? 'bell' : '') : '';
+      const crit = !p.role && !p.away && !p.mode ? sim.criticalNeed?.(p) : null;
       const baseIcon = p.poolTrapped ? 'broken' : (act && p.cur.action !== 'walk' ? act.icon : npcIcon || (crit ? crit.icon : ''));
       const iconCol = p.poolTrapped || (crit && !act) ? '#a42c22' : '#7a3f34';
       const iconKey = baseIcon ? `${baseIcon}|${iconCol}` : '';
@@ -290,7 +290,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const ghostHit = (px, py) => { if (!ghost) return false; const [wx, wy] = toWorld(px, py), b = boxOf(ghost, -.15); return inBox(wx, wy, [b[0], b[1], 0, b[3], b[4], Math.max(.5, b[5])]); };
   function pick(px, py) {
     const [wx, wy] = toWorld(px, py);
-    const cast = sim.s.visitor ? [...sim.s.people, sim.s.visitor] : sim.s.people;
+    const cast = [...sim.s.people, ...sim.s.guests];
     if (!building) for (const p of [...cast].reverse()) { const a = actors.get(p.id); if (a && !p.away && Math.abs(wx - a.px) < 17 && wy < a.py + 8 && wy > a.py - (a.lying ? 44 : 92)) return { person: p.id }; }
     const hits = [...objs.values()].filter(e => e.sp.visible && inBox(wx, wy, e.box)).sort((a, b) => sorted.children.indexOf(b.sp) - sorted.children.indexOf(a.sp));
     if (hits[0]) return { obj: hits[0].o.id };

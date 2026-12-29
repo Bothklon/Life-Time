@@ -57,6 +57,16 @@
   "serving": { "portions": 4, "spoilMin": 360 },
   "party": { "cost": 120, "bondGain": 10, "homeBondGain": 8, "socialGain": 28, "funGain": 22, "energyCost": 8, "minHour": 480, "maxHour": 1260 },
   "jealousy": { "homeBondDrop": 35, "visitorBondDrop": 20, "socialDrop": 25, "funDrop": 20 },
+  "guests": {
+    "max": 4, "partyMax": 6, "crowd": 8, "closeBond": 70, "refuseBond": -20, "decay": 1, "think": 4, "playChance": 0.75, "stayMin": 210, "inviteFrom": 420, "inviteTo": 1260,
+    "lateAdult": 1350, "lateChild": 1200, "partyEnd": 1500, "leaveMax": 30, "fade": 2, "toiletBelow": 35, "hungerBelow": 40, "fridgeBelow": 25, "fullAt": 85,
+    "walks": [2, 4], "walkFrom": 480, "walkTo": 1200, "walkRest": 30, "strollPace": 0.55, "linger": 30,
+    "wagonFrom": 600, "wagonTo": 690, "wagonWait": 90, "knockEvery": 30, "wagonBond": [5, 10], "wagonSnacks": 3, "wagonLeft": 2,
+    "roomEvery": 45, "niceRoom": 40, "great": 20, "greatBond": 6, "badBond": 5, "earlyLeaveBond": 3, "stormAt": 20, "tagDays": 14,
+    "score": { "eat": { "n": 8, "max": 2 }, "chatGreat": { "n": 6, "max": 3 }, "chat": { "n": 3, "max": 4 }, "group": { "n": 6, "max": 2 }, "room": { "n": 4, "max": 3 }, "fun": { "n": 2, "max": 3 }, "rude": { "n": -9, "max": 4 }, "hungry": { "n": -7, "max": 1 }, "bladder": { "n": -7, "max": 1 }, "noToilet": { "n": -9, "max": 1 }, "dirty": { "n": -6, "max": 2 }, "drab": { "n": -3, "max": 1 } },
+    "allow": { "use_toilet": "self", "wash": "self", "soak_tub": "self", "swim": "self", "splash_pool": "self", "dive_pool": "self", "take_plate": "self", "eat": "self", "watch": "self", "watch_tv": "self", "dance": "self", "play_pinball": "self", "play_pool": "self", "play_chess": "self", "play_bball": "self", "play_piano": "self", "read": "self", "relax": "self", "admire": "self", "watch_fish": "self", "warm_fire": "self", "kick_flamingo": "self", "play_dollhouse": "self", "play_toys": "child", "shower": "close", "take_bath": "close", "nap": "close", "snack": "hungry", "leftover": "hungry", "clean": "neat", "clear_spoiled": "neat", "sleep": "stay" },
+    "play": { "watch": ["playful", 1], "watch_tv": ["active", -1], "dance": ["active", 1], "play_pinball": ["playful", 1], "play_pool": ["outgoing", 1], "play_chess": ["playful", -1], "play_bball": ["active", 1], "swim": ["active", 1], "splash_pool": ["playful", 1], "dive_pool": ["active", 1], "soak_tub": ["active", -1], "play_piano": ["outgoing", 1], "read": ["outgoing", -1], "relax": ["active", -1], "nap": ["active", -1], "admire": ["playful", -1], "watch_fish": ["nice", 1], "warm_fire": ["nice", 1], "kick_flamingo": ["nice", -1], "play_toys": ["playful", 1], "play_dollhouse": ["playful", 1] }
+  },
   "jobMarket": { "paperMin": 480, "newspaper": 1, "computer": 3 },
   "build": { "startingFund": 20000, "emptyLotMoney": 15000, "wall": 35, "wallRefund": 25, "door": 90, "archway": 70, "window": 65, "floor": 15, "wallPaint": 15, "windowDecor": 3, "pool": 80, "poolRefund": 50 },
   "quirks": { "prankChance": 0.14, "prankStartMin": 1320, "prankEndMin": 180, "windfallChance": 0.08, "windfallMin": 150, "windfallMax": 550, "clownMoodBelow": 30, "clownLeaveMood": 55, "clownFunDrop": 6, "clownSocialDrop": 5, "clownDismissCost": 60 }
