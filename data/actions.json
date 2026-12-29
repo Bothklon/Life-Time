@@ -51,7 +51,7 @@
   "argue": { "name": "ทะเลาะ/แขวะ", "icon": "fire", "pose": "talk", "social": true, "guestOnly": true, "min": 12, "gain": { "social": -0.6, "fun": -0.4 }, "bond": -14 },
   "fight": { "name": "ตบตีกัน", "icon": "fire", "pose": "dance", "social": true, "guestOnly": true, "min": 15, "gain": { "energy": -0.8, "social": -1, "fun": -0.5 }, "bond": -18, "maxBond": -50, "fight": true },
   "repair": { "name": "ซ่อมเอง", "icon": "wrench", "pose": "use", "min": 30, "when": "broken", "adultOnly": true, "skill": "craft", "gain": { "energy": -0.15 }, "stat": "repaired" },
-  "call_repair": { "name": "เรียกช่าง", "icon": "coin", "pose": "stand", "min": 4, "cost": 80, "when": "broken", "adultOnly": true, "gain": {}, "stat": "repaired" },
+  "call_repair": { "name": "เรียกช่างมาซ่อม", "icon": "wrench", "pose": "stand", "min": 4, "when": "broken", "adultOnly": true, "gain": {} },
   "extinguish": { "name": "ดับไฟเอง", "icon": "drop", "pose": "use", "min": 14, "when": "fire", "adultOnly": true, "gain": { "energy": -0.35, "clean": -0.3 }, "stat": "firesOut" },
   "call_fire": { "name": "เรียกรถดับเพลิง", "icon": "fire", "pose": "stand", "min": 3, "when": "fire", "gain": {} },
   "clean": { "name": "เช็ดทำความสะอาด", "icon": "broom", "pose": "use", "min": 14, "when": "dirty", "gain": { "clean": -0.1 }, "stat": "cleaned" },
@@ -87,5 +87,10 @@
   "join_group": { "name": "ชวนร่วมวง", "icon": "heart", "pose": "use", "min": 35, "groupJoin": true, "hidden": true, "gain": { "fun": 1.2, "social": 1.4 } },
   "school": { "name": "ไปโรงเรียน", "icon": "book", "pose": "stand", "gate": true, "hidden": true, "gain": {} },
   "work": { "name": "ไปทำงาน", "icon": "bag", "pose": "stand", "gate": true, "hidden": true, "gain": {} },
+  "mop": { "name": "เช็ดพื้นตรงนี้", "icon": "broom", "pose": "use", "min": 7, "gain": { "clean": -0.1 }, "stat": "cleaned", "hidden": true },
+  "make_bed": { "name": "ปูเตียงให้เรียบร้อย", "icon": "bed", "pose": "use", "min": 6, "when": "messy", "gain": { "clean": 0.2 } },
+  "prop_up": { "name": "จับตั้งขึ้น", "icon": "leaf", "pose": "use", "min": 4, "when": "down", "gain": { "fun": 0.2 } },
+  "chat_staff": { "name": "ชวนคุยพักเหนื่อย", "icon": "chat", "pose": "talk", "staff": true, "min": 12, "gain": { "social": 1.3, "fun": 0.4 }, "stat": "chats" },
+  "burn_painting": { "name": "เผาภาพทิ้ง", "icon": "fire", "pose": "use", "min": 6, "adultOnly": true, "gain": {} },
   "walk": { "name": "เดินไปตรงนี้", "icon": "foot", "pose": "stand", "min": 0, "hidden": true, "gain": {} }
 }

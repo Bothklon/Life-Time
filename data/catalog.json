@@ -77,6 +77,8 @@
 
     "poster": { "name": "โปสเตอร์ติดผนัง", "group": "deco", "price": 55, "w": 1, "d": 1, "h": 1.2, "slots": 1, "place": "in", "decor": 6, "actions": ["admire"] },
     "painting_water": { "name": "ภาพวาดสีน้ำ", "group": "deco", "price": 350, "w": 1, "d": 1, "h": 1.25, "slots": 1, "place": "in", "decor": 18, "actions": ["admire"] },
+    "painting_clown": { "name": "ภาพตัวตลกเศร้า", "group": "deco", "price": 90, "w": 1, "d": 1, "h": 1.25, "slots": 1, "place": "in", "decor": 6, "clown": true, "actions": ["admire", "burn_painting"] },
+    "hourglass": { "name": "นาฬิกาทรายต่อเวลา", "group": "deco", "price": 260, "w": 1, "d": 1, "h": 0.5, "slots": 1, "place": "in", "onSurface": true, "surfaceTarget": ["table", "endtable", "counter"], "decor": 12, "hourglass": true, "actions": ["admire"] },
     "painting_oil": { "name": "ภาพสีน้ำมันคลาสสิก", "group": "deco", "price": 1600, "w": 1, "d": 1, "h": 1.3, "slots": 1, "place": "in", "decor": 34, "depreciate": false, "appreciate": true, "actions": ["admire"] },
     "rug": { "name": "พรมทอลายคลื่น", "group": "deco", "price": 120, "w": 2, "d": 2, "h": 0.03, "slots": 0, "flat": true, "place": "in", "decor": 18, "actions": [] },
     "rug_persian": { "name": "พรมเปอร์เซียหรู", "group": "deco", "price": 450, "w": 3, "d": 2, "h": 0.03, "slots": 0, "flat": true, "place": "in", "decor": 32, "actions": [] },

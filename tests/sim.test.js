@@ -312,7 +312,9 @@ test('bills 3-day grace (white -> yellow -> red), payBills, and Repo Man', () =>
   assert.equal(s.s.bills.daysLeft, 1);
   // unpaid on day 7 -> Repo Man takes furniture!
   const beforeCount = s.s.objects.length;
-  s.s.day = 7; s.newDay();
+  s.s.day = 7; s.newDay(); s.s.min = 545;
+  assert.equal(s.s.bills.late, true); assert.ok(s.s.bills.next > 0, 'the new bill waits for its turn');
+  s.advance(240);
   assert.ok(s.s.objects.length < beforeCount);
   assert.ok(s.drain().some(e => e.type === 'repo'));
   // payBills works cleanly when paid on time
@@ -347,12 +349,12 @@ test('service NPCs: maid cleans, gardener waters, and repairman walks in to fix 
   assert.equal(s.s.npcs.length, 0);
   assert.ok(s.drain().some(e => e.type === 'servicePaid' && e.role === 'repairman' && e.amount === 80));
   // Maid & Gardener subscriptions
-  const s2 = make(62); s2.s.day = 4; s2.s.min = 560; s2.s.money = 500;
+  const s2 = make(62); s2.s.day = 4; s2.s.min = 598; s2.s.money = 500;
   const plot = s2.s.objects.find(o => o.type === 'plot'); plot.sown = true; plot.wet = 0;
-  const sink = s2.s.objects.find(o => o.type === 'sink'); sink.dirty = true;
+  const sink = s2.s.objects.find(o => o.type === 'sink'); for (const o of s2.s.objects) if (/^(sink|stove|toilet|shower)/.test(o.type)) o.dirty = true;
   assert.equal(s2.toggleService('maid').active, true);
   assert.equal(s2.toggleService('gardener').active, true);
-  s2.advance(180);
+  s2.advance(300);
   assert.equal(sink.dirty, false);
   assert.ok(plot.wet > 0);
   const evs = s2.drain();
@@ -380,7 +382,7 @@ test('burglar steals without alarm, and police catches burglar with reward when 
   assert.ok(evs.some(e => e.type === 'alarmTriggered'));
   assert.ok(evs.some(e => e.type === 'burglarCaught'));
   assert.equal(s2.s.objects.length, objCount);
-  assert.equal(s2.s.money, m0 + 400);
+  assert.equal(s2.s.money, m0 + 500);
   assert.equal(s2.s.npcs.length, 0);
 });
 test('save migration v4 to v5 preserves services subscriptions and backs up', () => {
@@ -718,6 +720,7 @@ test('phase B: military school removes child on consecutive F grades in classic 
   child1.away = true; child1.shift = 390; s1.comeHome(child1);
   assert.equal(child1.school.fStreak, 1);
   child1.school.gradeXp = 10; child1.away = true; child1.shift = 390; s1.comeHome(child1);
+  s1.s.min = 900; s1.advance(90);
   assert.equal(s1.s.people.length, 3, 'cozy mode should not remove child');
   assert.ok(s1.drain().some(e => e.type === 'militarySchool' && e.taken === false));
 
@@ -730,6 +733,7 @@ test('phase B: military school removes child on consecutive F grades in classic 
   child2.away = true; child2.shift = 390; s2.comeHome(child2);
   assert.equal(child2.school.fStreak, 1);
   child2.school.gradeXp = 10; child2.away = true; child2.shift = 390; s2.comeHome(child2);
+  s2.s.min = 900; s2.advance(90);
   assert.equal(s2.s.people.length, 2, 'classic mode sends child to military school');
   assert.ok(s2.drain().some(e => e.type === 'militarySchool' && e.taken === true));
 });
@@ -1027,21 +1031,21 @@ test('phase F: Tragic Clown spawns on critically low mood, annoys residents, and
   const sim = make(121);
   sim.s.day = 6; sim.s.min = 600; sim.s.money = 500;
   const p = sim.person(0);
-  // Drop all needs so mood < 30
+  sim.s.objects.push({ id: sim.s.nextId++, type: 'painting_clown', x: 8, y: 7, rot: 0 }); sim.rebuild();
+  // Drop all needs so mood < 25
   for (const k of Object.keys(p.needs)) p.needs[k] = 15;
   sim.drain();
   sim.advance(1);
-  assert.ok(sim.s.npcs.some(n => n.role === 'clown'), 'Tragic Clown should spawn when resident mood < 30');
+  assert.ok(sim.s.npcs.some(n => n.role === 'clown'), 'Tragic Clown should spawn when resident mood < 25');
   assert.ok(sim.drain().some(e => e.type === 'clownArrive'));
 
-  // Dismiss clown for 60 baht -> sends clown out and boosts fun
-  const m0 = sim.s.money, f0 = p.needs.fun;
+  // The clown catcher costs 250 baht, comes in and takes the clown away
+  const m0 = sim.s.money;
   const res = sim.dismissClown();
   assert.equal(res.ok, true);
-  assert.equal(sim.s.money, m0 - 60);
-  assert.ok(p.needs.fun > f0);
+  assert.equal(sim.s.money, m0 - 250);
   assert.ok(sim.drain().some(e => e.type === 'clownDismissed'));
-  for (let i = 0; i < 120 && sim.s.npcs.some(n => n.role === 'clown'); i++) sim.advance(1);
+  for (let i = 0; i < 160 && sim.s.npcs.some(n => n.role === 'clown'); i++) sim.advance(1);
   assert.equal(sim.s.npcs.some(n => n.role === 'clown'), false, 'dismissed clown should walk out');
 });
 

@@ -359,6 +359,14 @@ const M = {
   painting_water: () => ({ w: 1, d: 1, shade: .25, parts: [
     { b: [.14, .08, .52, .86, .18, 1.25], c: WOOD, front: (g, W, H) => { cut(g, rect(3, 3, W - 6, H - 6, 2), '#a9cbd0', flat); cut(g, oval(W * .65, 9, 4), '#f6c95f', flat); cut(g, rect(3, H - 10, W - 6, 7, 2), '#5a8f72', flat); } },
   ] }),
+  painting_clown: () => ({ w: 1, d: 1, shade: .28, parts: [
+    { b: [.13, .08, .5, .87, .18, 1.3], c: '#7a3f34', front: (g, W, H) => { cut(g, rect(3, 3, W - 6, H - 6, 2), '#5c4a72', flat); const x = W / 2, y = H * .5; dot(g, x - 7, y - 2, 4, '#d8663a'); dot(g, x + 7, y - 2, 4, '#d8663a'); cut(g, oval(x, y, 6.5, 7), '#fffaf2', flat); dot(g, x - 2.5, y - 1, 1.1, INKY); dot(g, x + 2.5, y - 1, 1.1, INKY); dot(g, x, y + 1.4, 1.7, '#d9483b'); line(g, `M${x - 2.6} ${y + 5}q2.6 -2.4 5.2 0`, '#8e3832', 1.1); } },
+  ] }),
+  hourglass: () => ({ w: 1, d: 1, shade: .2, parts: [
+    { b: [.36, .36, 0, .64, .64, .06], c: WALNUT },
+    { b: [.36, .36, .06, .64, .64, .5], free: (g, P) => { const [x, y] = P(.5, .5, .06); line(g, `M${x - 7} ${y}V${y - 21}M${x + 7} ${y}V${y - 21}`, BRASS, 1.8); cut(g, path(`M${x - 5} ${y - 20}H${x + 5}Q${x + 5} ${y - 13} ${x + 1} ${y - 10}Q${x + 5} ${y - 7} ${x + 5} ${y}H${x - 5}Q${x - 5} ${y - 7} ${x - 1} ${y - 10}Q${x - 5} ${y - 13} ${x - 5} ${y - 20}Z`, x - 5, y - 20, 10, 20), '#cfe6e4', flat); cut(g, path(`M${x - 4} ${y - 1}Q${x} ${y - 8} ${x + 4} ${y - 1}Z`, x - 4, y - 7, 8, 6), '#e6bf62', flat); } },
+    { b: [.36, .36, .5, .64, .64, .56], c: WALNUT },
+  ] }),
   painting_oil: () => ({ w: 1, d: 1, shade: .3, parts: [
     { b: [.12, .08, .5, .88, .18, 1.3], c: BRASS, front: (g, W, H) => { cut(g, rect(3, 3, W - 6, H - 6, 2), '#385175', flat); cut(g, oval(W * .5, H * .45, 7, 9), '#e6bf62', flat); cut(g, oval(W * .5, H * .72, 9, 5), '#c84232', flat); } },
   ] }),
@@ -380,7 +388,9 @@ const M = {
     { b: [.24, .24, 0, .76, .76, .58], c: '#d8d2c7' },
     { b: [.28, .28, .58, .72, .72, 1.32], c: '#f2e8d5', front: (g, W, H) => line(g, `M4 ${H - 4}L${W / 2} 4L${W - 4} ${H - 4}Z`, '#a89f91', 1.4, .8) },
   ] }),
-  flamingo: () => ({ w: 1, d: 1, shade: .3, pad: 12, parts: [
+  flamingo: ({ down } = {}) => down ? ({ w: 1, d: 1, shade: .3, pad: 14, parts: [
+    { b: [.2, .2, 0, .8, .8, .2], free: (g, P) => { const [x, y] = P(.5, .5, 0); line(g, `M${x - 5} ${y - 3}L${x - 24} ${y - 9}M${x - 5} ${y - 1}L${x - 23} ${y - 4}`, '#8d99a6', 1.5); cut(g, oval(x, y - 4, 8, 5.5, .15), '#eb7594', chip); line(g, `M${x + 6} ${y - 4}q10 -4 15 3`, '#eb7594', 3.2); cut(g, oval(x + 21, y - 1, 3.5, 2.8), '#eb7594', chip); dot(g, x + 22, y - 1.5, 1.4, INKY); } },
+  ] }) : ({ w: 1, d: 1, shade: .3, pad: 12, parts: [
     { b: [.38, .38, 0, .62, .62, .92], free: (g, P) => { const [x, y] = P(.5, .5, 0); line(g, `M${x - 2} ${y}V${y - 20}M${x + 2} ${y}V${y - 18}`, '#8d99a6', 1.5); cut(g, oval(x, y - 24, 8, 5.5), '#eb7594', chip); line(g, `M${x + 5} ${y - 25}q4 -12 -2 -16`, '#eb7594', 3.2); cut(g, oval(x + 2, y - 41, 3.5, 2.8), '#eb7594', chip); dot(g, x - 1, y - 40, 1.8, INKY); } },
   ] }),
   bookshelf_deluxe: () => ({ w: 1, d: 1, parts: [
@@ -416,8 +426,8 @@ const M = {
   ] }),
 };
 // Reusable paper-cut status overlays (broken / dirty / fire / serving platter) baked into the furniture texture.
-export function withStatus(baseModel, { broken = false, dirty = false, fire = false, serving = '' } = {}) {
-  if (!broken && !dirty && !fire && !serving) return baseModel;
+export function withStatus(baseModel, { broken = false, dirty = false, fire = false, serving = '', messy = false, burnt = false } = {}) {
+  if (!broken && !dirty && !fire && !serving && !messy && !burnt) return baseModel;
   const h = Math.max(...baseModel.parts.map(p => p.b[5])), cx = baseModel.w * .5, cy = baseModel.d * .5;
   const frontTop = [baseModel.w - .05, baseModel.d - .05, h + .01, baseModel.w, baseModel.d, h + .45];
   const extra = [];
@@ -433,6 +443,16 @@ export function withStatus(baseModel, { broken = false, dirty = false, fire = fa
       cut(g, oval(x, y - 2, 9.5, 5), spoiled ? '#7a8a52' : '#d9793d', flat);
       dot(g, x - 3, y - 3, 2, spoiled ? '#4f5c36' : '#5aa27c'); dot(g, x + 3, y - 1, 1.8, '#f6e8cc');
     }
+  } });
+  if (messy) extra.push({ b: [cx - .4, cy - .1, .5, cx + .4, baseModel.d - .1, .74], free: (g, P) => {
+    const [x, y] = P(cx, cy + .3, .5);
+    cut(g, path(`M${x - 19} ${y + 3}Q${x - 20} ${y - 11} ${x - 7} ${y - 9}Q${x + 1} ${y - 18} ${x + 9} ${y - 8}Q${x + 22} ${y - 7} ${x + 18} ${y + 5}Q${x + 6} ${y + 13} ${x - 4} ${y + 8}Q${x - 14} ${y + 11} ${x - 19} ${y + 3}Z`, x - 20, y - 18, 42, 31), '#d9c7a4', chip);
+    line(g, `M${x - 13} ${y + 2}q6 -7 11 -2M${x + 1} ${y + 5}q4 -10 12 -6`, '#a58d68', 1.5, .8);
+    cut(g, oval(x + 14, y + 11, 8, 4.5, .4), '#fff3df', chip);
+  } });
+  if (burnt) extra.push({ b: frontTop, free: (g, P) => {
+    const [x, y] = P(cx, cy, h * .6);
+    for (const [dx, dy, r] of [[-9, 3, 7], [6, -5, 8], [9, 8, 5]]) { dot(g, x + dx, y + dy, r, '#2a2430', .5, r * .7); dot(g, x + dx, y + dy, r * .55, '#17131e', .5, r * .35); }
   } });
   if (dirty) extra.push({ b: frontTop, free: (g, P) => {
     const [x, y] = P(cx, cy, Math.min(h * .55, .6));

@@ -10,7 +10,7 @@
   ],
   "moods": [{ "min": 75, "name": "เบิกบาน" }, { "min": 55, "name": "สบายใจ" }, { "min": 35, "name": "เนือยๆ" }, { "min": 0, "name": "เหี่ยวเฉา" }],
   "skills": { "cook": "ทำอาหาร", "craft": "งานช่าง/ศิลปะ", "garden": "ทำสวน", "wit": "ความรู้", "body": "ร่างกาย", "charisma": "เสน่ห์" }, "skillPerMin": 0.012, "skillMax": 10,
-  "bills": { "every": 3, "base": 320, "perValue": 0.045, "graceDays": 3 }, "sellBack": 1.0, "depreciation": { "perDay": 0.12, "floor": 0.4, "appreciatePerDay": 0.04, "appreciateCap": 1.8 }, "caffeine": { "cooldownMin": 240 }, "householdMax": 4,
+  "bills": { "every": 3, "base": 320, "perValue": 0.045, "graceDays": 3, "repoHour": 540 }, "sellBack": 1.0, "depreciation": { "perDay": 0.12, "floor": 0.4, "appreciatePerDay": 0.04, "appreciateCap": 1.8 }, "caffeine": { "cooldownMin": 240 }, "householdMax": 4,
   "grow": { "minutes": 1600, "wet": 720, "dryRate": 0.25 },
   "work": {
     "start": 540, "end": 960, "leave": 60, "carpoolWait": 60, "carpoolWarn": 15, "daysOff": [6, 0], "classicDaysOff": [],
@@ -41,18 +41,21 @@
   ],
   "auto": { "care": 9, "supper": 28, "bond": 0.4 },
   "services": {
-    "maid": { "name": "แม่บ้าน", "rate": 40, "hour": 600, "every": 1, "note": "มาทำความสะอาดทุกวัน 10:00 น." },
-    "gardener": { "name": "คนสวน", "rate": 40, "hour": 570, "every": 3, "note": "มารดน้ำดูแลสวนทุก 3 วัน 09:30 น." },
-    "repairman": { "name": "ช่างซ่อม", "rate": 80, "note": "เดินเข้ามาซ่อมของพังในบ้าน" }
+    "friendBond": 60, "friendOff": 0.15, "friendSpeed": 1.2, "chatFirst": 8, "chatMore": 2,
+    "maid": { "name": "แม่บ้าน", "rate": 40, "hourly": 20, "tasks": 8, "hour": 600, "every": 1, "note": "เก็บจาน เช็ดพื้น ขัดห้องน้ำ ปูเตียง ทุกวัน 10:00 น." },
+    "gardener": { "name": "คนสวน", "rate": 40, "hourly": 20, "tasks": 8, "hour": 540, "every": 3, "note": "รดน้ำ กวาดใบไม้ ตั้งของที่ล้ม ทุก 3 วัน 09:00 น." },
+    "repairman": { "name": "ช่างซ่อม", "rate": 80, "hourly": 60, "tasks": 6, "note": "ซ่อมของพังทุกชิ้น เครื่องใช้ไฟฟ้าก่อน ไม่มีไฟดูด" }
   },
-  "burglar": { "chance": 0.08, "startMin": 1350, "endMin": 240, "reward": 400 },
-  "baby": { "daysToChild": 3, "minBond": 75, "hungerDecay": 0.14, "moodDecay": 0.11, "cryBelow": 30, "neglectMax": 720 },
-  "school": { "needDrift": { "hunger": 0.6, "energy": 1.25, "clean": 1, "bladder": 0.7, "fun": 0.8, "social": 0.2 }, "start": 480, "end": 870, "leave": 30, "carpoolWait": 60, "daysOff": [6, 0], "honorReward": 120, "militaryDays": 2, "grades": [{ "min": 85, "id": "A" }, { "min": 65, "id": "B" }, { "min": 45, "id": "C" }, { "min": 25, "id": "D" }, { "min": 0, "id": "F" }] },
-  "crisis": { "starveMin": 180, "rescueFee": 150, "pleadChance": 0.55 },
-  "ghost": { "chance": 0.65, "startMin": 0, "endMin": 240, "energyDrop": 18, "funDrop": 15, "bladderDrop": 12 },
+  "burglar": { "chance": 0.08, "startMin": 0, "endMin": 240, "reward": 500, "fightMin": 10 },
+  "emergency": { "fineMin": 100, "fineMax": 150 },
+  "mess": { "max": 12, "leaves": 3, "papers": 2 },
+  "baby": { "daysToChild": 3, "minBond": 75, "hungerDecay": 0.14, "moodDecay": 0.11, "cryBelow": 30, "neglectMax": 720, "lastChance": 360 },
+  "school": { "needDrift": { "hunger": 0.6, "energy": 1.25, "clean": 1, "bladder": 0.7, "fun": 0.8, "social": 0.2 }, "start": 480, "end": 870, "leave": 30, "carpoolWait": 60, "daysOff": [6, 0], "honorReward": 120, "militaryDays": 2, "tutorFee": 120, "tutorXp": 15, "grades": [{ "min": 85, "id": "A" }, { "min": 65, "id": "B" }, { "min": 45, "id": "C" }, { "min": 25, "id": "D" }, { "min": 0, "id": "F" }] },
+  "crisis": { "starveMin": 180, "rescueFee": 150, "pleadChance": 0.25, "pleadBond": 0.005, "hourglass": 0.2, "pleadSeconds": 20, "pleadMin": 90, "revive": 30 },
+  "ghost": { "chance": 0.35, "scares": 2, "startMin": 0, "endMin": 240, "energyDrop": 18, "funDrop": 15, "bladderDrop": 12 },
   "roomScore": { "max": 80, "moodBonus": 12, "brokenPenalty": 18, "dirtyPenalty": 12, "firePenalty": 40, "darkPenalty": 32, "darkStartMin": 1140, "darkEndMin": 300 },
   "doors": { "doorDelay": 3.5, "kitchenBonus": 0.2 },
-  "hazards": { "fireBase": 0.22, "fireSkillMax": 3, "fireBurnout": 90, "shockBase": 0.28, "shockPerSkill": 0.06, "shockEnergy": 35, "dirtCook": 0.35, "dirtBath": 0.30, "dirtToilet": 0.22 },
+  "hazards": { "fireBase": 0.22, "fireSkillMax": 3, "fireBurnout": 90, "spreadEvery": 30, "spread": 0.35, "spreadCozy": 0.15, "fireMost": 4, "burnLoss": 0.5, "insure": 0.4, "insureFrom": 300, "insureMax": 500, "shockBase": 0.28, "shockPerSkill": 0.06, "shockEnergy": 35, "dirtCook": 0.35, "dirtBath": 0.30, "dirtToilet": 0.22 },
   "pizza": { "price": 65, "meals": 4, "funGain": 6 },
   "serving": { "portions": 4, "spoilMin": 360 },
   "party": { "cost": 120, "bondGain": 10, "homeBondGain": 8, "socialGain": 28, "funGain": 22, "energyCost": 8, "minHour": 480, "maxHour": 1260 },
@@ -78,5 +81,5 @@
   },
   "jobMarket": { "paperMin": 480, "newspaper": 1, "computer": 3 },
   "build": { "startingFund": 20000, "emptyLotMoney": 15000, "wall": 35, "wallRefund": 25, "door": 90, "archway": 70, "window": 65, "floor": 15, "wallPaint": 15, "windowDecor": 3, "pool": 80, "poolRefund": 50 },
-  "quirks": { "prankChance": 0.14, "prankStartMin": 1320, "prankEndMin": 180, "windfallChance": 0.08, "windfallMin": 150, "windfallMax": 550, "clownMoodBelow": 30, "clownLeaveMood": 55, "clownFunDrop": 6, "clownSocialDrop": 5, "clownDismissCost": 60 }
+  "quirks": { "prankChance": 0.14, "prankStartMin": 1320, "prankEndMin": 180, "windfallChance": 0.08, "windfallMin": 150, "windfallMax": 550, "clownMoodBelow": 25, "clownLeaveMood": 60, "clownRest": 45, "clownJokes": 5, "clownFunDrop": 6, "clownSocialDrop": 5, "clownDismissCost": 250 }
 }

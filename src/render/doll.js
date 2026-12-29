@@ -46,6 +46,22 @@ function drawNpcHeadAccent(g, role, { back = false } = {}) {
       cut(g, oval(0, 1, 9.2, 9.5), '#131120', f);
       dot(g, -3, 1.5, 1.7, '#f6c95f'); dot(g, 3.8, 1.5, 1.7, '#f6c95f');
     }
+  } else if (role === 'repo') {
+    cut(g, path('M-13 -8Q-12 -20 0 -20Q12 -20 13 -8Z', -13, -20, 26, 12), '#4b4a63', o);
+    cut(g, round(-17, -9.5, 34, 3.6, 1.8), '#3a394f', o);
+    if (!back) { line(g, 'M-6 1.6H9', '#23202f', 1.4); dot(g, -3, 2, 2.9, '#23202f'); dot(g, 5.5, 2, 2.9, '#23202f'); }
+  } else if (role === 'social' || role === 'tutor') {
+    if (!back) { line(g, 'M-7 2a3.6 3.6 0 1 0 7.200 0a3.600 3.600 0 1 0 -7.200 0M2 2a3.600 3.600 0 1 0 7.200 0a3.600 3.600 0 1 0 -7.200 0M.2 1.600h1.800', '#4a3022', 1.2); }
+    if (role === 'social') { cut(g, oval(-9, -11, 4, 2.6, -.5), '#d9718a', f); cut(g, oval(-3, -13, 4, 2.6, .2), '#d9718a', f); dot(g, -6, -12, 1.5, '#fff3d1'); }
+  } else if (role === 'boarding') {
+    cut(g, path('M-17 -13L0 -20L17 -13L0 -7Z', -17, -20, 34, 13), '#2c3d63', o);
+    line(g, 'M10 -12V-3', '#e6bf62', 1.4); dot(g, 10, -2, 1.8, '#e6bf62');
+  } else if (role === 'firefighter') {
+    cut(g, path('M-12 -8Q-11 -22 0 -22Q11 -22 12 -8Z', -12, -22, 24, 14), '#c84232', o);
+    cut(g, round(-17, -9.5, 34, 4, 2), '#a93327', o);
+    if (!back) cut(g, oval(1, -14, 4, 4.6), '#f6c95f', f);
+  } else if (role === 'catcher') {
+    cut(g, round(-15, -10, 30, 3.4, 1.6), '#4f7a4a', o);
   } else if (role === 'ghost') {
     cut(g, path('M-13 8C-15 -18 15 -18 13 8Q0 12 -13 8Z', -15, -18, 30, 30), '#c9ebe6', o);
     if (!back) {
@@ -86,6 +102,14 @@ function drawNpcBodyAccent(g, role, { back = false } = {}) {
     cut(g, path('M-6 -19H6L8 4H-8Z', -8, -19, 16, 23), '#35314f', f);
     line(g, 'M10 6L13 -24', '#6f4834', 2.2, .95);
     cut(g, path('M13 -24Q2 -26 -1 -17Q7 -20 13 -19Z', -1, -26, 15, 10), '#cfd6e2', { depth: 1.2, rim: .8 });
+  } else if (role === 'repo') {
+    cut(g, round(5, -13, 9, 12, 1), '#c58b5b', f); cut(g, round(6, -11.500, 7, 9.500, .6), '#fffaf0', f); line(g, 'M7.500 -9H11.500M7.500 -6.500H11.500M7.500 -4H10', '#c84232', 1);
+  } else if (role === 'social' || role === 'tutor' || role === 'boarding') {
+    line(g, 'M-5 -19L0 -12L5 -19', '#fffaf0', 1.4); cut(g, round(-3.500, -12, 7, 5, 1), role === 'social' ? '#fff3df' : '#e6bf62', f);
+  } else if (role === 'firefighter') {
+    cut(g, round(-9.500, -11, 19, 2.600, .6), '#f6e27a', f); cut(g, round(-9.500, -4, 19, 2.600, .6), '#f6e27a', f);
+  } else if (role === 'catcher') {
+    line(g, 'M11 4V-22', '#8d5a3b', 1.8); cut(g, oval(11, -26, 7, 6), '#e9efe6', f); line(g, 'M6 -28L16 -24M6 -24L16 -28M11 -32V-20', '#8a9a92', .8);
   } else if (role === 'ghost') {
     cut(g, path('M-11 -20Q0 -23 11 -20L13 7Q8 12 4 7Q0 13 -4 7Q-8 12 -13 7Z', -13, -23, 26, 36), '#c9ebe6', o);
   } else if (role === 'clown') {

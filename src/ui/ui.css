@@ -102,13 +102,15 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .alert-pill.is-burglar { background-color: #2e2744; color: #fff3d1; box-shadow: var(--lift), inset 0 0 0 2px #e84c3d; }
 .alert-pill.is-police { background-color: #d6e4f2; color: #1f3354; box-shadow: var(--lift), inset 0 0 0 2px #35588a; }
 .svc-grid { display: grid; gap: 8px; contain: layout style; }
-.svc-card { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 10px; padding: 8px 10px; background: var(--paper) var(--grain); border-radius: 7px 10px 6px 9px; box-shadow: var(--lift); }
+.svc-card { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 10px; padding: 8px 10px; background: var(--paper) var(--grain); border-radius: 7px 10px 6px 9px; box-shadow: var(--lift); }
 .svc-card b { display: block; font-size: 15px; line-height: 1.45; color: var(--ink); }
 .svc-card small { display: block; font-size: 14px; line-height: 1.45; color: var(--soft); }
+.svc-card .svc-pal { color: var(--soft); }
+.svc-card .svc-pal.is-good { color: #1f6a45; font-weight: 600; }
 .svc-card .svc-act { min-height: 44px; min-width: 82px; padding: 4px 12px; font-size: 14px; }
 .svc-card.is-hired { background-color: #e4f0ec; box-shadow: var(--lift), inset 0 0 0 2px var(--teal); }
 .svc-card.is-hired .svc-act { background: var(--teal); color: #fff; }
-.npc-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 5px; font-size: 13px; font-weight: 700; line-height: 1.45; }
+.npc-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 5px; font-size: 14px; font-weight: 700; line-height: 1.45; }
 .npc-badge.is-maid { background: #e8e2f0; color: #3a3350; }
 .npc-badge.is-gardener { background: #dcebd8; color: #2b593c; }
 .npc-badge.is-repairman { background: #f6e2be; color: #6b3b09; }

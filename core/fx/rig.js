@@ -14,6 +14,10 @@ export const POSES = {
   read: t => ({ la: -1.2, ra: -1.2, head: .14 + sin(t * 1.2) * .03 }),
   dance: t => ({ la: 1.6 + sin(t * 6) * .9, ra: -1.6 + sin(t * 6) * .9, ll: sin(t * 6) * .25, rl: sin(t * 6) * .25, y: -abs(sin(t * 6)) * 5, lean: sin(t * 3) * .12, head: sin(t * 6) * .12 }),
   talk: t => ({ la: .2, ra: -.9 - sin(t * 5) * .5, head: sin(t * 3) * .08 }),
+  cover: t => ({ la: 2.5, ra: -2.5, head: .22 + sin(t * 7) * .05, lean: .08, sq: -.03 }),
+  wave: t => ({ la: .15, ra: -2.4 + sin(t * 9) * .4, head: .05 + sin(t * 3) * .04 }),
+  fight: t => ({ la: -1.6 + sin(t * 17) * .8, ra: -1.4 - sin(t * 15) * .9, ll: sin(t * 13) * .4, rl: -sin(t * 13) * .4, y: -abs(sin(t * 12)) * 4, lean: sin(t * 11) * .2 }),
+  frozen: () => ({ la: 2.7, ra: -2.7, ll: -.12, rl: .12, head: -.06 }),
   hug: t => ({ la: -1.3, ra: -1.4, lean: .1, head: .16 + sin(t * 2) * .03 }),
 };
 
