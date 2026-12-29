@@ -25,7 +25,7 @@
     { "type": "bed", "x": 0, "y": 0, "rot": 0 }, { "type": "bed", "x": 2, "y": 0, "rot": 0 }, { "type": "lamp", "x": 1, "y": 0, "rot": 0 },
     { "type": "wardrobe", "x": 3, "y": 0, "rot": 0 },
     { "type": "bookshelf", "x": 0, "y": 3, "rot": 3 },
-    { "type": "shower", "x": 4, "y": 0, "rot": 0 }, { "type": "sink", "x": 5, "y": 0, "rot": 0 },
+    { "type": "shower", "x": 4, "y": 0, "rot": 0 }, { "type": "sink", "x": 5, "y": 0, "rot": 0 }, { "type": "toilet", "x": 5, "y": 2, "rot": 0 },
     { "type": "fridge", "x": 6, "y": 0, "rot": 0 }, { "type": "stove", "x": 7, "y": 0, "rot": 0 }, { "type": "counter", "x": 8, "y": 0, "rot": 0 },
     { "type": "rug", "x": 1, "y": 5, "rot": 0 }, { "type": "sofa", "x": 0, "y": 5, "rot": 3 }, { "type": "theatre", "x": 3, "y": 4, "rot": 0 },
     { "type": "table", "x": 7, "y": 5, "rot": 0 }, { "type": "chair", "x": 6, "y": 5, "rot": 3 }, { "type": "chair", "x": 8, "y": 5, "rot": 1 },

@@ -12,12 +12,12 @@ import { isoOrder } from '../../core/iso/order.js';
 import { bakeModel, frame, softPoly } from './kit.js';
 import { model, MODELS } from './furniture.js';
 const safeModel = (type, st) => model(MODELS.includes(type) ? type : (type === 'crib' ? 'bed' : 'lamp'), st);
-const NPC_ICON = { maid: 'broom', gardener: 'wateringCan', repairman: 'wrench', burglar: 'burglar', police: 'shield', firefighter: 'fire', grim: 'reaper' };
+const NPC_ICON = { maid: 'broom', gardener: 'wateringCan', repairman: 'wrench', burglar: 'burglar', police: 'shield', firefighter: 'fire', grim: 'reaper', ghost: 'ghost' };
 import { bakePart, lookKey, PARTS } from './doll.js';
 import { ICONS } from './icons.js';
 import * as H from './house.js';
 
-const SEAT = { sofa: s => [.62 + s * .76, .62, .4], sofa_deluxe: s => [.62 + s * .76, .62, .43], armchair: () => [.5, .6, .4], chair: () => [.5, .52, .42], bench: s => [.6 + s * .8, .6, .41], shower: () => [.5, .55, .1], shower_deluxe: () => [.5, .55, .12] };
+const SEAT = { sofa: s => [.62 + s * .76, .62, .4], sofa_deluxe: s => [.62 + s * .76, .62, .43], armchair: () => [.5, .6, .4], chair: () => [.5, .52, .42], bench: s => [.6 + s * .8, .6, .41], shower: () => [.5, .55, .1], shower_deluxe: () => [.5, .55, .12], toilet: () => [.5, .58, .36], toilet_deluxe: () => [.5, .58, .38] };
 const JOINT = { hip: { x: 4, y: -16 }, arm: { x: 8.5, y: -33 }, head: { y: -47 } };
 const LIGHT = [[0, 0x737cb6], [320, 0x737cb6], [400, 0xe8b9a6], [490, 0xffffff], [1000, 0xffffff], [1090, 0xffd2a4], [1180, 0xab93c2], [1270, 0x737cb6], [1440, 0x737cb6]];
 const blend = (a, b, t) => [16, 8, 0].reduce((v, s) => v | (Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t) << s), 0);
@@ -145,7 +145,7 @@ export async function createScene(host, { sim, prefer, reduced, isCovered, onPic
       const gx = s ? s.x : p.x + .5, gy = s ? s.y : p.y + .5, k = p.cur?.phase === 'walk' ? 1 - Math.exp(-dt * 14) : 1 - Math.exp(-dt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5;
       a.x += (gx - a.x) * (far ? 1 : k); a.y += (gy - a.y) * (far ? 1 : k); a.z = (a.z || 0) + ((s ? s.z : 0) - (a.z || 0)) * k;
       a.s = s; a.gone = p.away; a.rig.node.visible = !p.away && !lying; a.lying = lying;
-      const [sx, sy] = iso(a.x, a.y, a.z), sit = s && !s.o.type.startsWith('shower'); a.rig.node.position.set(sx, sy + (sit ? 9 : 0)); a.rig.node.scale.set(p.age === 'child' ? 0.78 : 1); a.shade.visible = !s;
+      const [sx, sy] = iso(a.x, a.y, a.z), sit = s && !s.o.type.startsWith('shower'), isGhost = p.role === 'ghost'; a.rig.node.position.set(sx, sy + (sit ? 9 : isGhost ? -6 : 0)); a.rig.node.scale.set(p.age === 'child' ? 0.78 : 1); a.rig.node.alpha = isGhost ? .76 : 1; a.shade.visible = !s && !isGhost;
       a.px = sx; a.py = sy;
       if (lying) { const [w, d] = sim.size(sim.obj(p.on.obj)), o = sim.obj(p.on.obj); [a.px, a.py] = iso(o.x + w / 2, o.y + d / 2, .3); }
       const npcIcon = p.role ? NPC_ICON[p.role] : '';

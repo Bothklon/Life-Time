@@ -54,7 +54,7 @@ async function main() {
 
   // ---- HUD ----
   const clockText = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60 / 10) * 10).padStart(2, '0')}`;
-  const flower = p => `<svg viewBox="-24 -24 48 48" width="44" height="44" role="img" aria-label="${data.balance.needs.map(n => `${n.name} ${Math.round(p.needs[n.id] / 10) * 10}`).join(' ')}">${data.balance.needs.map((n, i) => { const v = Math.round(p.needs[n.id] / 5) / 20, k = .3 + .7 * v; return `<g transform="rotate(${i * 72})"><path d="M0-4C-10-9-9-22 0-22S10-9 0-4Z" fill="#33274a1c"/><path transform="scale(${k.toFixed(2)})" d="M0-4C-10-9-9-22 0-22S10-9 0-4Z" fill="${v < .25 ? '#a42c22' : n.color}" stroke="#fff8ee" stroke-width="1.4"/></g>`; }).join('')}<circle r="4.6" fill="#f0c25c" stroke="#fff8ee" stroke-width="1.4"/></svg>`;
+  const flower = p => { const ns = data.balance.needs, step = 360 / ns.length; return `<svg viewBox="-24 -24 48 48" width="44" height="44" role="img" aria-label="${ns.map(n => `${n.name} ${Math.round(p.needs[n.id] / 10) * 10}`).join(' ')}">${ns.map((n, i) => { const v = Math.round(p.needs[n.id] / 5) / 20, k = .3 + .7 * v; return `<g transform="rotate(${i * step})"><path d="M0-4C-8.5-9-7.8-22 0-22S8.5-9 0-4Z" fill="#33274a1c"/><path transform="scale(${k.toFixed(2)})" d="M0-4C-8.5-9-7.8-22 0-22S8.5-9 0-4Z" fill="${v < .25 ? '#a42c22' : n.color}" stroke="#fff8ee" stroke-width="1.3"/></g>`; }).join('')}<circle r="4.5" fill="#f0c25c" stroke="#fff8ee" stroke-width="1.3"/></svg>`; };
   const doing = p => p.inCrisis ? 'กำลังวิกฤต!' : p.away ? (p.age === 'child' ? 'ไปโรงเรียน' : 'ไปทำงาน') : p.cur ? (p.cur.phase === 'walk' ? 'กำลังเดิน' : p.cur.phase === 'wait' ? 'รอเพื่อน' : data.actions[p.cur.action].name) : sim.moodName(p);
   function refresh() {
     if (!playing || held) return; // never swap a button out from under a finger
@@ -73,6 +73,7 @@ async function main() {
     if (s.npcs?.some(n => n.role === 'police')) alerts.push(`<div class="alert-pill is-police">${icon('shield', 18)}<span>ตำรวจกำลังจับขโมย</span></div>`);
     const grimNpc = s.npcs?.find(n => n.role === 'grim' && !n.leaving);
     if (grimNpc) alerts.push(`<button class="alert-pill is-spooky" data-act="pleadGrim">${icon('reaper', 18)}<span>ยมทูตมาแล้ว! · กดขอร้อง</span></button>`);
+    if (s.npcs?.some(n => n.role === 'ghost')) alerts.push(`<div class="alert-pill is-spooky">${icon('ghost', 18)}<span>ผีเที่ยงคืนกำลังหลอกในบ้าน!</span></div>`);
     for (const o of s.objects) {
       if (o.baby?.crying) alerts.push(`<div class="alert-pill is-baby">${icon('baby', 18)}<span>น้อง${esc(o.baby.name)} ร้องไห้!</span></div>`);
     }
@@ -151,7 +152,7 @@ async function main() {
       ? `<div class="head"><h2>${esc(doorDef.name)}</h2><button data-act="dropDoor">กลับ</button></div><p class="note">สลับได้อิสระฟรี: <b>ซุ้มประตู/เปิดโล่ง</b> เดินทะลุทันทีและแชร์ค่าความสวยห้องข้ามโซน · <b>ประตูบานเปิด</b> แยกโซนห้อง (หยุดเปิด ~4 น.)</p><div class="slots">${Object.entries(DOOR_LABELS).map(([k, label]) => `<button data-act="setDoor" data-id="${doorDef.id}" data-k="${k}" aria-pressed="${sim.doorKind(doorDef.id) === k}">${label}</button>`).join('')}</div>`
       : g
         ? `<div class="head"><h2>${t.name}</h2><b>${g.id ? `ขายได้ ${baht(sim.sellPrice(sim.obj(g.id)))}` : `ราคา ${baht(t.price)}`}</b></div><p class="note ${g.ok ? '' : 'bad'}">${g.ok ? (note || 'ลากชิ้นงานหรือแตะพื้นเพื่อย้าย') : g.reason}</p><div class="row"><button class="sq" data-act="rotate" aria-label="หมุน">${icon('turn')}</button>${g.id ? '<button data-act="sell">ขาย</button>' : ''}<button data-act="drop">ยกเลิก</button><button class="main" data-act="place" ${g.ok ? '' : 'disabled'}>${g.id ? 'วางตรงนี้' : 'ซื้อและวาง'}</button></div>`
-        : `<div class="head"><h2>แต่งบ้าน</h2><b>มี ${baht(sim.s.money)}</b><button data-act="doors">ประตู/ซุ้ม</button><button class="main" data-act="endBuild">เสร็จแล้ว</button></div><div class="tabs">${data.catalog.groups.map(x => `<button data-act="group" data-id="${x.id}" aria-pressed="${x.id === b.group}">${x.name}</button>`).join('')}</div><div class="shelf">${Object.entries(data.catalog.items).filter(([, i]) => i.group === b.group).map(([id, i]) => `<button data-act="item" data-id="${id}" class="${i.price > sim.s.money ? 'poor' : ''}"><canvas data-item="${id}"></canvas>${i.name}<small>${baht(i.price)}${i.decor ? ` · ★${i.decor}` : ''}</small></button>`).join('')}</div><p class="note">แตะของในบ้านเพื่อย้าย หมุน หรือขาย</p>`;
+        : `<div class="head"><h2>แต่งบ้าน</h2><b>มี ${baht(sim.s.money)}</b><button data-act="doors">ประตู/ซุ้ม</button><button class="main" data-act="endBuild">เสร็จแล้ว</button></div><div class="tabs">${data.catalog.groups.map(x => `<button data-act="group" data-id="${x.id}" aria-pressed="${x.id === b.group}">${x.name}</button>`).join('')}</div><div class="shelf">${Object.entries(data.catalog.items).filter(([, i]) => i.group === b.group && !i.hidden).map(([id, i]) => `<button data-act="item" data-id="${id}" class="${i.price > sim.s.money ? 'poor' : ''}"><canvas data-item="${id}"></canvas>${i.name}<small>${baht(i.price)}${i.decor ? ` · ★${i.decor}` : ''}</small></button>`).join('')}</div><p class="note">แตะของในบ้านเพื่อย้าย หมุน หรือขาย</p>`;
     showTray(html);
     for (const c of tray.querySelectorAll('canvas:not([data-done])')) { c.dataset.done = 1; thumb(c, c.dataset.item); }
   }
@@ -365,6 +366,10 @@ async function main() {
       else if (e.type === 'fireBurned') { foley.emit('object.broken'); toast(`${e.item} โดนไฟเผาจนพังแล้ว! ต้องซ่อมและทำความสะอาด`, true); }
       else if (e.type === 'shocked') { foley.emit('object.broken'); toast(`${e.name} โดนไฟช็อตตอนซ่อม${e.item}! พลังลดฮวบ (เรียกช่างจะปลอดภัยกว่านะ)`, true); if (p) scene.say(p.id, 'ไฟช็อต!', '#c84232'); }
       else if (e.type === 'cleaned') { foley.emit('maid.clean'); const o = sim.obj(e.id); toast('เช็ดทำความสะอาดเรียบร้อย ห้องสดชื่นขึ้นแล้ว'); if (o) scene.burst(o.x + .5, o.y + .5, 10); }
+      else if (e.type === 'bladderAccident') { foley.emit('need.warn'); toast(`${e.name} อั้นไม่ไหวจนฉี่ราด! ความสะอาดและอารมณ์ลดฮวบ`, true); if (p) scene.say(p.id, 'อ๊าก อั้นไม่ไหว!', '#5ea6c8'); }
+      else if (e.type === 'militarySchool') { foley.emit('need.warn'); if (e.taken) { sel = 0; scene.select(0); toast(`${e.name} สอบได้เกรด F ติดกัน 2 วัน! ถูกส่งไปโรงเรียนทหารแล้ว`, true); save(); } else toast(`เตือนครั้งสุดท้าย! ${e.name} เกรด F ติดกันแล้ว รีบให้ทำการบ้านนะ (โหมดอบอุ่นช่วยกันไว้)`, true); }
+      else if (e.type === 'ghostArrive') { foley.emit('grim.arrive'); toast(`บรื๋อ... วิญญาณของ ${e.name} ลอยออกมาจากป้ายหลุมศพตอนเที่ยงคืน!`, true); }
+      else if (e.type === 'ghostScare') { foley.emit('need.warn'); toast(`${e.name} โดนผี ${e.ghostName} หลอกจนสะดุ้งตื่น!`, true); if (p) scene.say(p.id, 'ผีหลอก!', '#7cbcb5'); }
       else if (e.type === 'broken') {
         foley.emit('object.broken'); const o = sim.obj(e.id), homeOne = sim.s.people.find(x => !x.away);
         const line = bark(data.narrative?.barks?.broken, homeOne?.trait, { item: sim.item(o).name });
@@ -454,7 +459,7 @@ async function main() {
       else if (e.type === 'promoted') { foley.emit('promoted'); toast(`${p.name} เลื่อนเป็น ${e.title || `ขั้น ${e.level}`}! ${bark(data.narrative?.barks?.life?.promoted)}`.trim()); }
       else if (e.type === 'memory') { foley.emit('memory'); const m = data.memories.find(x => x.id === e.id); toast(`เก็บเข้าสมุด: ${m.title} +${m.money}`); const w = sim.s.people.find(x => !x.away); if (w) scene.burst(w.x + .5, w.y + .5, 24); }
     }
-    for (const p of sim.s.people) for (const n of data.balance.needs) { const k = p.id + n.id, low = p.needs[n.id] < 15; if (low && !warned[k] && !p.away) { foley.emit('need.warn'); const line = bark(data.narrative?.barks?.needLow?.[n.id], p.trait); toast(`${p.name}: ${line || { hunger: 'หิวมาก', energy: 'ง่วงมาก', clean: 'อยากอาบน้ำมาก', fun: 'เบื่อมาก', social: 'เหงามาก' }[n.id]}`, true); } if (low) warned[k] = 1; else if (p.needs[n.id] > 35) warned[k] = 0; }
+    for (const p of sim.s.people) for (const n of data.balance.needs) { const k = p.id + n.id, low = p.needs[n.id] < 15; if (low && !warned[k] && !p.away) { foley.emit('need.warn'); const line = bark(data.narrative?.barks?.needLow?.[n.id], p.trait); toast(`${p.name}: ${line || { hunger: 'หิวมาก', energy: 'ง่วงมาก', clean: 'อยากอาบน้ำมาก', bladder: 'ปวดเข้าห้องน้ำมาก!', fun: 'เบื่อมาก', social: 'เหงามาก' }[n.id]}`, true); } if (low) warned[k] = 1; else if (p.needs[n.id] > 35) warned[k] = 0; }
   }
   let last = performance.now(), ui = 0, auto = 0, lateTip = false;
   const loop = now => {

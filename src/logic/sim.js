@@ -6,7 +6,7 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const num = (v, d, a = -Infinity, b = Infinity) => (Number.isFinite(v) ? clamp(v, a, b) : d);
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const FRONT = [1, 2, 3, 0]; // object rot -> direction index of its front
-export const VERSION = 8;
+export const VERSION = 9;
 export const OUTFIT_KEYS = ['hat', 'top', 'topColor', 'bottom', 'bottomColor', 'shoes', 'shoeColor'];
 const pickOutfit = look => Object.fromEntries(OUTFIT_KEYS.map(k => [k, look[k] ?? 0]));
 const defaultOutfits = look => ({
@@ -59,6 +59,21 @@ export const MIGRATIONS = {
     if (!raw || typeof raw !== 'object') return raw;
     return { ...raw, doors: raw.doors && typeof raw.doors === 'object' ? raw.doors : {} };
   },
+  8: raw => {
+    if (!raw || typeof raw !== 'object') return raw;
+    const people = Array.isArray(raw.people) ? raw.people.map(r => {
+      if (!r || typeof r !== 'object') return r;
+      const needs = r.needs && typeof r.needs === 'object' ? { bladder: 80, ...r.needs } : { bladder: 80 };
+      const skills = r.skills && typeof r.skills === 'object' ? { body: 0, charisma: 0, ...r.skills } : { body: 0, charisma: 0 };
+      const school = r.school && typeof r.school === 'object' ? { fStreak: 0, ...r.school } : r.school;
+      return { ...r, needs, skills, school };
+    }) : raw.people;
+    let objects = raw.objects;
+    if (Array.isArray(objects) && !objects.some(o => o?.type === 'toilet' || o?.type === 'toilet_deluxe')) {
+      objects = [...objects, { type: 'toilet', x: 5, y: 2, rot: 0 }];
+    }
+    return { ...raw, people, objects };
+  },
 };
 
 const defaultNeighbors = data => Object.fromEntries((data.people.visitors || []).map(v => [v.id, { bond: 10, visited: 0, married: false }]));
@@ -74,7 +89,7 @@ export function freshState(data, people = data.people.start, seed = 7) {
     seed, day: 1, min: b.startMin, money: b.money, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: true, memorials: [], doors: defaultDoors(data), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, nextVisitDay: 2, nextId: data.home.objects.length + 1,
     objects: data.home.objects.map((o, i) => ({ id: i + 1, ...o, ...(data.catalog.items[o.type].grows ? { grow: 0, wet: 0, sown: false } : {}) })),
     people: people.map((p, i) => ({
-      id: i, name: p.name, trait: p.trait, age: p.age === 'child' ? 'child' : 'adult', school: p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: p.age === 'child' ? null : (p.job ? { id: p.job, level: 1, xp: 0 } : null), workTone: 'normal', missedWork: 0, spouse: null, x: 4 + i * 2, y: 6, dir: 1,
+      id: i, name: p.name, trait: p.trait, age: p.age === 'child' ? 'child' : 'adult', school: p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: p.age === 'child' ? null : (p.job ? { id: p.job, level: 1, xp: 0 } : null), workTone: 'normal', missedWork: 0, spouse: null, x: 4 + i * 2, y: 6, dir: 1,
       needs: Object.fromEntries(b.needs.map((n, j) => [n.id, 72 - ((i * 9 + j * 7) % 20)])), skills: Object.fromEntries(Object.keys(b.skills).map(s => [s, 0])),
     })),
   };
@@ -120,6 +135,7 @@ export function sanitize(data, raw) {
       if (t.break && o.broken) c.broken = true;
       if (o.dirty) c.dirty = true;
       if (o.fire) { c.fire = true; c.fireMin = num(o.fireMin, 0, 0, 200); }
+      if (t.memorial) { c.memorialName = String(o.memorialName || '').slice(0, 14); c.memorialDay = Math.floor(num(o.memorialDay, 1, 1, 1e6)); }
       s.objects.push(c); probe.rebuild();
     }
     s.nextId = s.objects.length + 1;
@@ -138,7 +154,7 @@ export function sanitize(data, raw) {
     if (typeof r.name === 'string' && r.name.trim()) p.name = r.name.trim().slice(0, 14);
     if (Object.hasOwn(P.traits, r.trait)) p.trait = r.trait;
     p.age = r.age === 'child' ? 'child' : 'adult';
-    p.school = p.age === 'child' ? { gradeXp: num(r.school?.gradeXp, 55, 0, 100), homeworkDone: Boolean(r.school?.homeworkDone), missedSchool: Math.floor(num(r.school?.missedSchool, 0, 0, 20)) } : null;
+    p.school = p.age === 'child' ? { gradeXp: num(r.school?.gradeXp, 55, 0, 100), homeworkDone: Boolean(r.school?.homeworkDone), missedSchool: Math.floor(num(r.school?.missedSchool, 0, 0, 20)), fStreak: Math.floor(num(r.school?.fStreak, 0, 0, 10)) } : null;
     p.crisisMin = num(r.crisisMin, 0, 0, 1000);
     for (const k of Object.keys(L)) if (Number.isInteger(r.look?.[k]) && L[k][r.look[k]]) p.look[k] = r.look[k];
     p.outfits = defaultOutfits(p.look);
@@ -171,7 +187,7 @@ export class Sim {
     for (const d of data.home.doors || []) if (!DOOR_KINDS.has(state.doors[d.id])) state.doors[d.id] = d.kind || 'door';
     state.neighbors ??= defaultNeighbors(data);
     for (const v of data.people.visitors || []) { state.neighbors[v.id] ??= { bond: 10, visited: 0, married: false }; state.neighbors[v.id].married = Boolean(state.neighbors[v.id].married); }
-    for (const p of state.people) { p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; p.spouse ??= null; p.age ??= 'adult'; p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0 } : null; p.crisisMin ??= 0; p.inCrisis ??= false; }
+    for (const p of state.people) { p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; p.spouse ??= null; p.age ??= 'adult'; p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; }
     this.rebuild();
     for (const p of state.people) this.unstick(p);
   }
@@ -285,7 +301,7 @@ export class Sim {
     const look = { ...baseLook, hat: 0, top: 0, bottom: 1, shoes: 0 };
     const spot = this.access(o)[0] || this.data.home.gate;
     const child = {
-      id: this.s.people.length, name: bb.name, trait, age: 'child', school: { gradeXp: 55, homeworkDone: false, missedSchool: 0 }, crisisMin: 0, inCrisis: false,
+      id: this.s.people.length, name: bb.name, trait, age: 'child', school: { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 }, crisisMin: 0, inCrisis: false,
       look, outfitSlot: 'everyday', outfits: defaultOutfits(look), job: null, workTone: 'normal', missedWork: 0, spouse: null,
       x: spot.x, y: spot.y, dir: 1,
       needs: Object.fromEntries(b.needs.map(n => [n.id, 80])), skills: Object.fromEntries(Object.keys(b.skills).map(k => [k, 0])),
@@ -595,6 +611,34 @@ export class Sim {
     this.emit('npcArrive', { role, name: npc.name });
     return npc;
   }
+  spawnTombstone(name, day = this.s.day) {
+    const h = this.data.home;
+    for (let y = h.rows - 1; y >= 0; y--) for (let x = h.cols - 1; x >= 0; x--) {
+      if (this.indoor(x, y)) continue;
+      if (this.canPlace('tombstone', x, y, 0).ok) {
+        const o = { id: this.s.nextId++, type: 'tombstone', x, y, rot: 0, memorialName: name, memorialDay: day };
+        this.s.objects.push(o);
+        this.rebuild();
+        return o;
+      }
+    }
+    return null;
+  }
+  spawnGhost() {
+    if (this.s.npcs.some(n => n.role === 'ghost')) return null;
+    const tomb = this.s.objects.find(o => o.type === 'tombstone');
+    const mem = this.s.memorials[this.s.memorials.length - 1];
+    const ghostName = tomb?.memorialName || mem?.name || 'วิญญาณบ้านเก่า';
+    const npc = this.spawnNpc('ghost');
+    if (!npc) return null;
+    npc.ghostName = ghostName;
+    if (tomb) {
+      const spot = this.access(tomb)[0];
+      if (spot) { npc.x = spot.x; npc.y = spot.y; }
+    }
+    this.emit('ghostArrive', { name: ghostName });
+    return npc;
+  }
   spawnBurglar() {
     if (this.s.npcs.some(n => n.role === 'burglar')) return false;
     const npc = this.spawnNpc('burglar');
@@ -626,6 +670,7 @@ export class Sim {
   sell(id) {
     const o = this.obj(id); if (!o) return 0;
     if (o.baby) { this.emit('fail', { pid: 0, why: 'ขายเปลที่มีทารกอยู่ไม่ได้' }); return 0; }
+    if (this.item(o).memorial) { this.emit('fail', { pid: 0, why: 'ขายป้ายหลุมศพไม่ได้' }); return 0; }
     for (const p of this.s.people) { if (p.cur?.obj === id) this.stop(p); p.queue = p.queue.filter(q => q.obj !== id); }
     const v = this.sellPrice(o);
     this.s.objects = this.s.objects.filter(q => q !== o); this.settle(); this.earn(v, 'sell'); this.emit('sold', { id });
@@ -787,6 +832,8 @@ export class Sim {
       }
     } else if (o && (c.action === 'shower' || c.action === 'wash') && this.rand() < (hz.dirtBath ?? 0.30)) {
       o.dirty = true;
+    } else if (o && c.action === 'use_toilet' && this.rand() < (hz.dirtToilet ?? 0.22)) {
+      o.dirty = true;
     }
     if (c.mate === 'v') {
       this.stat('visits');
@@ -875,9 +922,10 @@ export class Sim {
         let v = score(a, a.until ? 220 : a.min) * (t.mult || 1);
         if (a.until === 'energy' && p.needs.hunger < this.data.balance.auto.supper && p.needs.energy > 8) v = 0; // eat before a long sleep
         if (a.then) v += score(this.data.actions[a.then], 22) + (id === 'leftover' ? 3 : 0);
+        if (id === 'use_toilet' && p.needs.bladder < 35) v *= 1.8;
         if (id === 'sleep') v *= night ? 2 : p.needs.energy < 25 ? 1 : 0.15;
         if (a.when && a.when !== 'leftovers') { if (id !== 'water') continue; v += 1; } // sowing and harvesting are the player's call
-        if (id === 'paint') continue;
+        if (id === 'paint' || id === 'mourn') continue;
         opts.push({ v: v / (1 + r.d * 0.03) * (0.85 + this.rand() * 0.3), q: { action: id, obj: o.id, auto: true } });
       }
     }
@@ -912,7 +960,7 @@ export class Sim {
     const tpl = chosen, gate = this.data.home.gate;
     const v = {
       id: 'v', vid: tpl.id, name: tpl.name, trait: tpl.trait, look: { ...tpl.look }, x: gate.x, y: gate.y, dir: 3, leaveAt: this.s.min + 180, leaving: false, cur: null, idle: 0, on: null, away: false,
-      needs: { hunger: 75, energy: 75, clean: 80, fun: 75, social: 70 },
+      needs: Object.fromEntries(this.data.balance.needs.map(n => [n.id, 75])),
     };
     this.s.visitor = v;
     const f = this.grid.flood(gate.x, gate.y), spots = [];
@@ -980,6 +1028,12 @@ export class Sim {
       s.burglarDay = s.day;
       if (this.rand() < (bg.chance ?? 0.14)) this.spawnBurglar();
     }
+    const gh = b.ghost || {};
+    const ghostHour = s.min >= (gh.startMin ?? 0) && s.min < (gh.endMin ?? 240);
+    if (ghostHour && s.ghostDay !== s.day && (s.memorials.length > 0 || s.objects.some(o => o.type === 'tombstone')) && !s.npcs.some(n => n.role === 'ghost')) {
+      s.ghostDay = s.day;
+      if (this.rand() < (gh.chance ?? 0.65)) this.spawnGhost();
+    }
     const gate = this.data.home.gate;
     const sendOut = n => {
       n.leaving = true;
@@ -1012,6 +1066,17 @@ export class Sim {
         if (n.role === 'grim') {
           const tgt = this.person(n.targetPid);
           if (!tgt || !tgt.inCrisis) { sendOut(n); continue; }
+          const tx = Math.round(tgt.x), ty = Math.round(tgt.y);
+          const near = this.grid.around(tx, ty).filter(([x, y]) => f.dist[this.grid.k(x, y)] >= 0 && !this.grid.solid[this.grid.k(x, y)]);
+          const dest = near[0] || [tx, ty];
+          n.cur = { action: 'walk', phase: 'walk', t: 0, path: this.grid.path(f, dest[0], dest[1]) };
+          continue;
+        }
+        if (n.role === 'ghost') {
+          const victims = s.people.filter(p => !p.away && !n.doneIds.includes(p.id));
+          if (!victims.length || n.worked >= 2 || (s.min >= (gh.endMin ?? 240) && s.min < 1380)) { sendOut(n); continue; }
+          const tgt = victims[Math.floor(this.rand() * victims.length)];
+          n.targetPid = tgt.id;
           const tx = Math.round(tgt.x), ty = Math.round(tgt.y);
           const near = this.grid.around(tx, ty).filter(([x, y]) => f.dist[this.grid.k(x, y)] >= 0 && !this.grid.solid[this.grid.k(x, y)]);
           const dest = near[0] || [tx, ty];
@@ -1055,15 +1120,28 @@ export class Sim {
         }
         continue;
       }
-      if (c.phase === 'do' && c.t >= (n.role === 'police' ? 6 : n.role === 'grim' ? 90 : 12)) {
+      if (c.phase === 'do' && c.t >= (n.role === 'police' ? 6 : n.role === 'grim' ? 90 : n.role === 'ghost' ? 8 : 12)) {
         const obj = n.targetId ? this.obj(n.targetId) : null;
-        if (n.role === 'grim') {
+        if (n.role === 'ghost') {
+          const tgt = this.person(n.targetPid);
+          if (tgt && !tgt.away) {
+            tgt.needs.energy = clamp(tgt.needs.energy - (gh.energyDrop ?? 18));
+            tgt.needs.fun = clamp(tgt.needs.fun - (gh.funDrop ?? 15));
+            if ('bladder' in tgt.needs) tgt.needs.bladder = clamp(tgt.needs.bladder - (gh.bladderDrop ?? 12));
+            if (tgt.cur?.action === 'sleep') this.stop(tgt);
+            n.doneIds.push(tgt.id);
+            n.worked++;
+            this.emit('ghostScare', { pid: tgt.id, name: tgt.name, ghostName: n.ghostName || n.name });
+          }
+          n.cur = null; n.targetPid = null;
+        } else if (n.role === 'grim') {
           const tgt = this.person(n.targetPid);
           const adultsLeft = s.people.filter(x => x.age !== 'child').length;
           if (tgt && tgt.inCrisis && adultsLeft > 1) {
             const name = tgt.name;
             s.memorials.push({ name, day: s.day });
             this.removePerson(tgt.id);
+            this.spawnTombstone(name, s.day);
             this.emit('grimTook', { name, day: s.day });
           } else if (tgt) {
             tgt.inCrisis = false; tgt.needs.hunger = 45; tgt.needs.energy = 45; tgt.crisisMin = 0;
@@ -1159,6 +1237,17 @@ export class Sim {
       return;
     }
     if (p.inCrisis) return;
+    if ('bladder' in p.needs && p.needs.bladder <= 0 && p.cur?.action !== 'use_toilet') {
+      p.needs.bladder = 75;
+      p.needs.clean = clamp(p.needs.clean - 40);
+      p.needs.fun = clamp(p.needs.fun - 20);
+      p.needs.social = clamp(p.needs.social - 15);
+      const mess = s.objects.find(o => this.indoor(o.x, o.y) && !this.item(o).flat && !o.dirty && Math.abs(o.x - p.x) + Math.abs(o.y - p.y) <= 3) || s.objects.find(o => o.type === 'toilet' || o.type === 'toilet_deluxe');
+      if (mess) mess.dirty = true;
+      this.stop(p);
+      this.emit('bladderAccident', { pid: p.id, name: p.name });
+      return;
+    }
     if (p.age === 'adult') {
       if (p.needs.hunger <= 0) {
         p.crisisMin = (p.crisisMin || 0) + dt;
@@ -1178,7 +1267,20 @@ export class Sim {
         if (p.school) {
           p.school.missedSchool = (p.school.missedSchool || 0) + 1;
           p.school.gradeXp = clamp(p.school.gradeXp - 14);
-          this.emit('schoolWarn', { pid: p.id, name: p.name, grade: this.schoolGrade(p), missed: p.school.missedSchool });
+          const grade = this.schoolGrade(p);
+          if (grade === 'F') p.school.fStreak = (p.school.fStreak || 0) + 1;
+          if (grade === 'F' && p.school.fStreak >= (sc.militaryDays ?? 2)) {
+            if (!s.cozyMode && s.people.length > 1) {
+              const name = p.name;
+              this.removePerson(p.id);
+              this.emit('militarySchool', { name, taken: true });
+              return;
+            }
+            p.school.fStreak = 0;
+            this.emit('militarySchool', { pid: p.id, name: p.name, taken: false });
+          } else {
+            this.emit('schoolWarn', { pid: p.id, name: p.name, grade, missed: p.school.missedSchool });
+          }
         }
       }
     }
@@ -1251,11 +1353,26 @@ export class Sim {
       const grade = this.schoolGrade(p);
       this.emit('schoolReturn', { pid: p.id, name: p.name, grade });
       if (grade === 'A') {
+        p.school.fStreak = 0;
         const reward = sc.honorReward ?? 120;
         this.earn(reward, 'school'); this.stat('honors');
         this.emit('schoolHonor', { pid: p.id, name: p.name, reward });
       } else if (grade === 'F') {
-        this.emit('schoolWarn', { pid: p.id, name: p.name, grade });
+        p.school.fStreak = (p.school.fStreak || 0) + 1;
+        if (p.school.fStreak >= (sc.militaryDays ?? 2)) {
+          if (!this.s.cozyMode && this.s.people.length > 1) {
+            const name = p.name;
+            this.removePerson(p.id);
+            this.emit('militarySchool', { name, taken: true });
+            return;
+          }
+          p.school.fStreak = 0;
+          this.emit('militarySchool', { pid: p.id, name: p.name, taken: false });
+        } else {
+          this.emit('schoolWarn', { pid: p.id, name: p.name, grade });
+        }
+      } else {
+        p.school.fStreak = 0;
       }
       return;
     }

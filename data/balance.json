@@ -4,16 +4,17 @@
     { "id": "hunger", "name": "อิ่มท้อง", "decay": 0.125, "weight": 1.3, "color": "#d9793d" },
     { "id": "energy", "name": "แรง", "decay": 0.095, "weight": 1.3, "color": "#5f7fb8" },
     { "id": "clean", "name": "สะอาด", "decay": 0.085, "weight": 0.9, "color": "#4f9f98" },
+    { "id": "bladder", "name": "ขับถ่าย", "decay": 0.13, "weight": 1.1, "color": "#5ea6c8" },
     { "id": "fun", "name": "สนุก", "decay": 0.115, "weight": 1, "color": "#d9a62e" },
     { "id": "social", "name": "ใจฟู", "decay": 0.09, "weight": 1, "color": "#cf6a80" }
   ],
   "moods": [{ "min": 75, "name": "เบิกบาน" }, { "min": 55, "name": "สบายใจ" }, { "min": 35, "name": "เนือยๆ" }, { "min": 0, "name": "เหี่ยวเฉา" }],
-  "skills": { "cook": "ทำอาหาร", "craft": "ศิลปะ", "garden": "ทำสวน", "wit": "ความรู้" }, "skillPerMin": 0.012, "skillMax": 10,
+  "skills": { "cook": "ทำอาหาร", "craft": "งานช่าง/ศิลปะ", "garden": "ทำสวน", "wit": "ความรู้", "body": "ร่างกาย", "charisma": "เสน่ห์" }, "skillPerMin": 0.012, "skillMax": 10,
   "bills": { "every": 3, "base": 560, "perValue": 0.09, "graceDays": 3 }, "sellBack": 0.6, "householdMax": 4,
   "grow": { "minutes": 1600, "wet": 720, "dryRate": 0.25 },
   "work": {
     "start": 540, "end": 960, "leave": 40, "carpoolWait": 60, "daysOff": [6, 0],
-    "needDrift": { "hunger": 0.6, "energy": 1.25, "clean": 1, "fun": 0.8, "social": 0.2 },
+    "needDrift": { "hunger": 0.6, "energy": 1.25, "clean": 1, "bladder": 0.7, "fun": 0.8, "social": 0.2 },
     "promote": 100, "promoMood": 65, "maxLevel": 5, "friendBond": 50, "missMax": 2, "hopChance": 0.15,
     "reqs": [
       { "skill": 0, "friends": 0 },
@@ -46,9 +47,10 @@
   },
   "burglar": { "chance": 0.08, "startMin": 1350, "endMin": 240, "reward": 400 },
   "baby": { "daysToChild": 3, "minBond": 75, "hungerDecay": 0.14, "moodDecay": 0.11, "cryBelow": 30, "neglectMax": 720 },
-  "school": { "start": 480, "end": 870, "leave": 30, "carpoolWait": 60, "daysOff": [6, 0], "honorReward": 120, "grades": [{ "min": 85, "id": "A" }, { "min": 65, "id": "B" }, { "min": 45, "id": "C" }, { "min": 25, "id": "D" }, { "min": 0, "id": "F" }] },
+  "school": { "start": 480, "end": 870, "leave": 30, "carpoolWait": 60, "daysOff": [6, 0], "honorReward": 120, "militaryDays": 2, "grades": [{ "min": 85, "id": "A" }, { "min": 65, "id": "B" }, { "min": 45, "id": "C" }, { "min": 25, "id": "D" }, { "min": 0, "id": "F" }] },
   "crisis": { "starveMin": 180, "rescueFee": 150, "pleadChance": 0.55 },
+  "ghost": { "chance": 0.65, "startMin": 0, "endMin": 240, "energyDrop": 18, "funDrop": 15, "bladderDrop": 12 },
   "roomScore": { "max": 80, "moodBonus": 12, "brokenPenalty": 18, "dirtyPenalty": 12, "firePenalty": 40 },
   "doors": { "doorDelay": 3.5, "kitchenBonus": 0.2 },
-  "hazards": { "fireBase": 0.22, "fireSkillMax": 3, "fireBurnout": 90, "shockBase": 0.28, "shockPerSkill": 0.06, "shockEnergy": 35, "dirtCook": 0.35, "dirtBath": 0.30 }
+  "hazards": { "fireBase": 0.22, "fireSkillMax": 3, "fireBurnout": 90, "shockBase": 0.28, "shockPerSkill": 0.06, "shockEnergy": 35, "dirtCook": 0.35, "dirtBath": 0.30, "dirtToilet": 0.22 }
 }

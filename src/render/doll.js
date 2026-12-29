@@ -46,6 +46,13 @@ function drawNpcHeadAccent(g, role, { back = false } = {}) {
       cut(g, oval(0, 1, 9.2, 9.5), '#131120', f);
       dot(g, -3, 1.5, 1.7, '#f6c95f'); dot(g, 3.8, 1.5, 1.7, '#f6c95f');
     }
+  } else if (role === 'ghost') {
+    cut(g, path('M-13 8C-15 -18 15 -18 13 8Q0 12 -13 8Z', -15, -18, 30, 30), '#c9ebe6', o);
+    if (!back) {
+      dot(g, -3.5, 2, 1.9, '#31456a'); dot(g, 4, 2, 1.9, '#31456a');
+      dot(g, -6.5, 5.5, 2.2, '#e8a2a8', .45); dot(g, 7, 5.5, 2.2, '#e8a2a8', .45);
+      cut(g, oval(.5, 7, 2.4, 2.8), '#4b6587', f);
+    }
   }
 }
 
@@ -67,6 +74,8 @@ function drawNpcBodyAccent(g, role, { back = false } = {}) {
     cut(g, path('M-6 -19H6L8 4H-8Z', -8, -19, 16, 23), '#35314f', f);
     line(g, 'M10 6L13 -24', '#6f4834', 2.2, .95);
     cut(g, path('M13 -24Q2 -26 -1 -17Q7 -20 13 -19Z', -1, -26, 15, 10), '#cfd6e2', { depth: 1.2, rim: .8 });
+  } else if (role === 'ghost') {
+    cut(g, path('M-11 -20Q0 -23 11 -20L13 7Q8 12 4 7Q0 13 -4 7Q-8 12 -13 7Z', -13, -23, 26, 36), '#c9ebe6', o);
   }
 }
 

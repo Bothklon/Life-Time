@@ -6,16 +6,16 @@
     "sleepy": { "name": "ขี้เซา", "note": "หลับแล้วฟื้นแรงไว", "decay": { "energy": 1.1 }, "gain": { "energy": 1.45 } }
   },
   "jobs": {
-    "entertainment": { "name": "บันเทิง", "skill": "craft", "skill2": "wit", "start": 600, "end": 1020, "maxFriends": 3, "hopTo": "business", "pay": [100, 280, 560, 950, 1400], "ranks": ["ตัวประกอบ", "นักแสดงสมทบ", "ดาราหน้าใหม่", "นักแสดงนำ", "Superstar"] },
-    "athlete": { "name": "นักกีฬาอาชีพ", "skill": "garden", "skill2": "cook", "start": 540, "end": 900, "maxFriends": 3, "hopTo": "xtreme", "pay": [110, 290, 550, 900, 1300], "ranks": ["เด็กเก็บบอล", "ตัวสำรอง", "นักกีฬาตัวจริง", "กัปตันทีม", "Hall of Famer"] },
-    "business": { "name": "ธุรกิจ", "skill": "wit", "skill2": "craft", "start": 540, "end": 900, "maxFriends": 3, "hopTo": "politics", "pay": [120, 300, 540, 860, 1200], "ranks": ["เด็กส่งเอกสาร", "พนักงานออฟฟิศ", "ผู้จัดการฝ่าย", "รองประธาน", "Business Tycoon"] },
-    "crime": { "name": "อาชญากร", "skill": "craft", "skill2": "wit", "start": 1080, "end": 0, "maxFriends": 3, "hopTo": "entertainment", "pay": [140, 320, 540, 820, 1100], "ranks": ["มือล้วงกระเป๋า", "คนดูต้นทาง", "นักย่องเบา", "หัวหน้าแก๊ง", "Criminal Mastermind"] },
+    "entertainment": { "name": "บันเทิง", "skill": "charisma", "skill2": "body", "start": 600, "end": 1020, "maxFriends": 3, "hopTo": "business", "pay": [100, 280, 560, 950, 1400], "ranks": ["ตัวประกอบ", "นักแสดงสมทบ", "ดาราหน้าใหม่", "นักแสดงนำ", "Superstar"] },
+    "athlete": { "name": "นักกีฬาอาชีพ", "skill": "body", "skill2": "charisma", "start": 540, "end": 900, "maxFriends": 3, "hopTo": "xtreme", "pay": [110, 290, 550, 900, 1300], "ranks": ["เด็กเก็บบอล", "ตัวสำรอง", "นักกีฬาตัวจริง", "กัปตันทีม", "Hall of Famer"] },
+    "business": { "name": "ธุรกิจ", "skill": "charisma", "skill2": "wit", "start": 540, "end": 900, "maxFriends": 3, "hopTo": "politics", "pay": [120, 300, 540, 860, 1200], "ranks": ["เด็กส่งเอกสาร", "พนักงานออฟฟิศ", "ผู้จัดการฝ่าย", "รองประธาน", "Business Tycoon"] },
+    "crime": { "name": "อาชญากร", "skill": "body", "skill2": "craft", "start": 1080, "end": 0, "maxFriends": 3, "hopTo": "entertainment", "pay": [140, 320, 540, 820, 1100], "ranks": ["มือล้วงกระเป๋า", "คนดูต้นทาง", "นักย่องเบา", "หัวหน้าแก๊ง", "Criminal Mastermind"] },
     "science": { "name": "วิทยาศาสตร์", "skill": "wit", "skill2": "craft", "start": 600, "end": 840, "maxFriends": 2, "hopTo": "crime", "pay": [155, 330, 530, 760, 1000], "ranks": ["ผู้ช่วยแล็บ", "นักวิจัยฝึกหัด", "นักประดิษฐ์", "หัวหน้านักวิจัย", "Mad Scientist"] },
-    "xtreme": { "name": "กีฬาเอ็กซ์ตรีม", "skill": "craft", "skill2": "garden", "start": 660, "end": 1020, "maxFriends": 2, "hopTo": "military", "pay": [175, 340, 520, 720, 925], "ranks": ["นักปั่นผาดโผน", "นักปีนผา", "สตันต์แมน", "นักบินผาดโผน", "International Spy"] },
-    "medicine": { "name": "การแพทย์", "skill": "wit", "skill2": "cook", "start": 1260, "end": 240, "maxFriends": 2, "hopTo": "science", "pay": [200, 350, 510, 680, 850], "ranks": ["ผู้ช่วยพยาบาล", "บุรุษพยาบาล", "แพทย์ประจำบ้าน", "ศัลยแพทย์", "Chief of Staff"] },
-    "politics": { "name": "การเมือง", "skill": "wit", "skill2": "craft", "start": 540, "end": 900, "maxFriends": 4, "hopTo": "law", "pay": [220, 340, 480, 620, 750], "ranks": ["ผู้ช่วยหาเสียง", "เลขานุการสภา", "สมาชิกสภา", "รองนายก", "Mayor"] },
-    "law": { "name": "ตำรวจ", "skill": "wit", "skill2": "garden", "start": 600, "end": 960, "maxFriends": 3, "hopTo": "military", "pay": [240, 350, 470, 590, 700], "ranks": ["สายตรวจ", "จ่าสิบตำรวจ", "สารวัตรสืบสวน", "ผู้กำกับ", "Captain Hero"] },
-    "military": { "name": "ทหาร", "skill": "garden", "skill2": "wit", "start": 540, "end": 900, "maxFriends": 1, "hopTo": "law", "pay": [250, 350, 450, 550, 650], "ranks": ["พลทหาร", "สิบเอก", "ร้อยเอก", "ผู้บัญชาการ", "General"] }
+    "xtreme": { "name": "กีฬาเอ็กซ์ตรีม", "skill": "body", "skill2": "charisma", "start": 660, "end": 1020, "maxFriends": 2, "hopTo": "military", "pay": [175, 340, 520, 720, 925], "ranks": ["นักปั่นผาดโผน", "นักปีนผา", "สตันต์แมน", "นักบินผาดโผน", "International Spy"] },
+    "medicine": { "name": "การแพทย์", "skill": "wit", "skill2": "body", "start": 1260, "end": 240, "maxFriends": 2, "hopTo": "science", "pay": [200, 350, 510, 680, 850], "ranks": ["ผู้ช่วยพยาบาล", "บุรุษพยาบาล", "แพทย์ประจำบ้าน", "ศัลยแพทย์", "Chief of Staff"] },
+    "politics": { "name": "การเมือง", "skill": "charisma", "skill2": "wit", "start": 540, "end": 900, "maxFriends": 4, "hopTo": "law", "pay": [220, 340, 480, 620, 750], "ranks": ["ผู้ช่วยหาเสียง", "เลขานุการสภา", "สมาชิกสภา", "รองนายก", "Mayor"] },
+    "law": { "name": "ตำรวจ", "skill": "body", "skill2": "wit", "start": 600, "end": 960, "maxFriends": 3, "hopTo": "military", "pay": [240, 350, 470, 590, 700], "ranks": ["สายตรวจ", "จ่าสิบตำรวจ", "สารวัตรสืบสวน", "ผู้กำกับ", "Captain Hero"] },
+    "military": { "name": "ทหาร", "skill": "body", "skill2": "craft", "start": 540, "end": 900, "maxFriends": 1, "hopTo": "law", "pay": [250, 350, 450, 550, 650], "ranks": ["พลทหาร", "สิบเอก", "ร้อยเอก", "ผู้บัญชาการ", "General"] }
   },
   "looks": {
     "skin": ["#f3cfae", "#e2ad84", "#c08a5e", "#8a5a3c"],
@@ -70,7 +70,8 @@
     "burglar": { "name": "หัวขโมย", "look": { "skin": 1, "hairColor": 0, "hair": 0, "hat": 0, "top": 2, "topColor": 7, "bottom": 0, "bottomColor": 2, "shoes": 2, "shoeColor": 1, "npcRole": "burglar" } },
     "police": { "name": "คุณตำรวจ", "look": { "skin": 2, "hairColor": 0, "hair": 0, "hat": 0, "top": 5, "topColor": 7, "bottom": 0, "bottomColor": 2, "shoes": 2, "shoeColor": 1, "npcRole": "police" } },
     "firefighter": { "name": "พี่ดับเพลิง", "look": { "skin": 1, "hairColor": 0, "hair": 0, "hat": 4, "top": 5, "topColor": 0, "bottom": 0, "bottomColor": 2, "shoes": 2, "shoeColor": 1, "npcRole": "firefighter" } },
-    "grim": { "name": "ยมทูตกระดาษ", "look": { "skin": 0, "hairColor": 0, "hair": 0, "hat": 0, "top": 4, "topColor": 7, "bottom": 0, "bottomColor": 2, "shoes": 2, "shoeColor": 1, "npcRole": "grim" } }
+    "grim": { "name": "ยมทูตกระดาษ", "look": { "skin": 0, "hairColor": 0, "hair": 0, "hat": 0, "top": 4, "topColor": 7, "bottom": 0, "bottomColor": 2, "shoes": 2, "shoeColor": 1, "npcRole": "grim" } },
+    "ghost": { "name": "ผีเที่ยงคืน", "look": { "skin": 0, "hairColor": 4, "hair": 3, "hat": 0, "top": 3, "topColor": 6, "bottom": 0, "bottomColor": 0, "shoes": 0, "shoeColor": 0, "npcRole": "ghost" } }
   },
   "babyNames": ["ถั่วเขียว", "ขนมผิง", "ใบบัว", "ลูกพีช", "ข้าวตู", "มะพร้าว"]
 }

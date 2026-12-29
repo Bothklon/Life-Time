@@ -166,13 +166,13 @@ test('broken event preserves e.type === "broken" and itemType', () => {
 test('career: promotion requirements, work tones, job switching, and missed work penalty', () => {
   const s = make(41), p = s.person(0);
   // Lv 2->3 requires skill 2 + secondary skill 1 + 1 family friend
-  p.job = { id: 'military', level: 2, xp: 95 }; p.skills.garden = 1;
+  p.job = { id: 'military', level: 2, xp: 95 }; p.skills.body = 1;
   assert.equal(s.promoReq(p).ok, false);
   p.away = true; p.shift = 360; s.comeHome(p);
   assert.equal(p.job.level, 2); // blocked
   assert.ok(s.drain().some(e => e.type === 'promoBlocked'));
   // meet both skills and family friend requirement
-  p.skills.garden = 2.5; p.skills.wit = 1.5; s.s.neighbors.mali.bond = 55;
+  p.skills.body = 2.5; p.skills.craft = 1.5; s.s.neighbors.mali.bond = 55;
   assert.equal(s.promoReq(p).ok, true);
   p.away = true; p.shift = 360; s.comeHome(p);
   assert.equal(p.job.level, 3);
@@ -226,14 +226,14 @@ test('save migration v2 to v3 adds neighbors and workTone safely', () => {
 });
 test('sims 1 career: mood check on promotion, 1-hour carpool, and fired after 2 consecutive missed days', () => {
   const s = make(51), p = s.person(0);
-  p.job = { id: 'military', level: 1, xp: 98 }; p.skills.garden = 2;
+  p.job = { id: 'military', level: 1, xp: 98 }; p.skills.body = 2;
   // low mood blocks promotion
-  Object.assign(p.needs, { hunger: 25, energy: 25, clean: 25, fun: 25, social: 25 });
+  Object.assign(p.needs, { hunger: 25, energy: 25, clean: 25, bladder: 25, fun: 25, social: 25 });
   p.away = true; p.shift = 360; s.comeHome(p);
   assert.equal(p.job.level, 1);
   assert.ok(s.drain().some(e => e.type === 'promoBlocked' && e.needMood > 0));
   // high mood promotes
-  Object.assign(p.needs, { hunger: 90, energy: 90, clean: 90, fun: 90, social: 90 });
+  Object.assign(p.needs, { hunger: 90, energy: 90, clean: 90, bladder: 90, fun: 90, social: 90 });
   p.away = true; p.shift = 360; s.comeHome(p);
   assert.equal(p.job.level, 2);
   // 2 consecutive missed workdays -> fired
@@ -661,4 +661,104 @@ test('phase A: accumulated dirt lowers room score and clean action restores it',
   for (let i = 0; i < 120 && sofa.dirty; i++) sim.advance(0.5);
   assert.equal(sofa.dirty, false);
   assert.equal(sim.roomScoreAt(3, 6), before);
+});
+
+test('phase B: bladder need, toilet relief, and bladder accident', () => {
+  const sim = make(81);
+  sim.s.day = 6;
+  const p = sim.person(0);
+  const toilet = sim.s.objects.find(o => o.type === 'toilet');
+  assert.ok(toilet, 'starter home should have a toilet');
+  p.needs.bladder = 15;
+  assert.ok(sim.order(0, 'use_toilet', { obj: toilet.id }).ok);
+  sim.advance(45);
+  assert.ok(p.needs.bladder > 85, 'using toilet should restore bladder');
+  // Bladder accident when bladder hits 0 outside toilet
+  p.needs.bladder = 0; p.needs.clean = 80;
+  sim.drain();
+  sim.advance(0.5);
+  assert.ok(sim.drain().some(e => e.type === 'bladderAccident'));
+  assert.ok(p.needs.clean <= 45, 'bladder accident should drop hygiene sharply');
+  assert.ok(p.needs.bladder >= 70, 'bladder resets after accident');
+});
+
+test('phase B: body and charisma skills train via mirror/gym_bench and feed 10 careers', () => {
+  const sim = make(82);
+  sim.s.day = 6; sim.s.money = 1200;
+  const p = sim.person(0);
+  const mBuy = sim.buy('mirror', 8, 7, 0);
+  const gBuy = sim.buy('gym_bench', 3, 6, 0);
+  assert.equal(mBuy.ok, true, mBuy.reason);
+  assert.equal(gBuy.ok, true, gBuy.reason);
+  sim.order(0, 'practice_speech', { obj: mBuy.id });
+  sim.advance(80);
+  assert.ok(p.skills.charisma > 0, 'practice_speech should train charisma');
+  sim.order(0, 'workout', { obj: gBuy.id });
+  sim.advance(90);
+  assert.ok(p.skills.body > 0, 'workout should train body');
+  // Verify 10 careers use body/charisma
+  assert.equal(data.people.jobs.athlete.skill, 'body');
+  assert.equal(data.people.jobs.politics.skill, 'charisma');
+});
+
+test('phase B: military school removes child on consecutive F grades in classic mode and warns in cozy mode', () => {
+  // Cozy mode warns without removing child
+  const s1 = make(83); s1.s.day = 2; s1.s.money = 1000; s1.s.bond = 85;
+  const c1 = s1.obj(s1.buy('crib', 8, 7, 0).id);
+  s1.spawnBaby(c1, s1.person(0)); s1.growBaby(c1);
+  const child1 = s1.s.people[2];
+  child1.school.gradeXp = 10; child1.school.homeworkDone = false;
+  child1.away = true; child1.shift = 390; s1.comeHome(child1);
+  assert.equal(child1.school.fStreak, 1);
+  child1.school.gradeXp = 10; child1.away = true; child1.shift = 390; s1.comeHome(child1);
+  assert.equal(s1.s.people.length, 3, 'cozy mode should not remove child');
+  assert.ok(s1.drain().some(e => e.type === 'militarySchool' && e.taken === false));
+
+  // Classic mode removes child on 2nd consecutive F
+  const s2 = make(84); s2.s.day = 2; s2.s.money = 1000; s2.s.bond = 85; s2.setCozyMode(false);
+  const c2 = s2.obj(s2.buy('crib', 8, 7, 0).id);
+  s2.spawnBaby(c2, s2.person(0)); s2.growBaby(c2);
+  const child2 = s2.s.people[2];
+  child2.school.gradeXp = 10; child2.school.homeworkDone = false;
+  child2.away = true; child2.shift = 390; s2.comeHome(child2);
+  assert.equal(child2.school.fStreak, 1);
+  child2.school.gradeXp = 10; child2.away = true; child2.shift = 390; s2.comeHome(child2);
+  assert.equal(s2.s.people.length, 2, 'classic mode sends child to military school');
+  assert.ok(s2.drain().some(e => e.type === 'militarySchool' && e.taken === true));
+});
+
+test('phase B: Grim spawns tombstone in garden, midnight ghost haunts household, and v8->v9 migration works', () => {
+  const s = make(85); s.s.day = 6; s.s.min = 600; s.setCozyMode(false);
+  assert.equal(s.triggerCrisis(s.person(0)), 'grim');
+  s.advance(140);
+  const tomb = s.s.objects.find(o => o.type === 'tombstone');
+  assert.ok(tomb, 'tombstone should spawn in garden after Grim takes someone');
+  assert.equal(s.sell(tomb.id), 0, 'tombstone cannot be sold');
+  // Spawn midnight ghost and verify it scares remaining household member
+  s.s.min = 30;
+  const survivor = s.person(0);
+  survivor.needs.energy = 80; survivor.needs.fun = 80;
+  assert.ok(s.spawnGhost());
+  s.drain();
+  let scared = false;
+  for (let i = 0; i < 120 && !scared; i++) {
+    s.advance(1);
+    if (s.drain().some(e => e.type === 'ghostScare')) scared = true;
+  }
+  assert.equal(scared, true);
+  assert.ok(survivor.needs.energy < 70, 'ghost scare should drop energy');
+
+  // Save migration v8 -> v9 adds bladder, body/charisma, and starter toilet
+  const mem = new Map();
+  const backend = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const v8 = { v: 8, game: 'life-time', data: { day: 22, money: 1500, objects: [{ type: 'bed', x: 0, y: 0, rot: 0 }], people: [{ name: 'ปุยนุ่น', trait: 'sunny', age: 'adult', job: { id: 'science', level: 2, xp: 10 }, needs: { hunger: 70, energy: 70, clean: 70, fun: 70, social: 70 }, skills: { cook: 1, craft: 1, garden: 1, wit: 2 }, look: { skin: 0, hairColor: 1, hair: 2, hat: 0, top: 1, topColor: 0, bottom: 0, bottomColor: 0, shoes: 0, shoeColor: 0 } }] } };
+  backend.setItem('papercut:life-time', JSON.stringify(v8));
+  const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const loaded = store.load();
+  assert.ok(loaded);
+  assert.equal(loaded.people[0].needs.bladder, 80);
+  assert.equal(loaded.people[0].skills.body, 0);
+  assert.equal(loaded.people[0].skills.charisma, 0);
+  assert.ok(loaded.objects.some(o => o.type === 'toilet'), 'v8->v9 migration should add a starter toilet if missing');
+  assert.ok(mem.has('papercut:life-time:backup-v8'));
 });
