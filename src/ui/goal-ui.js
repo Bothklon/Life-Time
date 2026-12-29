@@ -60,7 +60,7 @@ export function goalRow(g, pinned) {
   const side = g.state === 'claimed' ? `<span class="g-stamp">${icon('tick', 18)}ได้แล้ว</span>`
     : g.state === 'ready' ? `<button class="main" data-act="goalClaim" data-id="${g.id}">รับ<span class="g-sr">รางวัล ${esc(g.title)}</span></button>`
     : `<button class="sq g-pinbtn" data-act="goalPin" data-id="${g.id}" aria-pressed="${pinned}" aria-label="${pinned ? 'เลิกปักหมุด' : 'ปักหมุด'} ${esc(g.title)}">${icon('pin', 20)}</button>`;
-  return `<li class="g-row is-${g.state}"><div class="g-main"><b>${esc(g.title)}</b>${g.classic ? '<span class="g-classic">โหมดคลาสสิก</span>' : ''}<small>${g.state === 'claimed' && g.prize ? `เก็บ${esc(g.prize)}ไว้ให้แล้ว` : esc(g.hint)}</small>${g.state === 'open' && g.need > 1 ? `<span class="g-prog">${bar(g)}<em>${short(g.have)}/${short(g.need)}</em></span>` : ''}<span class="g-prize"><span>${icon('star', 16)}${g.pts} แต้ม</span><span>${prize(g)}</span></span></div>${side}</li>`;
+  return `<li class="g-row is-${g.state}"><div class="g-main"><b>${esc(g.title)}</b>${g.classic ? '<span class="g-classic">โหมดคลาสสิก</span>' : ''}<small>${g.state === 'claimed' && g.prize ? `ปลดล็อก ${esc(g.prize)} แล้ว` : esc(g.hint)}</small>${g.state === 'open' && g.need > 1 ? `<span class="g-prog">${bar(g)}<em>${short(g.have)}/${short(g.need)}</em></span>` : ''}<span class="g-prize"><span>${icon('star', 16)}${g.pts} แต้ม</span><span>${prize(g)}</span></span></div>${side}</li>`;
 }
 export const goalList = (goals, pinnedId) => `<ul class="g-list">${[...goals].sort((a, b) => ['ready', 'open', 'claimed'].indexOf(a.state) - ['ready', 'open', 'claimed'].indexOf(b.state)).map(g => goalRow(g, g.id === pinnedId)).join('')}</ul>`;
 
@@ -70,4 +70,13 @@ export const pinWindow = g => `<div class="g-win"><p>${esc(g.hint)}</p><div clas
   <div class="g-prize"><span>${icon('star', 16)}${g.pts} แต้ม</span><span>${prize(g)}</span></div>
   <div class="g-two"><button class="main" data-act="goalChange">${icon('pin', 18)}เปลี่ยนเป้าหมาย</button><button data-act="goalHide">${icon('hide', 18)}ซ่อนแถบ</button></div>
   <small class="g-tip">ซ่อนแล้วเปิดคืนได้ในสมุด โดยปักหมุดข้อไหนก็ได้</small></div>`;
+
+// stats = { family, tier, title, days, earned, worth, job, friend, goals, total, over }.
+export const legacy = s => `<div class="g-legacy${s.over ? ' is-over' : ''}"><div class="g-hero">${tierBadge(s.tier, 104)}</div>
+  <h2>${s.over ? 'เรื่องเล่าของบ้านนี้' : 'ครบ 100 วันแล้ว'}</h2><p>${String(s.family || '').startsWith('บ้าน') ? esc(s.family) : `บ้าน${esc(s.family)}`} · ${TIERS[s.tier - 1]}</p>${s.title ? `<span class="g-epithet">${esc(s.title)}</span>` : ''}
+  <dl><div><dt>อยู่ด้วยกันมา</dt><dd>${n(s.days)} วัน</dd></div><div><dt>เงินที่หาได้ทั้งหมด</dt><dd>${n(s.earned)} บ.</dd></div><div><dt>มูลค่าสุทธิครอบครัว</dt><dd>${n(s.worth ?? 0)} บ.</dd></div><div><dt>อาชีพสูงสุด</dt><dd>${esc(s.job)}</dd></div><div><dt>เพื่อนบ้านที่สนิทสุด</dt><dd>${esc(s.friend)}</dd></div><div><dt>เป้าหมายที่พิชิต</dt><dd>${s.goals}/${s.total} ข้อ</dd></div></dl>
+  ${s.over ? '' : '<button class="main" data-act="shut">เล่นบ้านนี้ต่อ</button>'}<button class="${s.over ? 'main' : ''}" data-act="legacyNew">เริ่มครอบครัวใหม่ในย่านเดิม</button></div>`;
+
+// Extra line for a reward card on the buy shelf (.shelf button).
+export const rewardTag = free => `<span class="g-free">${free ? 'ชิ้นแรกฟรี' : 'รางวัล'}</span>`;
 

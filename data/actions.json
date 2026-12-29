@@ -18,7 +18,7 @@
   "study_pc": { "name": "ค้นคว้าออนไลน์", "icon": "book", "pose": "use", "min": 45, "skill": "wit", "gain": { "fun": 0.4 }, "stat": "read" },
   "mix_drink": { "name": "ชงเครื่องดื่มพิเศษ", "icon": "bowl", "pose": "eat", "min": 20, "cost": 25, "adultOnly": true, "skill": "charisma", "gain": { "fun": 1.6, "social": 1.1, "hunger": 0.9, "bladder": -0.6 }, "stat": "drinks" },
   "play_piano": { "name": "เล่นเปียโน", "icon": "note", "pose": "use", "min": 45, "skill": "craft", "gain": { "fun": 1.8, "social": 0.5 }, "stat": "music" },
-  "soak_tub": { "name": "แช่จากุซซี่", "icon": "drop", "pose": "sit", "on": true, "min": 40, "gain": { "energy": 0.45, "clean": 1.4, "fun": 1.5, "social": 1.2 }, "stat": "soaks" },
+  "soak_tub": { "name": "แช่อ่างน้ำวน", "icon": "drop", "pose": "sit", "on": true, "min": 40, "gain": { "energy": 0.45, "clean": 1.4, "fun": 1.5, "social": 1.2 }, "stat": "soaks" },
   "practice_speech": { "name": "ฝึกพูดหน้ากระจก", "icon": "chat", "pose": "talk", "min": 40, "skill": "charisma", "gain": { "fun": 0.25 }, "stat": "speeches" },
   "workout": { "name": "ออกกำลังกาย", "icon": "star", "pose": "dance", "min": 45, "adultOnly": true, "skill": "body", "gain": { "energy": -0.25, "clean": -0.2, "fun": 0.35 }, "stat": "workouts" },
   "mourn": { "name": "ไว้อาลัย", "icon": "heart", "pose": "stand", "min": 15, "gain": { "social": 0.4, "fun": -0.2 } },
@@ -92,5 +92,10 @@
   "prop_up": { "name": "จับตั้งขึ้น", "icon": "leaf", "pose": "use", "min": 4, "when": "down", "gain": { "fun": 0.2 } },
   "chat_staff": { "name": "ชวนคุยพักเหนื่อย", "icon": "chat", "pose": "talk", "staff": true, "min": 12, "gain": { "social": 1.3, "fun": 0.4 }, "stat": "chats" },
   "burn_painting": { "name": "เผาภาพทิ้ง", "icon": "fire", "pose": "use", "min": 6, "adultOnly": true, "gain": {} },
+  "makeover": { "name": "เปลี่ยนลุค/ทรงผม", "icon": "star", "pose": "use", "min": 4, "mirror": true, "gain": {} },
+  "toggle_disco": { "name": "เปิด/ปิดไฟดิสโก้", "icon": "star", "pose": "stand", "instant": true, "discoToggle": true, "min": 0, "gain": {} },
+  "dessert_snack": { "name": "หยิบขนมหวาน", "icon": "bowl", "pose": "eat", "when": "dessertHas", "min": 14, "gain": { "hunger": 2.2, "fun": 1.4, "social": 0.7 }, "stat": "snacks" },
+  "refill_dessert": { "name": "เติมขนมเต็มรถเข็น", "icon": "pot", "pose": "use", "when": "dessertEmpty", "cost": 40, "min": 10, "gain": { "fun": 0.3 } },
+  "play_toybox": { "name": "เล่นของเล่นลิมิเต็ด", "icon": "star", "pose": "use", "min": 32, "group": true, "skill": "craft", "gain": { "fun": 2.1, "social": 0.6 }, "stat": "toys" },
   "walk": { "name": "เดินไปตรงนี้", "icon": "foot", "pose": "stand", "min": 0, "hidden": true, "gain": {} }
 }

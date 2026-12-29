@@ -14,7 +14,7 @@ const path = sim => sim.data.goals.onboarding[sim.s.goals.first.path];
 
 export const newGoals = (kind = 'built') => ({
   n: zeros(COUNTS), hold: zeros(HOLDS), acts: [], talked: [], done: {}, claimed: {}, pin: null, hidden: false,
-  first: { path: kind, step: 0, skipped: false }, tier: 1, party: null, meal: null, retro: false,
+  first: { path: kind, step: 0, skipped: false }, tier: 1, party: null, meal: null, retro: false, legacyShown: false,
 });
 
 // Repairs the goal part of a save file. idOf maps old furniture ids to the new ones.
@@ -32,7 +32,7 @@ export function sanitizeGoals(data, raw, idOf = id => id) {
     if (g.done[d.id] && raw.claimed?.[d.id]) g.claimed[d.id] = Math.max(1, whole(raw.claimed[d.id], 1e6));
   }
   g.pin = data.goals.goals.some(d => d.id === raw.pin) && !g.claimed[raw.pin] ? raw.pin : null;
-  g.hidden = Boolean(raw.hidden); g.retro = Boolean(raw.retro);
+  g.hidden = Boolean(raw.hidden); g.retro = Boolean(raw.retro); g.legacyShown = Boolean(raw.legacyShown);
   g.first.step = whole(raw.first?.step, data.goals.onboarding[g.first.path].steps.length); g.first.skipped = Boolean(raw.first?.skipped);
   g.tier = Math.max(1, whole(raw.tier, data.goals.tiers.length));
   if (raw.party && typeof raw.party === 'object') g.party = { left: whole(raw.party.left, data.goals.party.minutes), sum: whole(raw.party.sum), cnt: whole(raw.party.cnt) };
@@ -154,7 +154,10 @@ export function progress(sim, d, memo = {}) {
     }
     case 'pool': {
       const cells = s.lot.pool.length, ladder = s.objects.filter(o => sim.item(o).poolLadder), board = s.objects.filter(o => sim.item(o).poolBoard);
-      return night(every([{ text: `สระ 6 ช่อง (มี ${cells})`, done: cells >= 6 }, { text: 'บันไดสระ', done: ladder.length > 0 }, { text: 'สปริงบอร์ด', done: board.length > 0 }, { text: 'ขุดหรือวางเองอย่างน้อย 1 อย่าง', done: n.dug > 0 || [...ladder, ...board].some(o => o.own) }]));
+      const selfBuilt = n.dug > 0 || [...ladder, ...board].some(o => o.own);
+      const core = [{ text: `สระ 6 ช่อง (มี ${cells})`, done: cells >= 6 }, { text: 'บันไดสระ', done: ladder.length > 0 }, { text: 'สปริงบอร์ด', done: board.length > 0 }];
+      const have = core.filter(p => p.done).length;
+      return night({ have, need: 3, ok: have === 3 && selfBuilt, parts: [...core, { text: 'ขุดหรือวางเองอย่างน้อย 1 อย่าง', done: selfBuilt }] });
     }
     case 'value': { const v = memo.value ??= sim.houseValue(); return held(v, g.hold[d.key], `มูลค่าบ้าน ${fmt(v)} จาก ${fmt(need)} บ.`); }
     case 'luxury': { const v = luxury(sim); return held(v, g.hold.lux, `ของหรู ${v} จาก ${need} อย่าง`); }
@@ -229,6 +232,7 @@ export function evaluate(sim) {
     g.tier++;
   }
   if (g.tier > was) sim.emit('tierUp', { tier: g.tier, name: G.tiers[g.tier - 1].name });
+  if (s.day >= 100 && !g.legacyShown) { g.legacyShown = true; sim.emit('legacyReady', { day: s.day }); }
   if (!g.pin || g.claimed[g.pin]) g.pin = suggest(sim, memo);
   sim.goalDirty = false;
 }
@@ -295,4 +299,47 @@ export function bar(sim) {
 export function family(sim) {
   const g = sim.s.goals, t = sim.data.goals.tiers[g.tier];
   return { tier: g.tier, prestige: prestige(sim), worth: netWorth(sim), next: t ? { pts: t.pts, worth: t.worth || 0, alt: t.orDay ? `หรืออยู่ครบ ${t.orDay} วันและพิชิต ${t.orGoals} เป้าหมาย (${Object.keys(g.done).length}/${t.orGoals})` : '' } : null };
+}
+export function hasReward(sim, goalIds) {
+  const claimed = sim.s.goals?.claimed || {};
+  return Array.isArray(goalIds) ? goalIds.some(id => Boolean(claimed[id])) : Boolean(claimed[goalIds]);
+}
+export function legacyStats(sim, over = false) {
+  const s = sim.s, g = s.goals || newGoals(), jobs = sim.data.people.jobs || {}, visitors = sim.data.people.visitors || [];
+  let topJob = 'ยังไม่มีงานประจำ', topRank = 0;
+  for (const p of s.people) {
+    if (p.job?.level > topRank && jobs[p.job.id]) {
+      topRank = p.job.level;
+      const r = jobs[p.job.id].ranks[Math.min(jobs[p.job.id].ranks.length - 1, topRank - 1)];
+      topJob = `${r?.title || jobs[p.job.id].name} ขั้น ${topRank}`;
+    }
+  }
+  let topFriend = 'ยังไม่มีเพื่อนสนิท', topBond = -101;
+  for (const [vid, nb] of Object.entries(s.neighbors || {})) {
+    if ((nb?.bond ?? -101) > topBond) {
+      topBond = nb.bond;
+      const v = visitors.find(x => x.id === vid);
+      if (v) topFriend = `${v.name} (${Math.round(topBond)})`;
+    }
+  }
+  if (topBond < 15) topFriend = 'ยังไม่มีเพื่อนสนิท';
+  const doneCount = Object.keys(g.done || {}).length;
+  const epithet = g.n.income >= 50000 ? 'ตระกูลเศรษฐีแห่งซอยกระดาษ'
+    : (g.n.fires + g.n.thieves + g.n.spared) >= 3 ? 'ผู้รอดทุกวิกฤตประจำย่าน'
+    : g.n.party >= 1 || topBond >= 80 ? 'ขวัญใจเพื่อนบ้านทั้งซอย'
+    : Math.max(0, ...s.people.flatMap(p => Object.values(p.skills || {}))) >= 8 ? 'บ้านยอดฝีมือกระดาษตัด'
+    : 'ครอบครัวอบอุ่นแห่งซอยกระดาษ';
+  return {
+    family: s.familyName || 'บ้านกระดาษ',
+    tier: g.tier || 1,
+    title: epithet,
+    days: s.day || 1,
+    earned: g.n?.income || 0,
+    worth: netWorth(sim),
+    job: topJob,
+    friend: topFriend,
+    goals: doneCount,
+    total: sim.data.goals.goals.length,
+    over: Boolean(over),
+  };
 }

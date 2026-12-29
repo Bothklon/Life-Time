@@ -4,7 +4,7 @@ import { iso } from '../../core/iso/project.js';
 import { facePaper, onPlane, softPoly } from './kit.js';
 
 export const LAWN = 0xabc48e; // plain paper beyond the edge of the picture
-const GROUND = -.91; // the town lies under the lot's paper slab
+const GROUND = -.09; // road & town sit one crisp paper-cut curb step below the lot sidewalk
 const TOP = -860, HEIGHT = 2100, H = 1.5, RIDGE = 1.15, EAVE = .28;
 const WALLS = ['#f6e2b8', '#f3cdb4', '#dbe6cc', '#f8ecd2', '#cfe0e0'], ROOFS = ['#d9805e', '#6fa3a0', '#c9695a', '#e0a552', '#7f9cc0'], LEAVES = ['#8fb878', '#7dab84', '#b3bf72', '#dfb066'];
 // Everything below stands in the game's own tiles; V (core/iso/plot.js) turns it to the corner the camera looks from.
@@ -26,9 +26,9 @@ export const townHalf = viewW => Math.min(1400, Math.max(700, Math.ceil(300 + vi
 
 // Where everything stands. Kept apart from the drawing so the lit windows at night use the same numbers.
 function plan(cols, rows) {
-  const front = rows + .9, back = -13.6, lots = [];
+  const front = rows, back = -13.6, lots = [];
   let seed = 11;
-  for (const [row, y, depth] of [[0, -8.4, 7.4], [1, 0, rows - .2], [2, front + 5.2, rows - .2], [3, -23, 8.6], [4, front + 14.6, 8.6], [5, -32.4, 8.6], [6, -41.8, 8.6], [7, front + 24, 8.6]]) for (let k = -4; k <= 4; k++) {
+  for (const [row, y, depth] of [[0, -8.4, 7.4], [1, 0, rows - 1], [2, front + 4.1, rows - .2], [3, -23, 8.6], [4, front + 13.5, 8.6], [5, -32.4, 8.6], [6, -41.8, 8.6], [7, front + 22.9, 8.6]]) for (let k = -4; k <= 4; k++) {
     if (row === 1 && !k) continue; // the player's own lot
     const s = seed++, c = (k * 2 + row * 3 + 40) % 5, x = k * (cols + 1.6);
     lots.push({ x, y, depth, s, wall: WALLS[c], roof: ROOFS[(c + row) % 5], hx: x + 2.6 + (s % 3) * .5, hy: y + 1.6, w: 5, d: 3.6 });
@@ -81,8 +81,25 @@ export function bakeTown(V, { cols, rows }, half) {
     const all = new Path2D(); all.rect(-half - 9, TOP - 9, W + 18, HEIGHT + 18);
     g.fillStyle = '#abc48e'; g.fill(all);
     cut(g, shape(all, -half, TOP, W, HEIGHT), '#abc48e', { depth: 0, rim: 0, wash: .4 });
-    for (const y of [T.front, T.back]) {
-      const x0 = -46, x1 = 58;
+    const x0 = -46, x1 = 58;
+    // Front street sits flush against the player's sidewalk (y = rows - 1 .. rows), with asphalt at rows .. rows + 3.2
+    {
+      const y = T.front;
+      cut(g, cutPoly(quad(x0, y - 1, x1, y + 4), 5, .5, 16), '#e5d7bb', { depth: 1.4, rim: .55, wash: .3 });
+      cut(g, cutPoly(quad(x0, y, x1, y + 3.2), 7, .45, 16), '#b7aea6', matte);
+      // Subtle gutter shading along both curbs so the paper-cut step down from the sidewalk reads cleanly
+      softPoly(g, quad(x0, y, x1, y + .16), .2, 3);
+      line(g, `M${I(x0, y + .14)}L${I(x1, y + .14)}`, '#8f847c', 1, .35);
+      line(g, `M${I(x0, y + 3.06)}L${I(x1, y + 3.06)}`, '#8f847c', 1, .32);
+      for (let x = x0; x < x1; x++) if (near(x, y, 60)) {
+        line(g, `M${I(x, y - 1)}L${I(x, y)}`, '#a8967a', 1, .4);
+        line(g, `M${I(x, y + 3.2)}L${I(x, y + 4)}`, '#a8967a', 1, .4);
+        if (!(x % 2)) cut(g, cutPoly(quad(x, y + 1.54, x + 1, y + 1.66), x + 60, .25, 9), '#fbf2dc', { ...matte, rim: 0 });
+      }
+    }
+    // Back street beyond the rear neighbor row
+    {
+      const y = T.back;
       cut(g, cutPoly(quad(x0, y, x1, y + 4.6), 5, .6, 16), '#eadcbe', { depth: 2, rim: .6, wash: .3 });
       cut(g, cutPoly(quad(x0, y + .8, x1, y + 3.8), 7, .5, 16), '#b9b0a8', matte);
       for (let x = x0; x < x1; x++) if (near(x, y, 60)) {
@@ -101,8 +118,8 @@ export function bakeTown(V, { cols, rows }, half) {
       for (const [tx, ty] of [[.9, .9], [cols - 1, 1.3], [1.1, depth - 1.1], [cols - 1.1, depth - 1.4]]) { const k = .85 + r() * .4, c = LEAVES[Math.floor(r() * 4)], a = x + tx, b = y + ty; things.push([S.depth(a, b), () => tree(g, S, a, b, k, c)]); }
     }
     things.sort((a, b) => a[0] - b[0]).forEach(t => t[1]());
-    // soft shadow of the player's slab lifts the lot off the town
-    softPoly(g, [iso(-.2, -.2, GROUND), iso(V.cols + .5, -.2, GROUND), iso(V.cols + .5, V.rows + .5, GROUND), iso(-.2, V.rows + .5, GROUND)].map(([x, y]) => [x + 5, y + 9]), .5, 14);
+    // Tight grounded contact shadow keeps the cardstock lot distinct while sitting flush with the street
+    softPoly(g, [iso(0, 0, GROUND), iso(V.cols, 0, GROUND), iso(V.cols, V.rows, GROUND), iso(0, V.rows, GROUND)].map(([x, y]) => [x + 2, y + 4]), .3, 5);
   }, 1);
   return { tex, x: -half, y: TOP };
 }

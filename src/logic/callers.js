@@ -328,7 +328,7 @@ function fine(sim, n) {
 }
 
 // ---- the three odd ones ----
-export const pleadOdds = sim => { const c = cfg(sim, 'crisis'); return clamp((c.pleadChance ?? 0.25) + sim.s.bond * (c.pleadBond ?? 0.005) + (sim.s.objects.some(o => sim.item(o).hourglass) ? c.hourglass ?? 0.2 : 0), 0.1, 0.95); };
+export const pleadOdds = sim => { const c = cfg(sim, 'crisis'), hasFate = sim.s.objects.some(o => o.type === 'fate_hourglass' && !o.broken && !o.fire); return clamp((c.pleadChance ?? 0.25) + sim.s.bond * (c.pleadBond ?? 0.005) + (sim.s.objects.some(o => sim.item(o).hourglass) ? c.hourglass ?? 0.2 : 0) + (hasFate ? 0.15 : 0), 0.1, 0.95); };
 export function grimTakes(sim, n) {
   const s = sim.s, p = sim.person(n.targetPid), adults = s.people.filter(x => x.age !== 'child').length;
   if (p?.inCrisis && adults > 1) {

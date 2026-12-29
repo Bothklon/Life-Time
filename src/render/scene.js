@@ -15,6 +15,7 @@ import { plotView, quarter } from '../../core/iso/plot.js';
 import { isoOrder } from '../../core/iso/order.js';
 import { bakeModel, frame, softPoly } from './kit.js';
 import { model, MODELS } from './furniture.js';
+import { drawFirefly, FIREFLIES, fireflyAt } from './goal-art.js';
 const safeModel = (type, st) => model(MODELS.includes(type) ? type : (type === 'crib' ? 'bed' : 'lamp'), st);
 const NPC_ICON = { maid: 'broom', gardener: 'wateringCan', repairman: 'wrench', burglar: 'burglar', police: 'shield', firefighter: 'fire', grim: 'reaper', ghost: 'ghost', clown: 'clown', repo: 'bill', social: 'baby', boarding: 'school', tutor: 'school', catcher: 'clown' };
 // Cause of death shows in the ghost's paper colour.
@@ -29,6 +30,8 @@ const STAIN_ART = {
 import { bakePart, lookKey, PARTS } from './doll.js';
 import { ICONS } from './icons.js';
 import { chatty } from '../logic/callers.js';
+import { createTraffic } from '../logic/traffic.js';
+import { vehicleKey, vehicleModel } from './vehicles.js';
 import * as H from './house.js';
 import { bakeTown, LAWN, litPanes, townHalf } from './town.js';
 
@@ -62,8 +65,9 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const stickers = createStickers(fx, { reduced }), puffs = createPuffs(fx, { reduced });
   const view = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1, pads: { top: 110, bottom: 150 }, w: 0, h: 0 };
   let V = plotView(home.cols, home.rows); // which corner of the plot we look from; world tiles in, picture out
-  const objs = new Map(), actors = new Map(), glows = new Map();
-  let clock = 0, beat = -1, selected = 0, ghost = null, order = '', hidden = 0, building = false, alive = true, wallMode = 'cutaway';
+  const objs = new Map(), actors = new Map(), glows = new Map(), vehs = new Map();
+  const traffic = createTraffic(home);
+  let clock = 0, beat = -1, vehClock = 0, selected = 0, ghost = null, order = '', hidden = 0, building = false, alive = true, wallMode = 'cutaway';
 
   // ---- fixed lot base (themed per lot) + dynamic floors & modular walls ----
   const asSeen = () => ({ ...home, cols: V.cols, rows: V.rows, turned: V.q % 2 === 1 }); // the plot as wide and deep as it looks from here
@@ -118,6 +122,9 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const paintTown = () => bigTexture(ground, () => { const t = bakeTown(V, home, half); ground.position.set(t.x, t.y); return t.tex; });
   grain = new TilingSprite({ texture: toTexture(noiseTile(), 1), width: 10, height: 10 }); grain.blendMode = 'multiply'; grain.alpha = .2; grain.visible = Boolean(stage.quality.level.grain);
   const lamp = H.bakeHalo('255,196,112');
+  const sirenHalo = H.bakeHalo('255,255,255');
+  const fireflyTex = bakeCanvas(16, 16, g => { g.translate(8, 8); drawFirefly(g); }, 2);
+  const fireflies = new Map(), ffPos = { x: 0, y: 0, alpha: 1 };
 
   function bigTexture(node, make) { const old = node.texture; node.texture = make(); if (old !== Texture.EMPTY) old.destroy(true); }
   function layout(w, h) {
@@ -141,10 +148,13 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     if (o.type === 'alarm') return { ...base, alert: Boolean(sim.s.npcs?.some(n => n.role === 'burglar')) };
     if (o.type === 'smoke_alarm') return { ...base, alert: Boolean(sim.s.objects.some(x => x.fire)) };
     if (o.type === 'crib') return { ...base, baby: Boolean(o.baby), crying: Boolean(o.baby?.crying) };
+    if (o.type === 'paper_disco_ball') return { ...base, on: Boolean(o.on || sim.s.partyDay === sim.s.day) };
+    if (o.type === 'firefly_lantern') return { ...base, night: sim.isNight() };
+    if (o.type === 'dessert_cart') return { ...base, empty: (o.servings ?? 6) <= 0 };
     if (o.type.startsWith('bed')) { const p = sim.s.people.find(q => q.on?.obj === o.id && q.cur?.phase === 'do'); return p ? { ...base, sleeper: p.look } : { ...base, messy: Boolean(o.messy) }; }
     return base;
   };
-  const keyOf = (type, rot, s) => `${type}|${rot}|${s.sleeper ? lookKey(s.sleeper) : ''}${s.stage ?? ''}${s.wet ? 'w' : ''}${s.broken ? 'b' : ''}${s.dirty ? 'd' : ''}${s.fire ? 'f' : ''}${s.alert ? 'a' : ''}${s.baby ? 'y' : ''}${s.crying ? 'c' : ''}${s.messy ? 'm' : ''}${s.burnt ? 'u' : ''}${s.down ? 'l' : ''}${s.serving ? `|${s.serving}` : ''}`;
+  const keyOf = (type, rot, s) => `${type}|${rot}|${s.sleeper ? lookKey(s.sleeper) : ''}${s.stage ?? ''}${s.wet ? 'w' : ''}${s.broken ? 'b' : ''}${s.dirty ? 'd' : ''}${s.fire ? 'f' : ''}${s.alert ? 'a' : ''}${s.baby ? 'y' : ''}${s.crying ? 'c' : ''}${s.messy ? 'm' : ''}${s.burnt ? 'u' : ''}${s.down ? 'l' : ''}${s.on ? 'o' : ''}${s.night ? 'n' : ''}${s.empty ? 'e' : ''}${s.serving ? `|${s.serving}` : ''}`;
   const zOff = o => {
     if (o.hostId) {
       const h = sim.obj(o.hostId);
@@ -173,8 +183,12 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       if (e.bad) { e.bad.visible = o.id !== hidden; e.bad.position.set(e.sp.x, e.sp.y - 34); }
       if (data.catalog.items[o.type].light && !glows.has(o.id)) { const g = new Sprite(lamp); g.anchor.set(.5); g.blendMode = 'add'; g.scale.set(1.7); glow.addChild(g); glows.set(o.id, g); }
       const g = glows.get(o.id); if (g) g.position.set(e.sp.x, e.sp.y - 38);
+      if (o.type === 'firefly_lantern' && !fireflies.has(o.id)) {
+        const list = Array.from({ length: FIREFLIES }, () => { const sp = new Sprite(fireflyTex); sp.anchor.set(.5); sp.blendMode = 'add'; glow.addChild(sp); return sp; });
+        fireflies.set(o.id, list);
+      }
     }
-    for (const [id, e] of objs) if (!seen.has(id)) { objs.delete(id); e.bad?.destroy({ children: true }); glows.get(id)?.destroy(); glows.delete(id); popup.fold(e.sp, () => e.sp.destroy()); e.sp.zIndex = 0; }
+    for (const [id, e] of objs) if (!seen.has(id)) { objs.delete(id); e.bad?.destroy({ children: true }); glows.get(id)?.destroy(); glows.delete(id); if (fireflies.has(id)) { for (const sp of fireflies.get(id)) sp.destroy(); fireflies.delete(id); } popup.fold(e.sp, () => e.sp.destroy()); e.sp.zIndex = 0; }
   }
   // ---- floor stains ----
   const spots = new Map();
@@ -243,7 +257,10 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     const activeIds = new Set(cast.map(p => p.id));
     for (const [id, old] of actors) if (!activeIds.has(id)) { old.rig.node.destroy({ children: true }); old.bub.destroy({ children: true }); actors.delete(id); }
     for (const p of cast) {
-      const renderLook = p.inPool ? { ...p.look, swim: true } : p.look;
+      const swimWear = p.inPool || p.outfitSlot === 'swim';
+      const swOut = swimWear && p.outfits?.swim ? p.outfits.swim : null;
+      const swStyle = swOut?.swimStyle ?? (swOut?.partySwim || p.look.partySwim ? 1 : 0);
+      const renderLook = swimWear ? { ...p.look, ...(swOut || {}), swim: true, swimStyle: swStyle, partySwim: swStyle === 1 } : p.look;
       const curLk = lookKey(renderLook);
       let a = actors.get(p.id);
       if (a && a.lk !== curLk) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); actors.delete(p.id); a = null; }
@@ -290,9 +307,56 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       }
     }
   }
+  function dressVeh(sp, v, rot) {
+    const m = vehicleModel(v), q = frame(m, rot), [w, d] = footprint(m.w, m.d, rot), [cx, cy] = iso(w / 2, d / 2);
+    sp.anchor.set((-q.x + cx) / q.w, (-q.y + cy) / q.h);
+    tex.show(sp, vehicleKey(v, rot), () => bakeModel(m, rot, 73));
+  }
+  function stepVehicles(dt, { instant = false } = {}) {
+    const list = traffic.step(sim, dt, { instant, reduced: reduced() });
+    const seen = new Set(), rot = V.rot(0), dk = darkAt(sim.s.min);
+    for (const v of list) {
+      seen.add(v.id);
+      let e = vehs.get(v.id);
+      const key = vehicleKey(v, rot);
+      if (!e) {
+        const sp = tex.sprite(key, () => bakeModel(vehicleModel(v), rot, 73));
+        dressVeh(sp, v, rot);
+        sorted.addChild(sp);
+        const headGlow = new Sprite(lamp); headGlow.anchor.set(.5); headGlow.blendMode = 'add'; headGlow.scale.set(1.35, .85); glow.addChild(headGlow);
+        const sirenGlow = v.siren ? new Sprite(sirenHalo) : null;
+        if (sirenGlow) { sirenGlow.anchor.set(.5); sirenGlow.blendMode = 'add'; sirenGlow.scale.set(1.05); glow.addChild(sirenGlow); }
+        e = { sp, headGlow, sirenGlow, key, box: null, v };
+        vehs.set(v.id, e);
+      } else if (e.key !== key) {
+        e.key = key;
+        dressVeh(e.sp, v, rot);
+      }
+      e.v = v;
+      const [sx, sy] = V.iso(v.x, v.y, -.09);
+      e.sp.position.set(sx, sy + v.bob);
+      e.sp.rotation = v.pitch * (V.q === 0 || V.q === 3 ? 1 : -1);
+      e.box = V.box([v.x - v.w / 2, v.y - v.d / 2, 0, v.x + v.w / 2, v.y + v.d / 2, v.h]);
+      const [hx, hy] = V.iso(v.x + v.w / 2 + .55, v.y, .22);
+      e.headGlow.position.set(hx, hy);
+      e.headGlow.visible = dk > .08;
+      e.headGlow.alpha = dk * .75;
+      if (e.sirenGlow) {
+        const [rx, ry] = V.iso(v.x, v.y, v.h + .06);
+        e.sirenGlow.position.set(rx, ry);
+        e.sirenGlow.tint = v.siren === 'fire' ? (v.sirenPhase ? 0xffb648 : 0xff4b3e) : (v.sirenPhase ? 0x5caeff : 0xff4b3e);
+        e.sirenGlow.alpha = .45 + dk * .4;
+      }
+    }
+    for (const [id, e] of vehs) if (!seen.has(id)) {
+      e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy();
+      vehs.delete(id); order = '';
+    }
+  }
   function sortAll() {
     const list = [...walls];
     for (const e of objs.values()) if (e.sp.parent === sorted) list.push({ node: e.sp, box: e.box, id: e.o.id, rot: V.rot(e.o.rot) });
+    for (const e of vehs.values()) if (e.box) list.push({ node: e.sp, box: e.box });
     if (ghost && ghost.sp.parent === sorted) list.push({ node: ghost.sp, box: boxOf(ghost, .1) });
     const riders = [];
     for (const a of actors.values()) if (a.s) riders.push(a); else { const [x, y] = V.to(a.x, a.y); list.push({ node: a.rig.node, box: [x - .2, y - .2, 0, x + .2, y + .2, 1.4] }); }
@@ -374,7 +438,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     [view.tx, view.ty] = V.iso(...at); clampView(); view.x = view.tx; view.y = view.ty;
     tex.show(lotBase, ...makeBase()); putIsland(); drawGrid(); drawPanes(); paintTown();
     routeFlash.clear(); flashT = 0; roomGlow.position.set(...V.iso(4.5, 4, .5));
-    order = ''; syncSurfaces(); syncObjects(); stepActors(beatAt(clock), 0, true); beat = -1;
+    order = ''; syncSurfaces(); syncObjects(); stepActors(beatAt(clock), 0, true); stepVehicles(0); beat = -1;
     if (ghost) setGhost({ type: ghost.type, x: ghost.x, y: ghost.y, rot: ghost.rot, id: ghost.id, ok: ghost.ok, hostId: ghost.hostId }); else drawMark(mark);
     sortAll();
   }
@@ -402,8 +466,17 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     const b = beatAt(clock), stepped = b !== beat; beat = b;
     if (stepped) { syncSurfaces(); syncDoors(); syncObjects(); syncStains(); }
     stepActors(b, dt, stepped);
+    if (!stopMotion() || stepped) { const vdt = Math.min(.2, Math.max(0, clock - vehClock)); vehClock = clock; stepVehicles(vdt); }
     if (stepped) {
       sortAll(); const min = sim.s.min, l = lightAt(min), dk = darkAt(min); lit.tint = l; ground.tint = l; lawn.tint = tintOf(LAWN, l); windows.visible = dk > .05; windows.alpha = dk * .9; const up = sim.s.people.some(p => !p.away && data.actions[p.cur?.action]?.pose !== 'lie'); roomGlow.alpha += ((up ? dk * .42 : 0) - roomGlow.alpha) * .15; for (const g of glows.values()) g.alpha = dk * .85;
+      const ms = reduced() ? 0 : clock * 1000, showFf = dk > .15;
+      for (const [id, list] of fireflies) {
+        const e = objs.get(id);
+        for (let i = 0; i < list.length; i++) {
+          const sp = list[i]; sp.visible = Boolean(showFf && e && e.sp.visible);
+          if (sp.visible) { fireflyAt(i, ms, ffPos); sp.position.set(e.sp.x + ffPos.x, e.sp.y + ffPos.y); sp.alpha = ffPos.alpha * dk; }
+        }
+      }
       darkOverlay.clear();
       if (dk > 0.1) {
         const dCells = sim.darkIndoorCells();
@@ -421,7 +494,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   }
   stage.app.ticker.add(tick);
   stage.start();
-  syncDoors(); syncObjects(); syncStains(); stepActors(0, 1, true); sortAll();
+  syncDoors(); syncObjects(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll();
   return {
     get kind() { return stage.kind; }, quality: stage.quality, view, ready: () => tex.ready(), stats: () => ({ kind: stage.kind, bytes: tex.bytes, count: tex.count, fps: stage.app.ticker.FPS }),
     select(i) { selected = i; }, focus(i) { const a = actors.get(i); if (a && !a.gone) { view.tx = a.px; view.ty = a.py - 20; clampView(); } },
@@ -441,13 +514,15 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       const from = [e.sp.x, e.sp.y]; e.sp.parent?.removeChild(e.sp); const [a, b] = V.iso(tx + .5, ty + .5, .6); puffs.suck(e.sp, from, [a, b], { done: sp => sp.destroy() });
     },
     cue(pid, opts) { cues.show(pid, opts); },
+    vehicle(kind) { traffic.pulse(kind); stepVehicles(0); sortAll(); },
+    vehicles: () => traffic.vehicles().map(v => ({ id: v.id, body: v.body, phase: v.phase, x: v.x, y: v.y })),
     flashTile(x, y) {
       if (!sim.grid.inside(x, y)) return;
       flashT = 1.25;
       routeFlash.clear().poly(rectOf(x, y, x + 1, y + 1))
         .fill({ color: 0xe05242, alpha: .42 }).stroke({ width: 2.5, color: 0xfff8ee });
     },
-    reload(next) { sim = next; cues.clear(); puffs.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncSurfaces(); syncDoors(); syncObjects(); syncStains(); stepActors(0, 1, true); sortAll(); },
+    reload(next) { sim = next; cues.clear(); puffs.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const list of fireflies.values()) for (const sp of list) sp.destroy(); fireflies.clear(); for (const e of vehs.values()) { e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy(); } vehs.clear(); traffic.reset(); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncSurfaces(); syncDoors(); syncObjects(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll(); },
     destroy() { alive = false; stage.destroy(); },
   };
 }

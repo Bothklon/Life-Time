@@ -1,6 +1,7 @@
 // Every piece of furniture as folded paper. Local space: front is y = d. Seen from any of four directions.
 import { cut, cutPoly, dot, halo, line, mix, oval, path, rect, rng, round } from '../../core/paper.js';
 import { drawHead } from './doll.js';
+import { GOAL_MODELS } from './goal-art.js';
 
 const WOOD = '#a8714c', WALNUT = '#6f4834', BRASS = '#e6bf62', CREAM = '#f2e4c8', INKY = '#3a3350';
 const flat = { depth: 0, rim: .5 }, chip = { depth: 1.2, rim: .8 };
@@ -479,6 +480,6 @@ export function withStatus(baseModel, { broken = false, dirty = false, fire = fa
   } });
   return { ...baseModel, pad: Math.max(baseModel.pad ?? 10, fire ? 28 : 22), parts: [...baseModel.parts, ...extra] };
 }
-export const model = (type, state = {}) => withStatus(M[type](state), state);
-export const MODELS = Object.keys(M);
+export const model = (type, state = {}) => withStatus((M[type] || GOAL_MODELS[type])(state), state);
+export const MODELS = [...Object.keys(M), ...Object.keys(GOAL_MODELS)];
 export { mix };

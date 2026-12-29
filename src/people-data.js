@@ -2,6 +2,6 @@
 export default {
   looks: {
     skin: [], hairColor: [], hair: [], hat: [],
-    top: [], topColor: [], bottom: [], bottomColor: [], shoes: [], shoeColor: [],
+    top: [], topColor: [], bottom: [], bottomColor: [], shoes: [], shoeColor: [], swimStyle: [],
   },
 };

@@ -89,7 +89,7 @@ export function addGuest(sim, tpl, mode, at) {
   const g = {
     ...sim.guestBody(tpl), id, mode, x: at.x, y: at.y, dir: at.dir ?? 3, cur: null, idle: 0, on: null, away: false, leaving: false, fade: 0,
     needs: Object.fromEntries(sim.data.balance.needs.map(n => [n.id, 65 + Math.floor(rand(sim) * 21)])),
-    score: 0, marks: {}, hurt: 0, enteredAt: now(s), leaveAt: now(s) + cfg(sim).stayMin, noToilet: 0, alone: 0, roomT: 0,
+    score: sim.hasRewardItem?.('golden_flamingo') ? 6 : 0, marks: {}, hurt: 0, enteredAt: now(s), leaveAt: now(s) + cfg(sim).stayMin, noToilet: 0, alone: 0, roomT: 0,
   };
   s.guests.push(g); return g;
 }

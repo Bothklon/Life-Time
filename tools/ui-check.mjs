@@ -18,7 +18,7 @@ async function run(name, opt, url, play) {
   const lines = [], fails = [], t0 = Date.now(), b = await open(url, opt);
   const ok = (what, pass, more = '') => { lines.push(`${pass ? '  ok  ' : ' FAIL '} ${what} ${pass ? '' : more}`); if (!pass) fails.push(what); };
   const J = x => b.ev(x);
-  const press = async sel => { const p = await J(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;e.scrollIntoView({block:'center',inline:'nearest'});const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`); if (!p) throw new Error('ไม่พบปุ่ม ' + sel); await hit(...p); };
+  const press = async sel => { const p = await J(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const box=e.closest('.tabs,.shelf');if(box){const er=e.getBoundingClientRect(),br=box.getBoundingClientRect();box.scrollLeft=Math.max(0,box.scrollLeft+(er.left-br.left)-(box.clientWidth-er.width)/2);}e.scrollIntoView({block:'center',inline:'nearest'});const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()`); if (!p) throw new Error('ไม่พบปุ่ม ' + sel); await hit(...p); };
   const hit = async (x, y) => { if ((opt.w ?? 390) < 600) await b.tap(x, y); else { for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); await sleep(80); } };
   const at = (x, y, z = 0) => J(`life.scene.screen(${x},${y},${z})`);
   const cam = async () => { await J('life.scene.home()'); await sleep(900); };
@@ -66,10 +66,12 @@ async function living({ J, ok, press, hit, at, b, audit, shot, cam }) {
   await press('[data-act=who][aria-pressed=true]'); await audit('ข้อมูลคน'); await shot('profile');
   await press('[data-act=wardrobe]'); await sleep(250); await audit('ตู้เสื้อผ้า'); await shot('wardrobe');
   await press('[data-act=wFlip]'); await press('[data-act=wTab][data-id=hat]'); await sleep(150); await audit('หมวกในตู้');
-  const m0 = await J('life.sim.s.money'); await press('[data-act=wPick].shop'); await sleep(150);
-  ok('ซื้อของแต่งตัวแล้วเงินลด', await J('life.sim.s.money') < m0);
+  const m0 = await J('life.sim.s.money'), mem0 = await J('Boolean(life.sim.s.memories.style)');
+  await press('[data-act=wPick].shop'); await sleep(150);
+  ok('ลองสวมชิ้นเสียเงินยังไม่หักเงินก่อนบันทึก', await J('life.sim.s.money') === m0 && await J('/ซื้อ/.test(document.querySelector("[data-act=wSave]")?.textContent||"")'));
   await press('[data-act=wSave]'); await b.until('!document.querySelector("dialog").open', 3000);
-  ok('บันทึกชุดแล้วเปลี่ยนชุดสำเร็จ', await J('life.sim.s.stats.dressed > 0'));
+  const styleBonus = !mem0 && await J('Boolean(life.sim.s.memories.style)') ? 60 : 0;
+  ok('กดบันทึกแล้วหักเงินซื้อและเปลี่ยนชุดสำเร็จ', await J('life.sim.s.wardrobe.includes("hat:beret")') && await J('life.sim.s.money') === m0 - 60 + styleBonus && await J('life.sim.s.stats.dressed > 0'), JSON.stringify([m0, styleBonus, await J('[life.sim.s.money,life.sim.s.stats.dressed,life.sim.s.wardrobe]')]));
 }
 async function camera({ b, J, ok, cam }) {
   const v = () => J('({x:life.scene.view.x,y:life.scene.view.y,z:life.scene.view.z})'), a = await v();
@@ -247,6 +249,67 @@ async function goalBuild({ J, ok, press, hit, at, audit, shot }) {
   await J('life.sim.s.goals.first.step=0'); await press('[data-act=endBuild]'); await sleep(400);
 }
 
+// ของรางวัลเป้าหมาย สรุปตำนาน 100 วัน ตู้เสื้อผ้า 4 โหมด กระจก คู่มือย่อ เลขเวอร์ชัน และจุดแก้ UI
+async function polish({ b, J, ok, press, audit, shot }) {
+  await press('[data-v="0"]');
+  await J('(()=>{const s=life.sim;for(const p of s.s.people)for(const k in p.needs)p.needs[k]=90;s.s.goals.first.skipped=true;s.s.goals.done.car_max_tier=1;s.s.goals.claimed.car_max_tier=1;s.s.goals.done.car_freelance=1;s.s.goals.claimed.car_freelance=1;s.s.goals.done.hom_pool_ready=1;s.s.goals.claimed.hom_pool_ready=1;s.s.goals.done.soc_party_hit=1;s.s.goals.claimed.soc_party_hit=1;s.s.goals.done.chs_day_100=1;s.s.goals.claimed.chs_day_100=1;s.s.goals.tier=5})()');
+  // 1. คิวไอคอน 5 ช่องไม่ล้นขอบจอ
+  await J('(()=>{const s=life.sim,p=s.person(0);p.queue.length=0;s.stop(p);for(let i=0;i<20&&p.queue.length<4;i++)s.floorTap(0,2+i%5,6+i%3);s.begin(p,p.queue.shift())})()');
+  await sleep(400);
+  ok('คิวไอคอนกะทัดรัด 5 ช่องพอดีจอ', await J('[...document.querySelectorAll(".queue button")].every(e=>{const r=e.getBoundingClientRect();return r.width>=43.5&&r.height>=43.5&&r.right<=innerWidth+1})'));
+  await audit('คิวไอคอน5ช่อง'); await shot('queue');
+  // 2. หน้าตั้งค่ามีเลขเวอร์ชัน ปุ่มสำรองเซฟ และคู่มือย่อ
+  await press('[data-act=settings]'); await sleep(200);
+  ok('หน้าตั้งค่าแสดงเวอร์ชันและปุ่มเซฟ', await J('/0\\.8\\.12/.test(document.querySelector("dialog").textContent)&&Boolean(document.querySelector("[data-act=exportSave]"))&&Boolean(document.querySelector("[data-act=importSave]"))'));
+  await audit('ตั้งค่าใหม่'); await shot('settings');
+  await press('[data-act=quickGuide]'); await sleep(200); await audit('คู่มือย่อ'); await shot('guide');
+  await press('[data-act=shut]');
+  // 3. แผนที่ย่านไม่มีป้ายบ้านว่างพร้อมขายบนบ้านเรา และปุ่มย้ายออกมีขอบแดง
+  await press('[data-act=build]'); await sleep(400); if (await J('Boolean(document.querySelector("#cam .tip"))')) await press('[data-act=camOk]');
+  await press('[data-act=map]'); await sleep(250);
+  ok('การ์ดบ้านเราไม่มีคำว่าบ้านว่างพร้อมขาย', !await J('/บ้านว่างพร้อมขาย/.test(document.querySelector(".lot-detail")?.textContent||"")'));
+  ok('ปุ่มย้ายออกใช้คำใหม่และมีขอบแดง', await J('document.querySelector(".foot .danger")?.textContent.includes("ย้ายออก / ขายบ้านทั้งหมด")'));
+  await audit('แผนที่ย่านแก้แล้ว'); await shot('map');
+  await press('[data-act=shut]');
+  // 4. หมวดของรางวัลวางฟรีได้จริง
+  await press('[data-act=group][data-id=rewards]'); await sleep(300); await audit('หมวดของรางวัล'); await shot('rewards');
+  const m0 = await J('life.sim.s.money');
+  await press('.shelf [data-id=career_trophy_case]'); await sleep(250); await press('[data-act=place]'); await sleep(350);
+  ok('วางของรางวัลชิ้นแรกฟรี', await J('life.sim.s.money') === m0 && await J('life.sim.s.objects.some(o=>o.type==="career_trophy_case")'));
+  await press('[data-act=endBuild]'); await sleep(300);
+  // 5. ตู้เสื้อผ้า 4 โหมด + ปุ่มเลื่อนซ้าย-ขวา + ลองสวมก่อนจ่าย + ทรงผม 24 แบบ + ลุคแนะนำ + ชุดว่ายน้ำ 6 แบบ
+  await press('[data-act=who][aria-pressed=true]'); await sleep(200); await press('[data-act=wardrobe]'); await sleep(250);
+  ok('ตู้เสื้อผ้ามีครบ 4 โหมดและปุ่มเลื่อนซ้าย-ขวา', await J('document.querySelectorAll("[data-act=wSlot]").length===4&&document.querySelectorAll("[data-act=wStep]").length===2'));
+  ok('เห็นแถบสีพร้อมปุ่มเลื่อนในหน้าเดียว', await J('Boolean(document.querySelector(".fashion-wheel")&&document.querySelector(".swatch-strip"))'));
+  const mTry0 = await J('life.sim.s.money'), now0 = await J('document.querySelector(".fashion-now b")?.textContent');
+  await press('[data-act=wStep][data-d="1"]'); await sleep(150);
+  ok('กดลูกศรขวาเปลี่ยนแบบทันทีโดยไม่หักเงิน', await J('document.querySelector(".fashion-now b")?.textContent') !== now0 && await J('life.sim.s.money') === mTry0);
+  await audit('ตู้เสื้อผ้าเสื้อผ้าใหม่'); await shot('wardrobe-tops');
+  await press('[data-act=wExpand]'); await sleep(150);
+  ok('ปุ่มดูทั้งหมดกางตารางครบ 24 แบบได้', await J('Boolean(document.querySelector(".fashion-grid"))&&document.querySelectorAll("[data-act=wPick][data-k=top]").length===24'));
+  await audit('ตู้เสื้อผ้ากางทั้งหมด'); await shot('wardrobe-expand');
+  await press('[data-act=wExpand]'); await sleep(120);
+  await press('[data-act=wTab][data-id=hair]'); await sleep(200);
+  ok('ทรงผมมีครบ 24 แบบ', await J('document.querySelectorAll("[data-act=wPick][data-k=hair]").length===24'));
+  await press('[data-act=wStep][data-d="1"]'); await sleep(150);
+  await audit('ตู้เสื้อผ้าทรงผม24แบบ'); await shot('wardrobe-hair');
+  await press('[data-act=wCat][data-id=tied]'); await sleep(150);
+  ok('กรองหมวดทรงผมรวบ/เปียได้', await J('document.querySelectorAll("[data-act=wPick][data-k=hair]").length===7'));
+  await press('[data-act=wTab][data-id=combos]'); await sleep(250);
+  ok('แท็บลุคแนะนำมีครบ 12 ลุค', await J('document.querySelectorAll("[data-act=wCombo]").length===12'));
+  await audit('ตู้เสื้อผ้าลุคแนะนำ'); await shot('wardrobe-combos');
+  await press('[data-act=wSlot][data-id=swim]'); await sleep(200);
+  ok('ชุดว่ายน้ำมีครบ 6 แบบพร้อมลูกศรซ้าย-ขวา', await J('document.querySelectorAll("[data-act=wSwimStyle]").length===6&&document.querySelectorAll("[data-act=wSwimStep]").length===2'));
+  await audit('ตู้เสื้อผ้าชุดว่ายน้ำ'); await shot('swim');
+  await press('[data-act=wSwimStyle][data-v="1"]'); await press('[data-act=wSave]'); await sleep(250);
+  ok('ใส่ชุดว่ายน้ำลายพิเศษได้', await J('life.sim.person(0).outfitSlot==="swim"&&life.sim.person(0).look.partySwim===true'));
+  // 6. หน้าสรุปตำนาน 100 วัน
+  await J('life.sim.s.day=100;life.sim.s.goals.n.income=68450;life.sim.goalDirty=true');
+  await b.until('Boolean(document.querySelector(".g-legacy"))', 4000);
+  await audit('สรุปตำนาน100วัน'); await shot('legacy');
+  await press('[data-act=shut]');
+}
+
 mkdirSync('shots', { recursive: true });
 const s = await serve(0), u = x => `${s.url.replace(/\/$/, '')}/?debug${x}`;
 const only = process.argv.slice(2), run1 = (name, ...a) => (only.length && !only.includes(name) ? 0 : run(name, ...a)); // node tools/ui-check.mjs goals390 = เฉพาะสถานการณ์นั้น
@@ -263,6 +326,8 @@ const n = await Promise.all([
   run1('street360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await street(t); }),
   run1('callers390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await callers(t); }),
   run1('callers360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await callers(t); }),
+  run1('polish390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await polish(t); }),
+  run1('polish360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await polish(t); }),
   run1('desk', { w: 1280, h: 800, dpr: 1 }, u(''), async t => { await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await resume(t); }),
 ]);
 s.close(); const bad = n.reduce((a, b) => a + b, 0); console.log(bad ? `ไม่ผ่าน ${bad} ข้อ` : 'ผ่านทุกข้อ'); process.exit(bad ? 1 : 0);

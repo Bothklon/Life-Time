@@ -1167,10 +1167,10 @@ test('save migration v12 -> v13 preserves starter house lot, rooms and doors', (
   assert.ok(mem.has('papercut:life-time:backup-v12'));
 });
 
-test('v0.6.0 catalog integrity: 80+ items across 8 categories, every item has valid actions and procedural model', async () => {
+test('v0.6.0 catalog integrity: 80+ items across 9 categories, every item has valid actions and procedural model', async () => {
   const { MODELS } = await import('../src/render/furniture.js');
   const items = Object.entries(data.catalog.items);
-  assert.equal(data.catalog.groups.length, 8);
+  assert.equal(data.catalog.groups.length, 9);
   assert.ok(items.length >= 80, `expected >=80 items, got ${items.length}`);
   for (const [id, it] of items) {
     assert.ok(MODELS.includes(id), `missing paper-cut model for ${id}`);
@@ -1574,4 +1574,134 @@ test('cancel removes the task that was tapped, also after the queue moved', () =
   assert.ok(s.cancelTask(0, d)); assert.deepEqual(p.queue.map(q => q.tid), [c]);
   s.stop(p, true); assert.deepEqual(p.queue.map(q => q.tid), [b, c], 'a paused task keeps its id');
   assert.ok(s.begin(p, p.queue.shift())); assert.ok(s.cancelTask(0, b)); assert.equal(p.cur, null); assert.equal(s.cancelTask(0, undefined), false);
+});
+
+test('expanded fashion catalog: 24 hairs, 24 tops, 20 hats, 10 bottoms, 8 shoes, 6 swimStyles, lookKey & save safety', async () => {
+  const { looks: L, wardrobe: W, headPresets, bodyPresets } = data.people;
+  assert.equal(L.hair.length, 24);
+  assert.equal(L.top.length, 24);
+  assert.equal(L.hat.length, 20);
+  assert.equal(L.bottom.length, 10);
+  assert.equal(L.shoes.length, 8);
+  assert.equal(L.swimStyle.length, 6);
+  assert.equal(L.skin.length, 6);
+  assert.equal(L.hairColor.length, 14);
+  assert.equal(L.topColor.length, 16);
+  assert.equal(L.bottomColor.length, 12);
+  assert.equal(L.shoeColor.length, 8);
+  for (const k of ['hair', 'hat', 'top', 'bottom', 'shoes', 'swimStyle']) {
+    assert.equal(W.labels[k].length, L[k].length, `labels.${k} matches looks.${k}`);
+  }
+  for (const [k, cats] of Object.entries(W.categories)) {
+    for (const c of cats) for (const item of c.items || []) assert.ok(L[k].includes(item), `${k}.${item} exists`);
+  }
+  for (const key of Object.keys(W.prices)) {
+    const [slot, id] = key.split(':');
+    assert.ok(L[slot]?.includes(id), `price key ${key} valid`);
+  }
+  for (const pr of [...headPresets, ...bodyPresets, ...W.showcaseCombos.map(c => c.look)]) {
+    for (const [k, i] of Object.entries(pr)) if (L[k]) assert.ok(Number.isInteger(i) && i >= 0 && i < L[k].length, `preset ${k}=${i}`);
+  }
+  // lookKey must not collide across 2-digit indices
+  const Pmod = (await import('../src/people-data.js')).default;
+  Object.assign(Pmod, data.people);
+  const { lookKey } = await import('../src/render/doll.js');
+  assert.notEqual(lookKey({ hair: 11, hat: 2 }), lookKey({ hair: 1, hat: 12 }), '2-digit indices never collide');
+  assert.notEqual(lookKey({ swim: true, swimStyle: 2 }), lookKey({ swim: true, swimStyle: 5 }), 'swimStyle affects cache key');
+
+  // Buy & equip new fashion items, all 6 swim styles, and verify legacy partySwim migration + save size
+  const s = make(77), p = s.person(0);
+  s.s.money = 10000;
+  // All 24 hairstyles are free
+  for (let i = 0; i < L.hair.length; i++) assert.equal(s.ownsCloth('hair', i), true);
+  assert.equal(s.applyLook(0, { ...p.look, hair: 13, hairColor: 10, top: 7, topColor: 14 }, 'everyday').ok, true);
+  assert.equal(p.look.hair, 13);
+  // Buy paid gown & bikini swimStyle
+  const gownIdx = L.top.indexOf('gown'), bikiniIdx = L.swimStyle.indexOf('bikini');
+  assert.equal(s.ownsCloth('top', gownIdx), false);
+  assert.equal(s.buyCloth('top', gownIdx).ok, true);
+  assert.equal(s.applyLook(0, { ...p.look, top: gownIdx }, 'party').ok, true);
+  assert.equal(s.ownsCloth('swimStyle', bikiniIdx), false);
+  assert.equal(s.buyCloth('swimStyle', bikiniIdx).ok, true);
+  assert.equal(s.applyLook(0, { ...p.look, swimStyle: bikiniIdx }, 'swim').ok, true);
+  assert.equal(p.outfits.swim.swimStyle, bikiniIdx);
+  assert.equal(p.outfits.swim.partySwim, false);
+  // Party swimStyle (index 1) remains locked until hom_pool_ready reward
+  assert.equal(s.ownsCloth('swimStyle', 1), false);
+  s.s.goals.claimed.hom_pool_ready = 1;
+  assert.equal(s.ownsCloth('swimStyle', 1), true);
+  assert.equal(s.applyLook(0, { ...p.look, swimStyle: 1 }, 'swim').ok, true);
+  assert.equal(p.look.partySwim, true);
+  // Legacy save with partySwim: true (no swimStyle field) normalizes to swimStyle: 1
+  const rawLegacy = toSave(s.s);
+  delete rawLegacy.people[0].outfits.swim.swimStyle;
+  rawLegacy.people[0].outfits.swim.partySwim = true;
+  const restored = sanitize(data, rawLegacy);
+  assert.equal(restored.people[0].outfits.swim.swimStyle, 1);
+  assert.equal(restored.people[0].outfits.swim.partySwim, true);
+  // Buying every single paid item still fits well inside 50 KB save limit
+  for (const key of Object.keys(W.prices)) {
+    const [slot, id] = key.split(':');
+    s.buyCloth(slot, L[slot].indexOf(id));
+  }
+  const bytes = JSON.stringify({ v: VERSION, game: 'life-time', data: toSave(s.s) }).length;
+  assert.ok(bytes < 30000, `full wardrobe save stays compact (${bytes} bytes)`);
+});
+
+test('try-before-buy wardrobe bill deduplicates across slots and commits atomically', () => {
+  const s = make(88), p = s.person(0), L = data.people.looks;
+  const gown = L.top.indexOf('gown'), cat = L.hat.indexOf('catEars'), bikini = L.swimStyle.indexOf('bikini');
+  const royal = L.top.indexOf('royal'); // reward-locked
+  const outfits = structuredClone(p.outfits);
+  outfits.party.top = gown;
+  outfits.party.hat = cat;
+  outfits.swim.swimStyle = bikini;
+  const look = { ...p.look, hat: cat, top: p.look.top }; // same hat worn in both everyday & party
+
+  const expectedCost = s.clothPrice('top', gown) + s.clothPrice('hat', cat) + s.clothPrice('swimStyle', bikini);
+  const bill = s.planWardrobePurchase(look, outfits, 'everyday', false);
+  assert.equal(bill.locked.length, 0);
+  assert.equal(bill.items.length, 3, 'same hat across two slots is charged only once');
+  assert.equal(bill.cost, expectedCost);
+
+  // Reward-locked item blocks commit without deducting any money
+  const moneyBefore = s.s.money;
+  const lockedLook = { ...look, top: royal };
+  const badLock = s.commitWardrobe(0, lockedLook, outfits, 'everyday', false);
+  assert.equal(badLock.ok, false);
+  assert.equal(s.s.money, moneyBefore, 'no money spent when reward item is locked');
+  assert.equal(s.ownsCloth('hat', cat), false);
+
+  // Insufficient funds blocks commit atomically (zero partial purchases)
+  s.s.money = expectedCost - 1;
+  const badCash = s.commitWardrobe(0, look, outfits, 'everyday', false);
+  assert.equal(badCash.ok, false);
+  assert.equal(s.s.money, expectedCost - 1);
+  assert.equal(s.ownsCloth('top', gown), false);
+
+  // Enough funds commits all slots and deducts exact total once
+  s.s.money = expectedCost + 100;
+  const okRes = s.commitWardrobe(0, look, outfits, 'everyday', false);
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.cost, expectedCost);
+  assert.equal(okRes.bought, 3);
+  assert.equal(s.s.money, 100);
+  assert.equal(s.ownsCloth('top', gown), true);
+  assert.equal(s.ownsCloth('hat', cat), true);
+  assert.equal(s.ownsCloth('swimStyle', bikini), true);
+  assert.equal(p.outfits.party.top, gown);
+  assert.equal(p.outfits.swim.swimStyle, bikini);
+  assert.equal(p.look.hat, cat);
+
+  // Mirror mode only bills hair/hat and commits cleanly
+  const beanie = L.hat.indexOf('beanie');
+  const beaniePrice = s.clothPrice('hat', beanie);
+  s.s.money = beaniePrice + 50;
+  const mBill = s.planWardrobePurchase({ ...p.look, hat: beanie, hair: 10 }, p.outfits, p.outfitSlot, true);
+  assert.equal(mBill.cost, beaniePrice);
+  const mRes = s.commitWardrobe(0, { ...p.look, hat: beanie, hair: 10 }, p.outfits, p.outfitSlot, true);
+  assert.equal(mRes.ok, true);
+  assert.equal(s.s.money, 50);
+  assert.equal(p.look.hair, 10);
+  assert.equal(p.look.hat, beanie);
 });

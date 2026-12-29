@@ -7,7 +7,8 @@
     { "id": "electronics", "name": "ไฟฟ้า/ปลอดภัย" },
     { "id": "lighting", "name": "แสงสว่าง" },
     { "id": "deco", "name": "ตกแต่ง/สวน" },
-    { "id": "skills", "name": "ทักษะ/กิจกรรม" }
+    { "id": "skills", "name": "ทักษะ/กิจกรรม" },
+    { "id": "rewards", "name": "ของรางวัล" }
   ],
   "items": {
     "bed_iron": { "name": "เตียงเดี่ยวโครงเหล็ก", "group": "seating", "price": 300, "w": 1, "d": 2, "h": 0.72, "slots": 1, "place": "in", "mult": 0.85, "actions": ["sleep"] },
@@ -54,7 +55,7 @@
     "shower_deluxe": { "name": "ฝักบัวสปา", "group": "plumbing", "price": 890, "w": 1, "d": 1, "h": 1.75, "slots": 1, "place": "in", "mult": 1.45, "decor": 12, "break": 0.04, "actions": ["shower"] },
     "bathtub": { "name": "อ่างอาบน้ำธรรมดา", "group": "plumbing", "price": 750, "w": 2, "d": 1, "h": 0.68, "slots": 1, "place": "in", "mult": 1.15, "decor": 10, "break": 0.06, "actions": ["take_bath"] },
     "bathtub_deluxe": { "name": "อ่างอาบน้ำหรู", "group": "plumbing", "price": 1600, "w": 2, "d": 1, "h": 0.72, "slots": 1, "place": "in", "mult": 1.5, "decor": 22, "break": 0.03, "actions": ["take_bath"] },
-    "hottub": { "name": "อ่างจากุซซี่สปา", "group": "plumbing", "price": 3800, "w": 2, "d": 2, "h": 0.78, "slots": 4, "groupAct": true, "place": "out", "mult": 1.6, "decor": 40, "break": 0.05, "actions": ["soak_tub"] },
+    "hottub": { "name": "อ่างน้ำวนสปา", "group": "plumbing", "price": 3800, "w": 2, "d": 2, "h": 0.78, "slots": 4, "groupAct": true, "place": "out", "mult": 1.6, "decor": 40, "break": 0.05, "actions": ["soak_tub"] },
 
     "tv_small": { "name": "ทีวีจอเล็กขาวดำ", "group": "electronics", "price": 120, "w": 1, "d": 1, "h": 0.56, "slots": 2, "groupAct": true, "place": "in", "onSurface": true, "surfaceTarget": ["table", "endtable", "counter", "desk"], "mult": 0.85, "break": 0.14, "actions": ["watch_tv"] },
     "theatre": { "name": "ทีวีสีจอกลาง", "group": "electronics", "price": 550, "w": 1, "d": 1, "h": 1.25, "slots": 3, "groupAct": true, "place": "in", "mult": 1.15, "decor": 14, "break": 0.09, "actions": ["watch_tv", "watch"] },
@@ -97,7 +98,7 @@
     "easel": { "name": "ขาตั้งวาดรูป", "group": "skills", "price": 280, "w": 1, "d": 1, "h": 1.4, "slots": 1, "place": "any", "decor": 14, "actions": ["paint"] },
     "chess": { "name": "โต๊ะหมากรุก", "group": "skills", "price": 500, "w": 1, "d": 1, "h": 0.78, "slots": 2, "groupAct": true, "place": "any", "decor": 14, "actions": ["play_chess"] },
     "gym_bench": { "name": "เครื่องออกกำลังกาย", "group": "skills", "price": 750, "w": 1, "d": 2, "h": 1.15, "slots": 1, "place": "any", "mult": 1.35, "decor": 8, "actions": ["workout"] },
-    "mirror": { "name": "กระจกติดผนัง", "group": "skills", "price": 160, "w": 1, "d": 1, "h": 1.55, "slots": 1, "place": "in", "mult": 1.3, "decor": 12, "actions": ["practice_speech", "wash"] },
+    "mirror": { "name": "กระจกติดผนัง", "group": "skills", "price": 160, "w": 1, "d": 1, "h": 1.55, "slots": 1, "place": "in", "mult": 1.3, "decor": 12, "actions": ["makeover", "practice_speech", "wash"] },
     "wardrobe": { "name": "ตู้เสื้อผ้าไม้", "group": "skills", "price": 250, "w": 1, "d": 1, "h": 1.65, "slots": 1, "place": "in", "decor": 6, "actions": ["dress", "practice_speech"] },
     "wardrobe_deluxe": { "name": "ตู้เสื้อผ้าหรู", "group": "skills", "price": 750, "w": 1, "d": 1, "h": 1.72, "slots": 1, "place": "in", "decor": 18, "actions": ["dress", "practice_speech"] },
     "piano": { "name": "เปียโนแกรนด์กระดาษ", "group": "skills", "price": 3200, "w": 2, "d": 1, "h": 1.2, "slots": 1, "place": "in", "aura": { "type": "piano", "radius": 5 }, "mult": 1.5, "decor": 36, "actions": ["play_piano"] },
@@ -109,6 +110,17 @@
     "toybox": { "name": "กล่องของเล่น", "group": "skills", "price": 150, "w": 1, "d": 1, "h": 0.72, "slots": 1, "place": "in", "decor": 8, "actions": ["play_toys"] },
     "dollhouse": { "name": "บ้านตุ๊กตา", "group": "skills", "price": 280, "w": 1, "d": 1, "h": 1.05, "slots": 2, "groupAct": true, "place": "in", "mult": 1.4, "decor": 14, "actions": ["play_dollhouse"] },
     "crib": { "name": "เปลเด็กกระดาษ", "group": "skills", "price": 450, "w": 1, "d": 1, "h": 0.9, "slots": 1, "place": "in", "crib": true, "decor": 8, "actions": ["have_baby", "feed_baby", "rock_baby"] },
-    "tombstone": { "name": "ป้ายหลุมศพ", "group": "deco", "price": 0, "w": 1, "d": 1, "h": 0.95, "slots": 1, "place": "out", "memorial": true, "hidden": true, "actions": ["mourn"] }
+    "tombstone": { "name": "ป้ายหลุมศพ", "group": "deco", "price": 0, "w": 1, "d": 1, "h": 0.95, "slots": 1, "place": "out", "memorial": true, "hidden": true, "actions": ["mourn"] },
+
+    "career_trophy_case": { "name": "ตู้ถ้วยรางวัลสายอาชีพ", "group": "rewards", "rewardGoal": "car_max_tier", "bonus": "ผลงานทำงานขึ้นไว +12%", "price": 850, "w": 1, "d": 1, "h": 1.85, "slots": 1, "place": "in", "decor": 18, "depreciate": false, "actions": ["admire"] },
+    "golden_flamingo": { "name": "ฟลามิงโก้ทองคำ", "group": "rewards", "rewardGoal": "hom_villa_king", "bonus": "สวนเด่น แขกมาเยี่ยมประทับใจขึ้น", "price": 650, "w": 1, "d": 1, "h": 1.36, "slots": 1, "place": "out", "decor": 18, "depreciate": false, "actions": ["admire", "kick_flamingo"] },
+    "paper_disco_ball": { "name": "ลูกบอลดิสโก้กระดาษ", "group": "rewards", "rewardGoal": "soc_party_hit", "bonus": "เปิดไฟปาร์ตี้ เต้นสนุกและใจฟูไวขึ้น", "price": 600, "w": 1, "d": 1, "h": 1.72, "slots": 4, "groupAct": true, "place": "in", "aura": { "type": "music", "radius": 5 }, "mult": 1.45, "decor": 16, "actions": ["toggle_disco", "dance"] },
+    "firefly_lantern": { "name": "โคมไฟหิ่งห้อยในสวน", "group": "rewards", "rewardGoal": "car_freelance", "bonus": "หิ่งห้อยเรืองแสงยามค่ำ ผักโตไว +15%", "price": 450, "w": 1, "d": 1, "h": 1.5, "slots": 1, "place": "out", "light": true, "lightRadius": 4.5, "decor": 16, "actions": ["admire"] },
+    "origami_sage": { "name": "รูปปั้นปราชญ์พับกระดาษ", "group": "rewards", "rewardGoal": "skl_all_6_max", "bonus": "ฝึกทักษะทุกด้านในบ้านไวขึ้น +15%", "price": 900, "w": 1, "d": 1, "h": 1.5, "slots": 1, "place": "any", "decor": 18, "depreciate": false, "actions": ["admire"] },
+    "honor_certificate": { "name": "กรอบใบประกาศเกียรตินิยม", "group": "rewards", "rewardGoal": "soc_grade_a", "bonus": "เด็กทำการบ้านและได้เกรดไว +20%", "price": 400, "w": 1, "d": 1, "h": 1.26, "slots": 1, "place": "in", "decor": 15, "depreciate": false, "actions": ["admire"] },
+    "dessert_cart": { "name": "รถเข็นขนมหวานปาร์ตี้", "group": "rewards", "rewardGoal": "soc_popular_6", "bonus": "หยิบขนมหวานฟรี 6 ชิ้น เติมอิ่มและสนุก", "price": 700, "w": 1, "d": 1, "h": 1.56, "slots": 2, "groupAct": true, "place": "any", "decor": 16, "actions": ["dessert_snack", "refill_dessert"] },
+    "fate_hourglass": { "name": "นาฬิกาทรายท้าชะตา", "group": "rewards", "rewardGoal": "chs_beat_reaper", "bonus": "เพิ่มโอกาสขอร้องยมทูตสำเร็จ +35%", "price": 750, "w": 1, "d": 1, "h": 0.87, "slots": 1, "place": "in", "onSurface": true, "surfaceTarget": ["table", "endtable", "counter", "desk"], "hourglass": true, "decor": 16, "depreciate": false, "actions": ["admire"] },
+    "toy_box_limited": { "name": "กล่องของเล่นลายลิมิเต็ด", "group": "rewards", "rewardGoal": "soc_raise_child", "bonus": "เล่นสนุกได้ทั้งเด็กและผู้ใหญ่ เพิ่มงานฝีมือ", "price": 480, "w": 1, "d": 1, "h": 0.8, "slots": 2, "groupAct": true, "place": "in", "decor": 15, "actions": ["play_toybox"] },
+    "secret_plaque": { "name": "ป้ายความทรงจำลับ", "group": "rewards", "rewardGoal": "chs_ghost_meet", "bonus": "ป้ายที่ระลึกคืนผีเที่ยงคืน", "price": 420, "w": 1, "d": 1, "h": 1.26, "slots": 1, "place": "in", "decor": 15, "depreciate": false, "actions": ["admire"] }
   }
 }

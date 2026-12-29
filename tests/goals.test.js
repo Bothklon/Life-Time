@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from '../tools/load.mjs';
-import { Sim, freshState, sanitize, toSave } from '../src/logic/sim.js';
+import { Sim, exportSaveData, freshState, parseImportSave, sanitize, toSave } from '../src/logic/sim.js';
+import { pleadOdds } from '../src/logic/callers.js';
 import * as G from '../src/logic/goals.js';
 const data = load(), all = data.goals.goals, lots = data.home.neighborhood, byId = id => all.find(d => d.id === id);
 const make = (preset = 'cozy', meta = {}, people = undefined) => new Sim(data, freshState(data, people, 5, preset, meta));
@@ -93,4 +94,80 @@ test('a love rival who catches the flirt makes it not count', () => {
 test('looking at all goals takes under 1 ms', () => {
   const s = make('classic', { lotId: 'lot_starter' }); G.skipFirst(s); for (let i = 0; i < 200; i++) G.evaluate(s);
   const t = []; for (let i = 0; i < 300; i++) { const a = performance.now(); G.evaluate(s); t.push(performance.now() - a); } t.sort((a, b) => a - b); console.log(`evaluate median ${t[150].toFixed(3)} ms, p95 ${t[285].toFixed(3)} ms`); assert.ok(t[150] < 1, `${t[150]} ms`);
+});
+test('stage 2 rewards: locked before claim, free first piece, zero-sell anti-exploit, bonuses and survive move', () => {
+  const s = make(); G.skipFirst(s);
+  const spot = type => { for (let y = 0; y < s.grid.rows; y++) for (let x = 0; x < s.grid.cols; x++) if (s.canPlace(type, x, y, 0).ok) return [x, y]; return null; };
+  // Locked reward cannot be bought before claiming
+  const p0 = spot('career_trophy_case'); assert.ok(p0);
+  assert.equal(s.buy('career_trophy_case', p0[0], p0[1], 0).ok, false);
+  // Claim car_max_tier -> first copy is free, selling gives 0 (anti-exploit), and free copy returns after sell/move
+  s.s.goals.done.car_max_tier = 1; assert.ok(G.claim(s, 'car_max_tier').ok);
+  assert.equal(s.isFreeReward('career_trophy_case'), true);
+  const m0 = s.s.money, r1 = s.buy('career_trophy_case', p0[0], p0[1], 0);
+  assert.equal(r1.ok, true); assert.equal(r1.free, true); assert.equal(s.s.money, m0);
+  assert.equal(s.isFreeReward('career_trophy_case'), false);
+  const obj1 = s.obj(r1.id); assert.equal(s.sellPrice(obj1), 0);
+  // Trophy case boosts work performance gain by +12%
+  s.person(0).job = { id: 'military', level: 1, xp: 0, from: 1, streak: 0, top: 0, hopAt: 0 };
+  s.addPerformance(s.person(0), 25);
+  assert.equal(s.person(0).job.xp, 28);
+  // Selling free piece gives 0 cash and restores free placement right (never lost on move/bulldoze)
+  assert.equal(s.sell(r1.id), 0);
+  assert.equal(s.isFreeReward('career_trophy_case'), true);
+  // Fate hourglass boosts grim plead odds by +35% total
+  const baseOdds = pleadOdds(s);
+  s.s.goals.done.chs_beat_reaper = 1; G.claim(s, 'chs_beat_reaper');
+  const hp = spot('fate_hourglass'); assert.ok(hp);
+  assert.ok(s.buy('fate_hourglass', hp[0], hp[1], 0).ok);
+  assert.ok(pleadOdds(s) >= Math.min(0.95, baseOdds + 0.34));
+  // Dessert cart starts with 6 servings and disco ball toggles on/off
+  s.s.goals.done.soc_popular_6 = 1; G.claim(s, 'soc_popular_6');
+  s.s.goals.done.soc_party_hit = 1; G.claim(s, 'soc_party_hit');
+  const dp = spot('dessert_cart'), bp = spot('paper_disco_ball'); assert.ok(dp && bp);
+  const dc = s.buy('dessert_cart', dp[0], dp[1], 0), db = s.buy('paper_disco_ball', bp[0], bp[1], 0);
+  assert.equal(s.obj(dc.id).servings, 6);
+  assert.ok(s.order(0, 'toggle_disco', { obj: db.id }).ok);
+  assert.equal(s.obj(db.id).on, true);
+  // Reward wallpapers and clothes respect goal locks
+  assert.equal(s.ownsCloth('hat', data.people.looks.hat.indexOf('crown')), false);
+  assert.equal(s.ownsPartySwim(), false);
+  s.s.goals.done.chs_day_100 = 1; G.claim(s, 'chs_day_100');
+  s.s.goals.done.hom_pool_ready = 1; G.claim(s, 'hom_pool_ready');
+  assert.equal(s.ownsCloth('hat', data.people.looks.hat.indexOf('crown')), true);
+  assert.equal(s.ownsPartySwim(), true);
+});
+test('day 100 legacy event fires once and legacyStats summarises family', () => {
+  const s = make(); s.s.day = 100; s.s.goals.n.income = 55000; G.evaluate(s);
+  assert.equal(of(s, 'legacyReady').length, 1);
+  G.evaluate(s);
+  assert.equal(of(s, 'legacyReady').length, 0);
+  const st = G.legacyStats(s, false);
+  assert.equal(st.days, 100); assert.equal(st.earned, 55000); assert.equal(st.over, false); assert.ok(st.title.length > 0);
+  const over = G.legacyStats(s, true); assert.equal(over.over, true);
+  assert.equal(again(s).s.goals.legacyShown, true);
+});
+test('4-mode wardrobe and export/import save round-trip safely', () => {
+  const s = make(); s.s.day = 18; s.s.money = 4321; s.s.familyName = 'บ้านทดสอบ';
+  assert.ok(s.wearSlot(0, 'swim'));
+  assert.equal(s.person(0).outfitSlot, 'swim');
+  assert.ok(s.wearSlot(0, 'party'));
+  assert.equal(s.person(0).outfitSlot, 'party');
+  assert.ok(s.wearSlot(0, 'work'));
+  assert.equal(s.person(0).outfitSlot, 'party', 'legacy work slot maps to party');
+  const txt = exportSaveData(s.s, '0.8.12');
+  const parsed = parseImportSave(data, txt);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.summary.familyName, 'บ้านทดสอบ');
+  assert.equal(parsed.summary.day, 18);
+  assert.equal(parsed.state.money, 4321);
+  assert.equal(parseImportSave(data, '{not json').ok, false);
+  assert.equal(parseImportSave(data, JSON.stringify({ v: 1, game: 'other', data: {} })).ok, false);
+  assert.equal(parseImportSave(data, JSON.stringify({ v: 999, game: 'life-time', data: {} })).ok, false);
+});
+test('pool goal shows 0/3 counter cleanly while keeping self-built guard', () => {
+  const s = make('cozy', { lotId: 'lot_villa' });
+  const p = G.progress(s, byId('hom_pool_ready'));
+  assert.equal(p.need, 3);
+  assert.equal(p.ok, false, 'pre-built villa pool does not auto-complete without player action');
 });

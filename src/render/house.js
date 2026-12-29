@@ -2,14 +2,16 @@
 import { bakeCanvas, cut, cutPoly, dot, halo, line, mix, oval, path, rect, rng, round } from '../../core/paper.js';
 import { iso } from '../../core/iso/project.js';
 import { facePaper, onPlane, U } from './kit.js';
+import { GOAL_PAPER } from './goal-art.js';
 
-export const WALL = 2.05, LOW = .42, T = .07, DEEP = .75;
+export const WALL = 2.05, LOW = .42, T = .07, DEEP = .12;
 const flat = { depth: 0, rim: .5 };
 const PAPER = {
   stars: (g, W, H, c) => { const r = rng(4); for (let y = 8; y < H; y += 13) for (let x = 7 + (y % 26 ? 0 : 7); x < W; x += 15) dot(g, x + r() * 2, y + r() * 2, 1.5, mix(c, '#fff8ee', .55), .9); },
   tiles: (g, W, H, c) => { const r = rng(6); for (let y = H * .45; y < H; y += 9) for (let x = 0; x < W; x += 10) cut(g, rect(x + .5, y + .5, 9, 8, x + y, .2), mix(c, r() > .8 ? '#e6bf62' : '#fff8ee', .25 + r() * .2), flat); line(g, `M0 ${H * .45 - 1}H${W}`, '#f3ead8', 2.500); },
   stripes: (g, W, H, c) => { for (let x = 4; x < W; x += 14) line(g, `M${x} 0V${H}`, mix(c, '#fff8ee', .42), 5, .7); },
   leaves: (g, W, H, c) => { for (let y = 10, k = 0; y < H; y += 15, k++) for (let x = 8 + (k % 2) * 9; x < W; x += 18) for (const s of [-1, 1]) { g.save(); g.translate(x, y); g.rotate(s * .7); dot(g, 0, -4, 1.900, mix(c, '#fff8ee', .45), .85, 4.200); g.restore(); } },
+  ...GOAL_PAPER,
 };
 const EXT_PAPER = {
   brick: (g, W, H, c) => {
@@ -71,19 +73,36 @@ function picture(g, x, y, w, h, kind) {
 
 export function islandFrame(home) { const e = 40, x = -home.rows * 32 - e, y = -WALL * U - e, w = (home.cols + home.rows) * 32 + e * 2, h = (home.cols + home.rows) * 16 + (WALL + DEEP) * U + e * 2; return { x, y, w, h }; }
 
-// Static lot base: stacked paper slab, grass, wildflowers, front sidewalk & fixed mailbox/trash can. Re-baked only when lot theme changes!
+// Static lot base: thin grounded paper-cut mat & street curb, grass, wildflowers, front sidewalk & fixed mailbox/trash can. Re-baked only when lot theme changes!
 export function bakeLotBase(V, home, theme = 'suburb') { // V: the corner the camera looks from (core/iso/plot.js)
   const f = islandFrame(V), { cols: C, rows: R, gate } = home, W = V.cols, D = V.rows, P = V.iso, isFountain = theme === 'fountain';
+  const STEP = -.09;
   return bakeCanvas(f.w, f.h, g => {
     g.translate(-f.x, -f.y);
-    const slab = isFountain ? ['#3d516e', '#567085', '#76919a', '#a8b7ad'] : ['#584468', '#7a5668', '#a86f5c', '#c9905f'];
-    slab.forEach((c, i) => { const z = -DEEP + i * .16, o = (3 - i) * .05; cut(g, cutPoly([iso(-o, -o, z), iso(W + o, -o, z), iso(W + o, -o, z - .16), iso(W + o, D + o, z - .16), iso(-o, D + o, z - .16), iso(-o, D + o, z)], 9 + i, 1.3, 13), c, { depth: i ? 2 : 9, rim: .9 }); });
-    cut(g, cutPoly([P(0, 0), P(C, 0), P(C, R), P(0, R)], 21, 1.5, 11), isFountain ? '#78a88b' : '#7fa678', { depth: 3, seed: 5 });
-    // Non-buildable front sidewalk strip (row R - 1)
-    facePaper(g, [P(0, R - 1), P(C, R - 1), P(C, R), P(0, R)], isFountain ? '#e2d8c5' : '#d9c9ab', 41, { rim: .6 });
+    // Thin 300gsm cardstock edge on the two camera-facing lot sides (replaces the old floating dirt cliff)
+    const rimCol = isFountain ? '#5d8177' : '#6b875d';
+    const curbCol = isFountain ? '#ccc2ae' : '#c6b496';
+    const curbShade = isFountain ? '#b4aa97' : '#b29f81';
+    cut(g, cutPoly([iso(0, D, 0), iso(W, D, 0), iso(W, D, STEP), iso(0, D, STEP)], 11, .4, 14), rimCol, { depth: 1.5, rim: .5 });
+    cut(g, cutPoly([iso(W, 0, 0), iso(W, D, 0), iso(W, D, STEP), iso(W, 0, STEP)], 12, .4, 14), mix(rimCol, '#2a2142', .18), { depth: 1.5, rim: .4 });
+    // Road-facing stone curb riser whenever the front sidewalk faces the camera (q = 0 or 3)
+    if (V.q === 0 || V.q === 3) {
+      cut(g, cutPoly([P(0, R, 0), P(C, R, 0), P(C, R, STEP), P(0, R, STEP)], 14, .3, 14), V.q === 0 ? curbCol : curbShade, { depth: 1.6, rim: .6 });
+      for (let i = 1; i < C; i++) line(g, `M${P(i, R, 0)}L${P(i, R, STEP)}`, '#8f7e63', 1, .45);
+    }
+    // Visible 1-tile sidewalk side-end joins cleanly with neighboring sidewalks
+    const sideX = (V.q === 0 || V.q === 1) ? C : 0;
+    cut(g, cutPoly([P(sideX, R - 1, 0), P(sideX, R, 0), P(sideX, R, STEP), P(sideX, R - 1, STEP)], 15, .25, 10), curbShade, { depth: 1, rim: .4 });
+    // Playable lot grass surface with crisp paper-cut rim
+    cut(g, cutPoly([P(0, 0), P(C, 0), P(C, R), P(0, R)], 21, 1.1, 11), isFountain ? '#78a88b' : '#7fa678', { depth: 1.6, rim: .85, seed: 5 });
+    // Non-buildable front sidewalk strip (row R - 1) flush with the front street
+    facePaper(g, [P(0, R - 1), P(C, R - 1), P(C, R), P(0, R)], isFountain ? '#e4dac7' : '#ddd0b6', 41, { rim: .7 });
     onPlane(g, P(0, R - 1), P(C, R - 1), P(0, R), C, 1, (q, A, B) => {
       for (let i = 1; i < C; i++) line(q, `M${i * (A / C)} 0V${B}`, '#9f8b6c', 1.1, .5);
-      line(q, `M0 1.5H${A}`, '#fff8ee', 1.4, .7);
+      line(q, `M0 1.5H${A}`, '#fff8ee', 1.5, .75);
+      // Crisp curbstone highlight strip along the road edge
+      line(q, `M0 ${B - 4}H${A}`, '#b6a384', 1.1, .55);
+      line(q, `M0 ${B - 1.5}H${A}`, '#fff8ee', 1.6, .85);
     });
     const r = rng(8);
     for (let i = 0; i < 200; i++) {
@@ -101,9 +120,11 @@ export function bakeLotBase(V, home, theme = 'suburb') { // V: the corner the ca
       line(g, `M${fx} ${fy - 2}v-12`, '#d9ceb8', 3.4);
       line(g, `M${fx} ${fy - 14}q-6 -5 -9 2M${fx} ${fy - 14}q6 -5 9 2`, '#d8f6fc', 1.5, .85);
     }
-    // Stepping stones at gate
-    const [gx, gy] = P(gate.x + .5, R - .5);
-    cut(g, oval(gx, gy, 15, 8, .08), '#efe2c6', { depth: 1.4, seed: 7 });
+    // Stepping stones from gate out to the street curb drop-off
+    for (const [ox, oy, rx, ry] of [[.5, -.86, 11, 5.5], [.5, -.48, 15, 7.5], [.5, -.18, 12, 5.5]]) {
+      const [gx, gy] = P(gate.x + ox, R + oy);
+      cut(g, oval(gx, gy, rx, ry, .06), '#f0e4ca', { depth: 1.2, seed: 7 });
+    }
     // Fixed Mailbox (left of gate) and Trash Can (right of gate) on the sidewalk
     const [mx, my] = P(Math.max(1, gate.x - 1.2), R - .38);
     line(g, `M${mx} ${my}v-16`, '#6f4b38', 3);
