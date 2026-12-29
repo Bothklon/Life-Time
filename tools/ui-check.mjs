@@ -1,4 +1,4 @@
-// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 4 สถานการณ์พร้อมกัน ภาพหน้าจอเก็บใน shots/
+// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 5 สถานการณ์พร้อมกัน ภาพหน้าจอเก็บใน shots/
 import { mkdirSync } from 'node:fs';
 import { serve } from './serve.mjs';
 import { open, sleep } from './browser.mjs';
@@ -91,12 +91,33 @@ async function resume({ b, J, ok, press }) {
 async function pages({ press, audit, shot }) { for (const p of ['settings', 'book']) { await press(`#app [data-act=${p}]`); await sleep(200); await audit(p); await shot(p); await press('[data-act=shut]'); } }
 const night = async ({ J, shot, press }) => { await J('life.sim.advance((1300-life.sim.s.min+1440)%1440)'); await sleep(1500); await shot('night'); };
 
+// การ์ดอาชีพ ปุ่มจังหวะงาน ลาป่วย ข้อเสนอย้ายสาย ป้ายรถ และการเร่งเวลาบ้านว่าง
+async function career({ b, J, ok, press, audit, shot }) {
+  await press('[data-v="0"]');
+  await J(`(()=>{const s=life.sim,p=s.person(0);s.s.objects.forEach(o=>{o.broken=false});p.queue.length=0;p.cur=null;p.job={id:'medicine',level:5,xp:-40,from:1,streak:0,top:0,hopAt:0};s.s.day=8;s.s.min=600;p.hopOffer=null})()`);
+  await press('[data-act=who][aria-pressed=true]'); await sleep(300); await audit('การ์ดอาชีพ'); await shot('card-low');
+  ok('มีแถบผลงาน เช็กลิสต์ 5 ข้อ และจังหวะงาน 4 แบบ', await J('document.querySelectorAll("#tray .perf .neg").length===1&&document.querySelectorAll("#tray .req").length===5&&document.querySelectorAll("#tray .tones button").length===4'));
+  await press('#tray [data-k=hard]'); ok('เปลี่ยนจังหวะงานได้', await J('life.sim.person(0).workTone') === 'hard');
+  await press('#tray [data-act=sick]'); ok('โทรลาป่วยได้ และกดซ้ำไม่ได้', await J('life.sim.person(0).sickLeaveDay===8&&document.querySelector("#tray [data-act=sick]").disabled'));
+  await J(`(()=>{const p=life.sim.person(0);p.job.level=10;p.job.xp=80;p.hopOffer={id:'politics',level:4}})()`); await sleep(400); await J('document.querySelector("#tray").scrollTop=0'); await audit('ข้อเสนอย้ายสาย'); await shot('card-hop');
+  await press('#tray [data-act=hopYes]'); ok('รับข้อเสนอแล้วย้ายสาย', await J('(j=>j.id==="politics"&&j.level===4)(life.sim.person(0).job)')); await sleep(300); await shot('hopped');
+  await press('#tray [data-act=jobs]'); await sleep(200); await audit('สมัครงาน'); await shot('jobs'); await press('[data-act=shut]'); await press('#tray [data-act=close]');
+  await J('(()=>{const s=life.sim;s.person(0).job.from=1;s.s.day=9;s.s.min=s.jobSchedule(s.person(0)).carStart+5;s.person(0).offDay=0})()'); await sleep(400); await audit('รถรับส่งรอ'); await shot('carpool');
+  ok('ข้อความไม่บังปุ่มเตือน', await J('document.querySelector("#toast").getBoundingClientRect().top>=document.querySelector(".alert-strip").getBoundingClientRect().bottom'));
+  ok('มีป้ายรถรับส่ง', await J('Boolean(document.querySelector("[data-act=goWork]"))'));
+  await J('(()=>{const s=life.sim;s.s.visitor=null;s.s.npcs.length=0;for(const p of s.s.people){p.away=true;p.shift=0;p.cur=null;p.queue.length=0}})()'); await sleep(300); await audit('จังหวะงานตอนไปทำงาน'); await shot('away');
+  await press('[data-v="1"]'); await b.until('life.pace===16', 8000).catch(() => 0); ok('บ้านว่างแล้วเร่งเวลาเอง แต่ปุ่มความเร็วเดิมไม่เปลี่ยน', await J('life.pace===16&&life.speed===1')); await sleep(300); await audit('ป้ายเร่งเวลา'); await shot('rush');
+  await J('life.sim.emit("promoted",{pid:0,level:5,title:"ผู้ช่วย",bonus:500,pay:300,car:"รถเก๋ง",max:false});for(const [t,o] of Object.entries({demoted:{level:1,title:"x"},caught:{amount:-25},workMissed:{penalty:"warn"},sickLeave:{},carpool:{kind:"warn",car:"รถ"},newspaper:{},friendDecay:{name:"ก",count:2},called:{name:"ก"},freelanceCap:{cap:120},hopOffer:{job:"crime",level:4},promoBlocked:{missing:[{kind:"friends",need:2}]}}))life.sim.emit(t,{pid:0,...o})'); await sleep(500);
+  ok('ข่าวเรื่องงานขึ้นข้อความครบถ้วน', !(await J('document.querySelector("#toast").textContent')).match(/undefined|NaN|\{/));
+}
+
 mkdirSync('shots', { recursive: true });
 const s = await serve(0), u = x => `${s.url.replace(/\/$/, '')}/?debug${x}`;
 const n = await Promise.all([
   run('gpu390', {}, u(''), async t => { await t.audit('หน้าแรก'); await t.shot('title'); await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await living(t); await camera(t); await pages(t); await night(t); }),
   run('gl360', { w: 360, h: 640 }, u('&renderer=webgl'), async t => { await t.movein(); t.ok('ใช้ WebGL', await t.J('life.scene.kind') === 'webgl', await t.J('life.scene.kind')); await t.audit('บ้าน'); await t.shot('home'); await build(t); await living(t); await resume(t); }),
   run('calm390', { h: 700, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await build(t); await resume(t); await night(t); }),
+  run('career390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await career(t); }),
   run('desk', { w: 1280, h: 800, dpr: 1 }, u(''), async t => { await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await build(t); await resume(t); }),
 ]);
 s.close(); const bad = n.reduce((a, b) => a + b, 0); console.log(bad ? `ไม่ผ่าน ${bad} ข้อ` : 'ผ่านทุกข้อ'); process.exit(bad ? 1 : 0);

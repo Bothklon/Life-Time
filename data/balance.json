@@ -13,23 +13,23 @@
   "bills": { "every": 3, "base": 320, "perValue": 0.045, "graceDays": 3 }, "sellBack": 1.0, "depreciation": { "perDay": 0.12, "floor": 0.4, "appreciatePerDay": 0.04, "appreciateCap": 1.8 }, "caffeine": { "cooldownMin": 240 }, "householdMax": 4,
   "grow": { "minutes": 1600, "wet": 720, "dryRate": 0.25 },
   "work": {
-    "start": 540, "end": 960, "leave": 40, "carpoolWait": 60, "daysOff": [6, 0],
-    "needDrift": { "hunger": 0.6, "energy": 1.25, "clean": 1, "bladder": 0.7, "fun": 0.8, "social": 0.2 },
-    "promote": 100, "promoMood": 65, "maxLevel": 5, "friendBond": 50, "missMax": 2, "hopChance": 0.15,
-    "reqs": [
-      { "skill": 0, "friends": 0 },
-      { "skill": 1, "friends": 0 },
-      { "skill": 2, "friends": 1 },
-      { "skill": 4, "friends": 2 },
-      { "skill": 6, "friends": 3 }
-    ],
+    "start": 540, "end": 960, "leave": 60, "carpoolWait": 60, "carpoolWarn": 15, "daysOff": [6, 0], "classicDaysOff": [],
+    "maxLevel": 10, "promote": 100, "friendBond": 50, "missMax": 2, "missPerf": -35,
+    "promoMood": 65, "promoMoodHigh": 70, "highRank": 6, "fastTrackDays": 2,
+    "drainStep": 0.08, "drainCap": 75, "carRanks": [1, 4, 7, 10],
+    "demoteMood": 25, "demotePerf": -20, "caughtChance": 0.25, "caughtPerf": -25,
+    "sick": { "every": 7, "notice": 30, "energy": 12 },
+    "hop": { "minDays": 5, "maxDays": 7, "chance": 0.25, "levels": [4, 5], "bonus": 1000 },
     "tones": {
-      "normal": { "name": "ทำตามปกติ", "xp": 1, "energy": 1, "social": 1, "event": 0.45 },
-      "hard": { "name": "ตั้งใจทำ", "xp": 1.45, "energy": 1.35, "social": 0.85, "event": 0.5 },
-      "easy": { "name": "ทำสบายๆ", "xp": 0.72, "energy": 0.65, "social": 1, "event": 0.3 },
-      "chat": { "name": "คุยเพื่อนร่วมงาน", "xp": 0.85, "energy": 0.9, "social": -1.4, "event": 0.75 }
+      "normal": { "name": "ทำงานปกติ", "perf": 15, "drain": 1, "event": 0.45, "hint": "ผลงาน +15 ต่อวัน ใช้แรงตามปกติ" },
+      "hard": { "name": "ทุ่มเทสุดตัว", "perf": 30, "drain": 1.25, "event": 0.5, "hint": "ผลงาน +30 แต่กลับบ้านเหนื่อยกว่าเดิม" },
+      "easy": { "name": "ทำงานชิลล์ๆ", "perf": 5, "drain": 0.75, "event": 0.3, "hint": "ผลงาน +5 เหลือแรงกลับบ้าน" },
+      "chat": { "name": "อู้/คุยเล่น", "perf": -10, "drain": 0.6, "event": 0.6, "slack": true, "gain": { "fun": 10, "social": 10 }, "hint": "ผลงาน -10 ได้สนุกกับใจฟู เสี่ยงโดนจับได้" }
     }
   },
+  "friendDecay": { "graceDays": 2, "min": 2, "max": 3, "floor": 10 },
+  "freelance": { "actions": ["paint", "harvest"], "base": 120, "perSkill": 26 },
+  "autoSpeed": { "speed": 16, "holdSec": 4 },
   "bonds": [{ "min": 80, "name": "คู่ใจ" }, { "min": 50, "name": "เพื่อนซี้" }, { "min": 25, "name": "เพื่อนกัน" }, { "min": 0, "name": "เพิ่งย้ายมา" }], "bondDecay": 1,
   "relTiers": [
     { "min": 90, "id": "love", "name": "รักแท้", "badge": "♥" },
@@ -47,7 +47,7 @@
   },
   "burglar": { "chance": 0.08, "startMin": 1350, "endMin": 240, "reward": 400 },
   "baby": { "daysToChild": 3, "minBond": 75, "hungerDecay": 0.14, "moodDecay": 0.11, "cryBelow": 30, "neglectMax": 720 },
-  "school": { "start": 480, "end": 870, "leave": 30, "carpoolWait": 60, "daysOff": [6, 0], "honorReward": 120, "militaryDays": 2, "grades": [{ "min": 85, "id": "A" }, { "min": 65, "id": "B" }, { "min": 45, "id": "C" }, { "min": 25, "id": "D" }, { "min": 0, "id": "F" }] },
+  "school": { "needDrift": { "hunger": 0.6, "energy": 1.25, "clean": 1, "bladder": 0.7, "fun": 0.8, "social": 0.2 }, "start": 480, "end": 870, "leave": 30, "carpoolWait": 60, "daysOff": [6, 0], "honorReward": 120, "militaryDays": 2, "grades": [{ "min": 85, "id": "A" }, { "min": 65, "id": "B" }, { "min": 45, "id": "C" }, { "min": 25, "id": "D" }, { "min": 0, "id": "F" }] },
   "crisis": { "starveMin": 180, "rescueFee": 150, "pleadChance": 0.55 },
   "ghost": { "chance": 0.65, "startMin": 0, "endMin": 240, "energyDrop": 18, "funDrop": 15, "bladderDrop": 12 },
   "roomScore": { "max": 80, "moodBonus": 12, "brokenPenalty": 18, "dirtyPenalty": 12, "firePenalty": 40, "darkPenalty": 32, "darkStartMin": 1140, "darkEndMin": 300 },
@@ -57,7 +57,7 @@
   "serving": { "portions": 4, "spoilMin": 360 },
   "party": { "cost": 120, "bondGain": 10, "homeBondGain": 8, "socialGain": 28, "funGain": 22, "energyCost": 8, "minHour": 480, "maxHour": 1260 },
   "jealousy": { "homeBondDrop": 35, "visitorBondDrop": 20, "socialDrop": 25, "funDrop": 20 },
-  "jobMarket": { "newspaper": 1, "computer": 3 },
+  "jobMarket": { "paperMin": 480, "newspaper": 1, "computer": 3 },
   "build": { "startingFund": 20000, "emptyLotMoney": 15000, "wall": 35, "wallRefund": 25, "door": 90, "archway": 70, "window": 65, "floor": 15, "wallPaint": 15, "windowDecor": 3, "pool": 80, "poolRefund": 50 },
   "quirks": { "prankChance": 0.14, "prankStartMin": 1320, "prankEndMin": 180, "windfallChance": 0.08, "windfallMin": 150, "windfallMax": 550, "clownMoodBelow": 30, "clownLeaveMood": 55, "clownFunDrop": 6, "clownSocialDrop": 5, "clownDismissCost": 60 }
 }

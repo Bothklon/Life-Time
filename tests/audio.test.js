@@ -180,3 +180,27 @@ test('Pack 3 baby/child/school and grim reaper cues exist, stay within safe gain
   }
   audio.destroy();
 });
+
+test('Career 10-tier cues (carpool, milestone, demote/fire, phone, hop, job market) exist, stay mobile-safe, and play cleanly', () => {
+  const careerEvents = [
+    'carpool.arrive', 'carpool.warn', 'promoted.max',
+    'career.demoted', 'career.fired', 'career.boss_warn', 'career.sick_call', 'career.hop',
+    'job.newspaper', 'job.hired',
+  ];
+  const { MockAudioContext } = makeMockAudioContext();
+  let clock = 25000;
+  const audio = createPaperAudio({ config: sfxConfig, AudioContextCtor: MockAudioContext, now: () => clock });
+  audio.unlock();
+  for (const ev of careerEvents) {
+    const sound = foleyMap[ev];
+    assert.ok(sound, `foley.json maps ${ev}`);
+    const cue = sfxConfig.cues[sound];
+    assert.ok(cue, `sfx-cues.json defines ${sound}`);
+    assert.ok(cue.gain <= 0.35, `${sound} gain stays mobile-safe`);
+    clock += 1000;
+    assert.equal(audio.play(sound), true, `${sound} plays cleanly`);
+  }
+  audio.setSpeed(8);
+  assert.equal(audio.getSettings().speed, 8);
+  audio.destroy();
+});

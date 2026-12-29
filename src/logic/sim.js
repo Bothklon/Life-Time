@@ -6,7 +6,7 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const num = (v, d, a = -Infinity, b = Infinity) => (Number.isFinite(v) ? clamp(v, a, b) : d);
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const FRONT = [1, 2, 3, 0]; // object rot -> direction index of its front
-export const VERSION = 16;
+export const VERSION = 17;
 export const OPENING_KINDS = new Set(['door', 'archway', 'window']);
 export const edgeKey = (dir, x, y) => `${dir}:${x},${y}`;
 export const parseEdge = k => {
@@ -230,14 +230,24 @@ export const MIGRATIONS = {
     if (!raw || typeof raw !== 'object') return raw;
     return { ...raw, evictedFamilies: Array.isArray(raw.evictedFamilies) ? raw.evictedFamilies : [] };
   },
+  // v17: 5 career ranks became 10, performance can go below zero, friendships remember the last contact
+  16: raw => {
+    if (!raw || typeof raw !== 'object') return raw;
+    const day = Number.isFinite(raw.day) ? raw.day : 1, rank = { 1: 1, 2: 3, 3: 5, 4: 7, 5: 10 };
+    const people = Array.isArray(raw.people) ? raw.people.map(r => (r?.job && typeof r.job === 'object' ? { ...r, job: { ...r.job, level: rank[Math.floor(r.job.level)] || 1 } } : r)) : raw.people;
+    const neighbors = raw.neighbors && typeof raw.neighbors === 'object' ? Object.fromEntries(Object.entries(raw.neighbors).map(([k, n]) => [k, n && typeof n === 'object' ? { ...n, lastContactDay: day } : n])) : raw.neighbors;
+    return { ...raw, people, neighbors };
+  },
 };
 
-const defaultNeighbors = data => Object.fromEntries((data.people.visitors || []).map(v => [v.id, { bond: 10, visited: 0, married: false }]));
+const defaultNeighbors = data => Object.fromEntries((data.people.visitors || []).map(v => [v.id, { bond: 10, visited: 0, married: false, lastContactDay: 1 }]));
 const defaultDoors = data => Object.fromEntries((data.home.doors || []).map(d => [d.id, d.kind || 'door']));
 const defaultRooms = data => Object.fromEntries((data.home.rooms || []).map(r => [r.id, { floor: r.defaultFloor || 'oak', wall: r.defaultWall || 'rose_leaves' }]));
 const DOOR_KINDS = new Set(['door', 'archway', 'open']);
 const LEGACY_JOB = { bakery: 'military', cards: 'science', florist: 'business', library: 'medicine' };
 const TRAIT_JOB = { sunny: 'entertainment', maker: 'science', foodie: 'business', sleepy: 'medicine' };
+const DAY_KEYS = ['attendedDay', 'missedDay', 'offDay', 'sickLeaveDay', 'paidDayOff'];
+const newJob = (id, level = 1, from = 1) => ({ id, level, xp: 0, from, streak: 0, top: 0, hopAt: 0 });
 const inWindow = (min, start, dur) => ((min - start + 1440) % 1440) < dur;
 
 export function freshState(data, people = data.people.start, seed = 7, preset = 'cozy', familyMeta = {}) {
@@ -266,7 +276,7 @@ export function freshState(data, people = data.people.start, seed = 7, preset = 
       const age = (!hasAdult && i === 0) ? 'adult' : (p.age === 'child' ? 'child' : 'adult');
       const personality = normalizePersonality(data, p.personality, p.trait);
       const zodiac = p.zodiac && data.people.zodiacs?.[p.zodiac] ? p.zodiac : calcZodiac(data, personality);
-      const startJob = (age === 'child' || classic) ? null : (p.job ? { id: p.job, level: 1, xp: 0 } : null);
+      const startJob = (age === 'child' || classic) ? null : (p.job ? newJob(p.job, 1, 2) : null);
       const xs = yardSpawn ? [3, 4, 6, 7] : [4, 6, 3, 5];
       return {
         id: i, name: p.name, trait: p.trait || 'sunny', gender: p.gender === 'm' || p.gender === 'f' ? p.gender : 'n', age, personality, zodiac, school: age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: startJob, workTone: 'normal', missedWork: 0, spouse: null, x: xs[i] ?? 4, y: yardSpawn ? (data.home.rows - 2) : 6, dir: 1,
@@ -290,6 +300,7 @@ export function sanitize(data, raw) {
   s.cozyMode = raw.cozyMode !== undefined ? Boolean(raw.cozyMode) : true;
   s.classicJobMarket = Boolean(raw.classicJobMarket);
   s.partyDay = Math.floor(num(raw.partyDay, 0, 0, 1e6));
+  s.paperDay = Math.floor(num(raw.paperDay, 0, 0, 1e6));
   s.familyName = typeof raw.familyName === 'string' && raw.familyName.trim() ? raw.familyName.trim().slice(0, 18) : 'บ้านกระดาษ';
   s.familyBio = typeof raw.familyBio === 'string' ? raw.familyBio.trim().slice(0, 80) : '';
   s.memorials = Array.isArray(raw.memorials) ? raw.memorials.filter(m => m && typeof m.name === 'string').slice(0, 20).map(m => ({ name: m.name.slice(0, 14), day: Math.floor(num(m.day, 1, 1, 1e6)) })) : [];
@@ -346,7 +357,7 @@ export function sanitize(data, raw) {
   s.nextVisitDay = Math.floor(num(raw.nextVisitDay, s.day + 1, 1, 1e6));
   for (const v of P.visitors || []) {
     const rn = raw.neighbors?.[v.id];
-    s.neighbors[v.id] = { bond: num(rn?.bond, 10, -100, 100), visited: Math.floor(num(rn?.visited, 0, 0, 1e6)), married: Boolean(rn?.married) };
+    s.neighbors[v.id] = { bond: num(rn?.bond, 10, -100, 100), visited: Math.floor(num(rn?.visited, 0, 0, 1e6)), married: Boolean(rn?.married), lastContactDay: Math.floor(num(rn?.lastContactDay, s.day, 0, s.day)) };
   }
   for (const m of data.memories) if (raw.memories?.[m.id]) s.memories[m.id] = Math.floor(num(raw.memories[m.id], 1, 1));
   for (const [k, v] of Object.entries(raw.stats ?? {}).slice(0, 40)) s.stats[k] = num(v, 0, 0, 1e9);
@@ -412,9 +423,13 @@ export function sanitize(data, raw) {
     p.outfitSlot = slotIds.includes(r.outfitSlot) ? r.outfitSlot : 'everyday';
     const rawJobId = r.job?.id && LEGACY_JOB[r.job.id] ? LEGACY_JOB[r.job.id] : r.job?.id;
     if (p.age === 'child' || r.job === null) p.job = null;
-    else if (Object.hasOwn(P.jobs, rawJobId)) p.job = { id: rawJobId, level: Math.floor(num(r.job.level, 1, 1, b.work.maxLevel)), xp: num(r.job.xp, 0, 0, b.work.promote) };
+    else if (Object.hasOwn(P.jobs, rawJobId)) p.job = { id: rawJobId, level: Math.floor(num(r.job.level, 1, 1, b.work.maxLevel)), xp: num(r.job.xp, 0, -b.work.promote, b.work.promote), from: Math.floor(num(r.job.from, 1, 1, s.day + 1)), streak: Math.floor(num(r.job.streak, 0, 0, 30)), top: Math.floor(num(r.job.top, 0, 0, 1e4)), hopAt: Math.floor(num(r.job.hopAt, 0, 0, 1e4)) };
     p.workTone = b.work.tones && Object.hasOwn(b.work.tones, r.workTone) ? r.workTone : 'normal';
     p.missedWork = Math.floor(num(r.missedWork, 0, 0, 10));
+    for (const k of DAY_KEYS) p[k] = Math.floor(num(r[k], 0, 0, s.day + 1));
+    p.boardMood = Number.isFinite(r.boardMood) ? clamp(r.boardMood) : null;
+    p.freelance = { day: Math.floor(num(r.freelance?.day, 0, 0, s.day)), earned: num(r.freelance?.earned, 0, 0, 1e5) };
+    p.hopOffer = p.job && Object.hasOwn(P.jobs, r.hopOffer?.id) ? { id: r.hopOffer.id, level: Math.floor(num(r.hopOffer.level, 4, 1, b.work.maxLevel)) } : null;
     p.spouse = p.age === 'adult' && Number.isInteger(r.spouse) && r.spouse >= 0 && r.spouse < s.people.length && r.spouse !== i ? r.spouse : null;
     for (const k of Object.keys(p.needs)) p.needs[k] = num(r.needs?.[k], 60, 0, 100);
     for (const k of Object.keys(p.skills)) p.skills[k] = num(r.skills?.[k], 0, 0, b.skillMax);
@@ -424,7 +439,7 @@ export function sanitize(data, raw) {
   if (s.people.length && s.people.every(p => p.age === 'child')) { s.people[0].age = 'adult'; s.people[0].school = null; }
   return s;
 }
-export const toSave = s => ({ ...s, visitor: null, npcs: [], cozyMode: Boolean(s.cozyMode ?? true), classicJobMarket: Boolean(s.classicJobMarket), partyDay: s.partyDay || 0, familyName: s.familyName || 'บ้านกระดาษ', familyBio: s.familyBio || '', lotId: s.lotId || 'lot_starter', evictedFamilies: [...(s.evictedFamilies || [])], memorials: structuredClone(s.memorials || []), doors: { ...(s.doors || {}) }, rooms: structuredClone(s.rooms || {}), lot: s.lot ? { walls: [...(s.lot.walls || [])], openings: { ...(s.lot.openings || {}) }, floors: { ...(s.lot.floors || {}) }, wallPaint: { ...(s.lot.wallPaint || {}) }, wallExtPaint: { ...(s.lot.wallExtPaint || {}) }, pool: [...(s.lot.pool || [])] } : null, bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, gender, age, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift }) => ({ id, name, trait, gender: gender || 'n', age: age || 'adult', personality: personality ? { ...personality } : undefined, zodiac: zodiac || undefined, school: school ? { ...school } : null, crisisMin: crisisMin || 0, inPool: Boolean(inPool), look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
+export const toSave = s => ({ ...s, visitor: null, npcs: [], cozyMode: Boolean(s.cozyMode ?? true), classicJobMarket: Boolean(s.classicJobMarket), partyDay: s.partyDay || 0, familyName: s.familyName || 'บ้านกระดาษ', familyBio: s.familyBio || '', lotId: s.lotId || 'lot_starter', evictedFamilies: [...(s.evictedFamilies || [])], memorials: structuredClone(s.memorials || []), doors: { ...(s.doors || {}) }, rooms: structuredClone(s.rooms || {}), lot: s.lot ? { walls: [...(s.lot.walls || [])], openings: { ...(s.lot.openings || {}) }, floors: { ...(s.lot.floors || {}) }, wallPaint: { ...(s.lot.wallPaint || {}) }, wallExtPaint: { ...(s.lot.wallExtPaint || {}) }, pool: [...(s.lot.pool || [])] } : null, bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, gender, age, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({ ...Object.fromEntries(DAY_KEYS.map(k => [k, rest[k] || 0])), boardMood: boardMood ?? null, freelance: freelance ? { ...freelance } : null, hopOffer: hopOffer ? { ...hopOffer } : null, id, name, trait, gender: gender || 'n', age: age || 'adult', personality: personality ? { ...personality } : undefined, zodiac: zodiac || undefined, school: school ? { ...school } : null, crisisMin: crisisMin || 0, inPool: Boolean(inPool), look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
 
 export class Sim {
   constructor(data, state) {
@@ -437,8 +452,8 @@ export class Sim {
     state.lot ??= defaultLot(data, false, state.rooms, state.doors);
     state.lot.walls ??= []; state.lot.openings ??= {}; state.lot.floors ??= {}; state.lot.wallPaint ??= {}; state.lot.wallExtPaint ??= {}; state.lot.pool ??= [];
     state.neighbors ??= defaultNeighbors(data);
-    for (const v of data.people.visitors || []) { state.neighbors[v.id] ??= { bond: 10, visited: 0, married: false }; state.neighbors[v.id].married = Boolean(state.neighbors[v.id].married); }
-    for (const p of state.people) { p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; p.spouse ??= null; p.gender ??= 'n'; p.age ??= 'adult'; p.personality ??= normalizePersonality(data, null, p.trait); p.zodiac ??= calcZodiac(data, p.personality); p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; p.inPool = Boolean(p.inPool && state.lot.pool.length); p.poolTrapped = false; }
+    for (const v of data.people.visitors || []) { state.neighbors[v.id] ??= { bond: 10, visited: 0, married: false }; state.neighbors[v.id].lastContactDay ??= state.day; state.neighbors[v.id].married = Boolean(state.neighbors[v.id].married); }
+    for (const p of state.people) { p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; for (const k of DAY_KEYS) p[k] ??= 0; p.boardMood ??= null; p.freelance ??= { day: 0, earned: 0 }; p.hopOffer ??= null; p.spouse ??= null; p.gender ??= 'n'; p.age ??= 'adult'; p.personality ??= normalizePersonality(data, null, p.trait); p.zodiac ??= calcZodiac(data, p.personality); p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; p.inPool = Boolean(p.inPool && state.lot.pool.length); p.poolTrapped = false; }
     this.rebuild();
     for (const p of state.people) this.unstick(p);
   }
@@ -452,6 +467,12 @@ export class Sim {
   applyEffect(eff = {}, pid = 0) {
     if (!eff || typeof eff !== 'object') return { ok: false, reason: 'ข้อมูลไม่ถูกต้อง' };
     if (Number.isFinite(eff.money) && eff.money < 0 && this.s.money < -eff.money) return { ok: false, reason: 'เงินไม่พอ' };
+    // a gamble card: when the roll fails, only failEffects happen, and they never bounce for lack of cash
+    if (Number.isFinite(eff.chance) && this.rand() >= eff.chance) {
+      const bad = { ...(eff.failEffects || {}) }; delete bad.chance;
+      if (bad.money < 0) bad.money = -Math.min(-bad.money, Math.max(0, this.s.money));
+      this.applyEffect(bad, eff.pid ?? pid); return { ok: true, failed: true };
+    }
     const brokenObj = eff.repairOne ? this.s.objects.find(o => o.broken) : null;
     if (eff.repairOne && !brokenObj) return { ok: false, reason: 'ไม่มีของพัง' };
     if (Number.isFinite(eff.money) && eff.money) this.earn(eff.money, 'event');
@@ -461,7 +482,20 @@ export class Sim {
     const p = this.person(eff.pid ?? pid);
     if (p && p.needs && eff.needs) for (const [k, v] of Object.entries(eff.needs)) if (k in p.needs && Number.isFinite(v)) p.needs[k] = clamp(p.needs[k] + v);
     if (p && p.skills && eff.skill) for (const [k, v] of Object.entries(eff.skill)) if (k in p.skills && Number.isFinite(v)) p.skills[k] = clamp(p.skills[k] + v, 0, this.data.balance.skillMax);
+    if (p?.job) this.applyJobEffect(p, eff);
     return { ok: true };
+  }
+  applyJobEffect(p, eff) {
+    if (Number.isFinite(eff.fineDays) && eff.fineDays > 0) {
+      const fine = Math.min(Math.max(0, this.s.money), Math.round(this.jobPay(p.job.id, p.job.level) * eff.fineDays));
+      if (fine) this.earn(-fine, 'fine');
+    }
+    if (Number.isFinite(eff.bonusCash) && eff.bonusCash > 0) this.earn(eff.bonusCash, 'bonus');
+    if (Number.isFinite(eff.performance) && eff.performance) this.addPerformance(p, eff.performance);
+    if (eff.paidDayOff) p.paidDayOff = this.s.day + 1;
+    if (eff.promote) this.promote(p);
+    else if (eff.demote) this.demote(p, 'card');
+    else if (eff.careerHop) this.careerHop(p);
   }
   size(o) { const t = this.item(o); return footprint(t.w, t.d, o.rot); }
   cells(o) { const [w, d] = this.size(o), out = []; for (let y = o.y; y < o.y + d; y++) for (let x = o.x; x < o.x + w; x++) out.push([x, y]); return out; }
@@ -608,7 +642,7 @@ export class Sim {
   }
   moodName(p) { const m = Math.max(0, this.mood(p)); return this.data.balance.moods.find(x => m >= x.min).name; }
   bondName(val = this.s.bond) { return this.data.balance.bonds.find(x => val >= x.min).name; }
-  jobTitle(p) { if (p?.age === 'child') return `นักเรียน (เกรด ${this.schoolGrade(p)})`; if (!p?.job) return 'ว่างงาน'; const J = this.data.people.jobs[p.job.id]; return J?.ranks?.[p.job.level - 1] || J?.name || ''; }
+  jobTitle(p) { if (p?.age === 'child') return `นักเรียน (เกรด ${this.schoolGrade(p)})`; if (!p?.job) return 'ว่างงาน'; const J = this.data.people.jobs[p.job.id]; return J?.ranks?.[p.job.level - 1]?.title || J?.name || ''; }
   householdCount() { return this.s.people.length + this.s.objects.filter(o => o.baby).length; }
   schoolGrade(p) { const xp = p?.school?.gradeXp ?? 55, g = this.data.balance.school?.grades || []; return (g.find(x => xp >= x.min) || g[g.length - 1] || { id: 'C' }).id; }
   schoolBusActive(p) {
@@ -630,20 +664,15 @@ export class Sim {
     return { ok: true, preset, cozyMode: this.s.cozyMode, classicJobMarket: this.s.classicJobMarket };
   }
   hasComputer() { return this.s.objects.some(o => this.item(o).computer && !o.broken); }
-  dailyJobs() {
-    const ids = Object.keys(this.data.people.jobs || {});
-    if (!ids.length) return [];
-    const jm = this.data.balance.jobMarket || { newspaper: 1, computer: 3 };
-    const count = Math.min(ids.length, this.hasComputer() ? (jm.computer ?? 3) : (jm.newspaper ?? 1));
-    const pool = [...ids];
-    let h = ((this.s.day * 2654435761) ^ 0x9e3779b9) >>> 0;
-    const out = [];
-    for (let i = 0; i < count; i++) {
-      h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x6d2b79f5) >>> 0;
-      const idx = h % pool.length;
-      out.push(pool.splice(idx, 1)[0]);
-    }
-    return out;
+  // One shuffled list per paper day; the shop window just gets wider with a computer. A person never sees the career they already have,
+  // unless they were hired today: swapping it out then would let them chain through extra offers.
+  dailyJobs(p = null) {
+    const pool = Object.keys(this.data.people.jobs || {}), jm = this.data.balance.jobMarket || {}, out = [];
+    const day = this.s.min < (jm.paperMin ?? 480) ? this.s.day - 1 : this.s.day;
+    let h = ((day * 2654435761) ^ 0x9e3779b9) >>> 0;
+    while (pool.length) { h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x6d2b79f5) >>> 0; out.push(pool.splice(h % pool.length, 1)[0]); }
+    const own = p?.job && p.job.from <= this.s.day ? p.job.id : null;
+    return out.filter(id => id !== own).slice(0, this.hasComputer() ? (jm.computer ?? 3) : (jm.newspaper ?? 1));
   }
   roomStyle(roomId) {
     const r = (this.data.home.rooms || []).find(x => x.id === roomId);
@@ -729,6 +758,7 @@ export class Sim {
     if (!guests.length) return { ok: false, reason: 'เพื่อนบ้านทุกคนย้ายมาอยู่ด้วยกันหมดแล้ว' };
     this.s.money -= cost;
     this.s.partyDay = this.s.day;
+    for (const v of guests) this.touchNeighbor(v.id);
     this.s.bond = clamp(this.s.bond + (cfg.homeBondGain ?? 8));
     for (const p of this.s.people) {
       if (p.away) continue;
@@ -850,30 +880,60 @@ export class Sim {
     }
     return { ok: true, won };
   }
+  // Side income per person per day grows with skill, but never beats a high-rank career.
+  freelanceCap(p) { const f = this.data.balance.freelance; return f.base + f.perSkill * Math.floor(Math.max(p.skills.craft || 0, p.skills.garden || 0)); }
   neighborBond(vid) { return this.s.neighbors?.[vid]?.bond ?? 10; }
   relTier(bond) { const tiers = this.data.balance.relTiers || []; return tiers.find(t => bond >= t.min) || tiers[tiers.length - 1] || { id: 'acquaintance', name: 'คนรู้จัก', badge: '' }; }
-  familyFriends() { const th = this.data.balance.work.friendBond ?? 50; return Object.values(this.s.neighbors || {}).filter(n => n.bond >= th).length; }
+  // Family Friends: people outside the household with a strong bond. Whoever married in counts as family, not as a friend.
+  familyFriends() { const th = this.data.balance.work.friendBond ?? 50; return Object.values(this.s.neighbors || {}).filter(n => !n.married && n.bond >= th).length; }
+  touchNeighbor(vid) { const n = this.s.neighbors?.[vid]; if (n) n.lastContactDay = this.s.day; }
+  decayFriends() {
+    const s = this.s, c = this.data.balance.friendDecay; if (!c) return;
+    const drifting = [];
+    for (const v of this.data.people.visitors || []) {
+      const n = s.neighbors[v.id]; if (!n || n.married || n.bond <= c.floor) continue;
+      const gap = s.day - (n.lastContactDay ?? s.day); if (gap <= c.graceDays) continue;
+      const was = n.bond, th = this.data.balance.work.friendBond ?? 50;
+      n.bond = Math.max(c.floor, was - (c.min + Math.floor(this.rand() * (c.max - c.min + 1))));
+      if (was >= th && (gap === c.graceDays + 1 || n.bond < th)) drifting.push({ vid: v.id, name: v.name, lost: n.bond < th });
+    }
+    if (drifting.length) this.emit('friendDecay', { ...(drifting.find(d => d.lost) || drifting[0]), count: drifting.length });
+  }
   jobSchedule(p) {
     const w = this.data.balance.work, J = p?.job ? this.data.people.jobs[p.job.id] : null;
     const start = J?.start ?? w.start, end = J?.end ?? w.end;
     const dur = ((end - start) + 1440) % 1440 || 420;
-    const leave = w.leave ?? 40, wait = w.carpoolWait ?? 60;
+    const leave = w.leave ?? 60, wait = w.carpoolWait ?? 60;
     return { start, end, dur, carStart: (start - leave + 1440) % 1440, wait };
   }
-  jobPay(jobId, level = 1) {
-    const J = this.data.people.jobs[jobId]; if (!J) return 0;
-    if (Array.isArray(J.pay)) return J.pay[Math.max(0, Math.min(J.pay.length - 1, level - 1))];
-    return (J.pay || 200) + (J.raise || 50) * (level - 1);
+  jobRank(jobId, level = 1) { const r = this.data.people.jobs[jobId]?.ranks || []; return r[clamp(Math.floor(level) - 1, 0, r.length - 1)] || null; }
+  jobPay(jobId, level = 1) { return this.jobRank(jobId, level)?.pay ?? 0; }
+  carTier(level = 1) { return Math.max(0, (this.data.balance.work.carRanks || [1]).filter(r => level >= r).length - 1); }
+  carpoolName(p) { return p?.job ? this.data.people.jobs[p.job.id]?.cars?.[this.carTier(p.job.level)] || 'รถรับส่ง' : ''; }
+  // What one full shift takes from each need, at this rank and pace.
+  shiftDrain(p, toneId = p?.workTone) {
+    const w = this.data.balance.work, base = this.data.people.jobs[p?.job?.id]?.drain; if (!base) return null;
+    const mult = (1 + w.drainStep * (p.job.level - 1)) * (w.tones[toneId]?.drain ?? 1);
+    return Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Math.min(w.drainCap, v * mult)]));
   }
+  // Careers in Classic run all week like the 2000 original; Cozy keeps the weekend free. School always keeps its weekend.
+  jobWorkday(day = this.s.day) { const w = this.data.balance.work; return !((this.s.cozyMode ? w.daysOff : w.classicDaysOff) || []).includes(day % 7); }
+  worksToday(p) { const d = this.s.day; return Boolean(p?.job && (p.job.from ?? 1) <= d && this.jobWorkday() && p.offDay !== d); }
   carpoolActive(p) {
-    if (!p?.job || p.away || !this.workday() || p.attendedDay === this.s.day) return false;
+    if (!this.worksToday(p) || p.away || p.attendedDay === this.s.day || (p.paidDayOff && p.paidDayOff <= this.s.day)) return false;
     const sc = this.jobSchedule(p);
     return inWindow(this.s.min, sc.carStart, sc.wait);
   }
   carpoolLeftMin(p) {
-    const sc = p ? this.jobSchedule(p) : { carStart: this.data.balance.work.start - this.data.balance.work.leave, wait: this.data.balance.work.carpoolWait ?? 60 };
+    const sc = this.jobSchedule(p);
     const elapsed = (this.s.min - sc.carStart + 1440) % 1440;
     return Math.max(0, Math.ceil(sc.wait - elapsed));
+  }
+  // Nobody is up and about, and nothing needs the player: time may run faster.
+  quietHouse() {
+    const s = this.s;
+    if (!s.people.length || s.visitor || s.objects.some(o => o.fire || o.baby?.crying) || s.npcs.some(n => !['maid', 'gardener', 'repairman'].includes(n.role))) return false;
+    return s.people.every(p => p.away || (!p.inCrisis && p.cur?.action === 'sleep' && p.cur.phase === 'do' && !p.queue.length && !this.carpoolActive(p) && !this.schoolBusActive(p)));
   }
   billStage() {
     const b = this.s.bills; if (!b || b.amount <= 0) return null;
@@ -911,14 +971,70 @@ export class Sim {
     if (!p?.job) return null;
     const w = this.data.balance.work, J = this.data.people.jobs[p.job.id];
     if (!J || p.job.level >= w.maxLevel) return null;
-    const r = w.reqs?.[p.job.level] || { skill: 0, friends: 0 };
-    const maxF = J.maxFriends ?? 3;
-    const friendsNeed = p.job.level === 1 && maxF <= 2 ? 0 : Math.min(maxF, Math.round((maxF * p.job.level) / Math.max(1, w.maxLevel - 1)));
-    const skill2Need = J.skill2 && p.job.level >= 2 ? Math.max(1, Math.floor(r.skill / 2)) : 0;
-    const skillNow = Math.floor(p.skills[J.skill] || 0), skill2Now = J.skill2 ? Math.floor(p.skills[J.skill2] || 0) : 0;
-    const friendsNow = this.familyFriends(), moodMin = w.promoMood ?? 65, moodNow = Math.round(this.mood(p));
-    const ok = skillNow >= r.skill && (!skill2Need || skill2Now >= skill2Need) && friendsNow >= friendsNeed && moodNow >= moodMin;
-    return { skill: r.skill, skillId: J.skill, skillNow, skill2: skill2Need, skill2Id: J.skill2 || null, skill2Now, friends: friendsNeed, friendsNow, moodMin, moodNow, ok };
+    const next = J.ranks[p.job.level];
+    const skills = J.skills.map((id, i) => ({ id, now: Math.floor(p.skills[id] || 0), need: next.skills[i] || 0 }));
+    const friendsNow = this.familyFriends(), moodMin = p.job.level >= w.highRank ? w.promoMoodHigh : w.promoMood, moodNow = Math.round(p.boardMood ?? this.mood(p));
+    const missing = [...skills.filter(x => x.now < x.need).map(x => ({ kind: 'skill', id: x.id, need: x.need })), ...(friendsNow < next.friends ? [{ kind: 'friends', need: next.friends }] : []), ...(moodNow < moodMin ? [{ kind: 'mood', need: moodMin }] : [])];
+    return { skills, friends: next.friends, friendsNow, moodMin, moodNow, title: next.title, pay: next.pay, bonus: next.bonus, missing, ok: !missing.length };
+  }
+  addPerformance(p, n) { const m = this.data.balance.work.promote; p.job.xp = Math.round(clamp(p.job.xp + n, -m, m)); }
+  promote(p) {
+    const w = this.data.balance.work; if (!p.job || p.job.level >= w.maxLevel) return false;
+    const car = this.carTier(p.job.level);
+    p.job.level++; p.job.xp = 0; p.job.streak = 0; p.job.top = 0; p.missedWork = 0;
+    const r = this.jobRank(p.job.id, p.job.level), newCar = this.carTier(p.job.level) > car ? this.carpoolName(p) : null;
+    if (r.bonus) this.earn(r.bonus, 'promotion');
+    this.stat('promoted');
+    this.emit('promoted', { pid: p.id, level: p.job.level, title: r.title, bonus: r.bonus, pay: r.pay, car: newCar, max: p.job.level >= w.maxLevel });
+    return true;
+  }
+  demote(p, why) {
+    if (!p.job) return false;
+    if (p.job.level <= 1) { this.fire(p, why); return true; }
+    p.job.level--; p.job.streak = 0; p.job.top = 0; p.hopOffer = null; this.addPerformance(p, this.data.balance.work.demotePerf);
+    this.emit('demoted', { pid: p.id, level: p.job.level, title: this.jobTitle(p), why });
+    return true;
+  }
+  fire(p, why) {
+    const title = this.jobTitle(p);
+    p.job = null; p.missedWork = 0; p.workTone = 'normal'; p.hopOffer = null; p.paidDayOff = 0;
+    this.emit('workMissed', { pid: p.id, penalty: 'fired', title, why });
+  }
+  // Head-hunted at the top rank: Classic just moves you, Cozy asks first.
+  careerHop(p) {
+    const w = this.data.balance.work, id = this.data.people.jobs[p.job?.id]?.hopTo; if (!id || !this.data.people.jobs[id]) return false;
+    const [lo, hi] = w.hop.levels, level = lo + Math.floor(this.rand() * (hi - lo + 1));
+    if (this.s.cozyMode) { p.hopOffer = { id, level }; this.emit('hopOffer', { pid: p.id, job: id, level }); return true; }
+    return this.hopTo(p, id, level);
+  }
+  hopTo(p, id, level) {
+    const jobs = this.data.people.jobs, from = jobs[p.job.id].name, bonus = this.data.balance.work.hop.bonus;
+    p.job = newJob(id, level, this.s.day + 1); p.missedWork = 0; p.hopOffer = null;
+    this.earn(bonus, 'hop');
+    this.emit('careerHop', { pid: p.id, from, to: jobs[id].name, job: id, level, title: this.jobTitle(p), bonus });
+    return true;
+  }
+  answerHop(pid, accept) {
+    const p = this.person(pid), o = p?.hopOffer; if (!o || !p.job) return { ok: false, reason: 'ข้อเสนอนี้หมดเวลาแล้ว' };
+    if (accept && p.away) return { ok: false, reason: 'รอกลับบ้านก่อนค่อยตอบรับนะ' };
+    p.hopOffer = null; if (accept) this.hopTo(p, o.id, o.level);
+    return { ok: true };
+  }
+  sickLeave(p) {
+    const w = this.data.balance.work, s = this.s, no = reason => ({ ok: false, reason });
+    if (!p?.job) return no('ยังไม่มีงานให้ลา');
+    if (p.away) return no('ออกไปทำงานแล้ว');
+    if (!this.worksToday(p) || (p.paidDayOff && p.paidDayOff <= s.day)) return no('วันนี้ไม่มีกะอยู่แล้ว');
+    const wait = p.sickLeaveDay ? p.sickLeaveDay + w.sick.every - s.day : 0;
+    if (wait > 0) return no(`ลาได้อีกครั้งใน ${wait} วัน`);
+    if (s.min > this.jobSchedule(p).carStart - w.sick.notice) return no(`ต้องโทรก่อนรถมาอย่างน้อย ${w.sick.notice} นาที`);
+    return { ok: true };
+  }
+  callSick(pid) {
+    const p = this.person(pid), r = this.sickLeave(p); if (!r.ok) return r;
+    p.sickLeaveDay = p.offDay = this.s.day; p.needs.energy = clamp(p.needs.energy + this.data.balance.work.sick.energy);
+    this.emit('sickLeave', { pid: p.id });
+    return { ok: true };
   }
   setWorkTone(pid, tone) {
     const p = this.person(pid), tones = this.data.balance.work.tones || {};
@@ -930,10 +1046,13 @@ export class Sim {
     if (!p || !Object.hasOwn(this.data.people.jobs, jobId)) return { ok: false, reason: 'ไม่พบอาชีพนี้' };
     if (p.away) return { ok: false, reason: 'ออกไปทำงานอยู่ เปลี่ยนงานหลังกลับบ้านนะ' };
     if (p.job?.id === jobId) return { ok: false, reason: 'ทำอาชีพนี้อยู่แล้ว' };
-    if (this.s.classicJobMarket && !this.dailyJobs().includes(jobId)) {
+    if (this.s.classicJobMarket && !this.dailyJobs(p).includes(jobId)) {
       return { ok: false, reason: this.hasComputer() ? 'วันนี้ตำแหน่งนี้ไม่เปิดรับในตลาดงาน' : 'หนังสือพิมพ์วันนี้ไม่มีตำแหน่งนี้ (ซื้อคอมพิวเตอร์เพื่อดูวันละ 3 งาน)' };
     }
-    p.job = { id: jobId, level: 1, xp: 0 }; p.missedWork = 0; p.workTone = 'normal';
+    // the old job ends now and the first shift is tomorrow, so two cars never honk on the same day
+    if (p.cur?.action === 'work') this.stop(p);
+    p.queue = p.queue.filter(q => q.action !== 'work');
+    p.job = newJob(jobId, 1, this.s.day + 1); p.missedWork = 0; p.workTone = 'normal'; p.hopOffer = null; p.paidDayOff = 0;
     this.emit('jobChanged', { pid: p.id, job: jobId, title: this.jobTitle(p) });
     return { ok: true };
   }
@@ -1807,7 +1926,7 @@ export class Sim {
   arrive(p) {
     const c = p.cur, a = this.data.actions[c.action], o = c.obj !== undefined ? this.obj(c.obj) : null;
     c.phase = 'do'; c.t = 0; p.dir = c.face ?? p.dir;
-    if (a.gate) { p.away = true; p.shift = 0; p.attendedDay = this.s.day; p.cur = null; p.queue = []; this.emit('left', { pid: p.id }); return; }
+    if (a.gate) { p.away = true; p.shift = 0; p.attendedDay = this.s.day; p.boardMood = p.job ? this.mood(p) : null; p.cur = null; p.queue = []; this.emit('left', { pid: p.id }); return; }
     if (a.cost) { if (this.s.money < a.cost) { this.stop(p); return; } this.s.money -= a.cost; }
     if (c.action === 'leftover' || c.action === 'share_meal') this.s.leftovers = Math.max(0, this.s.leftovers - 1);
     if (o && (a.on || a.seat)) { p.on = { obj: o.id, slot: c.slot }; p.dir = FRONT[o.rot]; }
@@ -1826,7 +1945,16 @@ export class Sim {
   finish(p) {
     const c = p.cur, a = this.data.actions[c.action], o = c.obj !== undefined ? this.obj(c.obj) : null, s = this.s;
     if (a.stat) this.stat(a.stat);
-    if (a.earn) this.earn(a.earn.base + Math.floor(p.skills[a.earn.skill]) * a.earn.per, c.action);
+    if (a.earn) {
+      let pay = a.earn.base + Math.floor(p.skills[a.earn.skill]) * a.earn.per;
+      if (this.data.balance.freelance?.actions.includes(c.action)) {
+        if (p.freelance?.day !== s.day) p.freelance = { day: s.day, earned: 0 };
+        const left = this.freelanceCap(p) - p.freelance.earned;
+        if (pay >= left && left > 0) this.emit('freelanceCap', { pid: p.id, cap: this.freelanceCap(p) });
+        pay = Math.max(0, Math.min(pay, left)); p.freelance.earned += pay;
+      }
+      if (pay > 0) this.earn(pay, c.action);
+    }
     if (c.action === 'cook') s.leftovers = Math.min(6, s.leftovers + 1);
     if (o && c.action === 'sow') Object.assign(o, { sown: true, grow: 0, wet: 0 });
     if (o && c.action === 'water') o.wet = this.data.balance.grow.wet;
@@ -1887,10 +2015,15 @@ export class Sim {
       if (rugNear && this.rand() < 0.14) this.startFire(o);
     }
     if (c.action === 'call_friend') {
-      const list = Object.keys(s.neighbors || {});
-      if (list.length) {
-        const vid = list[Math.floor(this.rand() * list.length)];
-        s.neighbors[vid].bond = clamp(s.neighbors[vid].bond + 5, -100, 100);
+      // ring the friend who has waited longest, so calling really keeps friendships alive
+      const th = this.data.balance.work.friendBond ?? 50, wait = v => s.day - (s.neighbors[v.id].lastContactDay ?? s.day);
+      const list = (this.data.people.visitors || []).filter(v => s.neighbors[v.id] && !s.neighbors[v.id].married);
+      const close = list.filter(v => s.neighbors[v.id].bond >= th - 15 && wait(v) > 0), from = close.length ? close : list;
+      if (from.length) {
+        const most = Math.max(...from.map(wait)), tied = from.filter(v => wait(v) === most), v = tied[Math.floor(this.rand() * tied.length)], nb = s.neighbors[v.id], was = nb.bond;
+        nb.bond = clamp(was + 5, -100, 100); this.touchNeighbor(v.id);
+        this.emit('called', { pid: p.id, vid: v.id, name: v.name });
+        if (was < th && nb.bond >= th) this.emit('neighborFriend', { vid: v.id, name: v.name });
       }
     }
     if (o && c.action === 'repair') {
@@ -1983,7 +2116,7 @@ export class Sim {
           const jobId = TRAIT_JOB[v.trait] || 'military';
           const spouse = {
             id: newId, name: v.name, trait: v.trait, gender: v.gender || 'n', age: 'adult', personality: normalizePersonality(this.data, v.personality, v.trait), zodiac: v.zodiac || calcZodiac(this.data, normalizePersonality(this.data, v.personality, v.trait)), look: { ...v.look }, outfitSlot: 'everyday', outfits: defaultOutfits(v.look),
-            job: this.s.classicJobMarket ? null : { id: jobId, level: 1, xp: 0 }, workTone: 'normal', missedWork: 0, spouse: p.id,
+            job: this.s.classicJobMarket ? null : newJob(jobId, 1, this.s.day + 1), workTone: 'normal', missedWork: 0, spouse: p.id,
             x: Math.round(v.x), y: Math.round(v.y), dir: v.dir,
             needs: v.needs ? { ...v.needs } : Object.fromEntries(b.needs.map(n => [n.id, 75])),
             skills: Object.fromEntries(Object.keys(b.skills).map(k => [k, 0])),
@@ -2083,6 +2216,7 @@ export class Sim {
       const was = Math.floor(o.grow * 3); o.grow = Math.min(1, o.grow + dt / b.grow.minutes * (o.wet > 0 ? 1 : b.grow.dryRate)); o.wet = Math.max(0, o.wet - dt);
       if (Math.floor(o.grow * 3) !== was) this.emit('grew', { id: o.id });
     }
+    if (s.classicJobMarket && s.paperDay !== s.day && s.min >= (b.jobMarket?.paperMin ?? 480)) { s.paperDay = s.day; if (s.people.some(p => p.age !== 'child' && !p.job)) this.emit('newspaper'); }
     for (const p of s.people) this.live(p, dt);
     this.stepFires(dt);
     this.stepServings(dt);
@@ -2107,7 +2241,7 @@ export class Sim {
     f.dist.forEach((d, k) => { if (d > 1 && d < 9) { const [x, y] = this.grid.xy(k); if (this.indoor(x, y)) spots.push([x, y]); } });
     if (spots.length) { const [tx, ty] = spots[Math.floor(this.rand() * spots.length)]; v.cur = { action: 'walk', phase: 'walk', t: 0, auto: true, path: this.grid.path(f, tx, ty), face: 3 }; }
     const nb = this.s.neighbors[v.vid] || (this.s.neighbors[v.vid] = { bond: 10, visited: 0, married: false });
-    nb.visited++;
+    nb.visited++; this.touchNeighbor(v.vid);
     if (nb.bond >= (this.data.balance.work.friendBond ?? 50)) {
       this.s.leftovers = Math.min(20, this.s.leftovers + 1);
       this.emit('visitorGift', { vid: v.vid, name: v.name });
@@ -2367,6 +2501,7 @@ export class Sim {
     const s = this.s, b = this.data.balance;
     s.bond = clamp(s.bond - b.bondDecay);
     this.emit('day', { day: s.day });
+    this.decayFriends();
     for (const o of s.objects) if (o.baby) {
       o.baby.days = (o.baby.days || 0) + 1;
       if (o.baby.days >= (b.baby?.daysToChild ?? 3)) this.growBaby(o);
@@ -2390,8 +2525,10 @@ export class Sim {
   }
   live(p, dt) {
     const s = this.s, b = this.data.balance, w = b.work, trait = this.data.people.traits[p.trait], act = p.cur?.phase === 'do' ? this.data.actions[p.cur.action] : null;
-    const tone = w.tones?.[p.workTone] || w.tones?.normal || { xp: 1, energy: 1, social: 1, event: 0.45 };
     const per = p.personality || {};
+    // a shift has a fixed price: it is spread over the hours between boarding and the way home
+    let shiftCost = null, shiftGain = null, shiftLen = 1;
+    if (p.away && p.job) { const js = this.jobSchedule(p); shiftLen = Math.max(30, p.shift + ((js.end - s.min + 1440) % 1440)); shiftCost = this.shiftDrain(p); shiftGain = w.tones[p.workTone]?.gain; }
     const pDecay = {
       social: 0.78 + (per.outgoing ?? 5) * 0.05, // 0.78x..1.28x
       energy: 1.22 - (per.active ?? 5) * 0.04,   // 1.22x..0.82x
@@ -2401,11 +2538,10 @@ export class Sim {
       fun: 0.85 + (per.playful ?? 5) * 0.045,    // 0.85x..1.30x
     };
     for (const n of b.needs) {
+      if (shiftCost) { p.needs[n.id] = clamp(p.needs[n.id] + ((shiftGain?.[n.id] || 0) - (shiftCost[n.id] || 0)) / shiftLen * dt); continue; }
       let k = n.decay * (pDecay[n.id] ?? (trait.decay[n.id] ?? 1));
       if (p.away) {
-        k *= w.needDrift[n.id];
-        if (n.id === 'energy') k *= tone.energy ?? 1;
-        if (n.id === 'social') k *= tone.social ?? 1;
+        k *= b.school?.needDrift?.[n.id] ?? 1;
       } else if (act?.rest) k *= 0.45;
       if (act?.gain[n.id] > 0) k = 0;
       p.needs[n.id] = clamp(p.needs[n.id] - k * dt);
@@ -2493,22 +2629,24 @@ export class Sim {
         }
       }
     }
-    if (p.job && this.workday()) {
+    if (p.job && p.attendedDay !== s.day && this.worksToday(p)) {
       const js = this.jobSchedule(p);
       const carActive = inWindow(s.min, js.carStart, js.wait);
       const carEnded = inWindow(s.min, (js.carStart + js.wait) % 1440, 60);
-      if (carActive && p.workedDay !== s.day && p.cur?.action !== 'work') {
+      if (carActive && p.paidDayOff && p.paidDayOff <= s.day) {
+        p.paidDayOff = 0; p.offDay = s.day; this.emit('paidDayOff', { pid: p.id }); this.earn(this.jobPay(p.job.id, p.job.level), 'work');
+      } else if (carActive && p.workedDay !== s.day && p.cur?.action !== 'work') {
         p.workedDay = s.day; if (p.cur) this.stop(p); p.queue.unshift({ action: 'work', auto: false });
+        this.emit('carpool', { pid: p.id, kind: 'arrive', car: this.carpoolName(p) });
+      } else if (carActive && p.cur?.action !== 'work' && p.carWarnDay !== s.day && this.carpoolLeftMin(p) <= w.carpoolWarn) {
+        p.carWarnDay = s.day; this.emit('carpool', { pid: p.id, kind: 'warn', car: this.carpoolName(p) });
       }
-      if (carEnded && p.workedDay === s.day && p.attendedDay !== s.day && p.missedDay !== s.day) {
+      if (carEnded && p.workedDay === s.day && p.missedDay !== s.day) {
         if (p.cur?.action === 'work') this.stop(p);
         p.queue = p.queue.filter(q => q.action !== 'work');
-        p.missedDay = s.day; p.missedWork = (p.missedWork || 0) + 1;
-        if (p.missedWork >= (w.missMax ?? 2)) {
-          const oldTitle = this.jobTitle(p);
-          p.job = null; p.missedWork = 0; p.workTone = 'normal';
-          this.emit('workMissed', { pid: p.id, penalty: 'fired', title: oldTitle });
-        } else this.emit('workMissed', { pid: p.id, penalty: 'warn', count: p.missedWork });
+        p.missedDay = s.day; p.missedWork = (p.missedWork || 0) + 1; p.job.streak = 0;
+        if (p.missedWork >= (w.missMax ?? 2)) this.fire(p, 'missed');
+        else { this.addPerformance(p, w.missPerf); this.emit('workMissed', { pid: p.id, penalty: 'warn', count: p.missedWork }); }
       }
     }
     const c = p.cur;
@@ -2608,23 +2746,25 @@ export class Sim {
       return;
     }
     if (!p.job) { this.emit('home', { pid: p.id, eventChance: 0 }); return; }
-    const w = this.data.balance.work, J = this.data.people.jobs[p.job.id], js = this.jobSchedule(p), tone = w.tones?.[p.workTone] || w.tones?.normal || { xp: 1, event: 0.45 };
-    const full = clamp(shift / js.dur, 0, 1);
+    const w = this.data.balance.work, js = this.jobSchedule(p), tone = w.tones[p.workTone] || w.tones.normal;
+    const full = clamp(shift / js.dur, 0, 1), boardMood = p.boardMood ?? this.mood(p), jobId = p.job.id;
     p.missedWork = 0;
-    const mood = this.mood(p);
-    this.earn(this.jobPay(p.job.id, p.job.level) * full * (0.8 + clamp(mood) / 250), 'work'); this.stat('worked');
-    p.job.xp += (12 + clamp(mood) * 0.2 + p.skills[J.skill] * 4) * full * (tone.xp ?? 1);
-    if (p.job.xp >= w.promote && p.job.level < w.maxLevel) {
+    this.earn(this.jobPay(jobId, p.job.level) * full, 'work'); this.stat('worked');
+    this.addPerformance(p, tone.perf * full);
+    if (tone.slack && this.rand() < w.caughtChance) { this.addPerformance(p, w.caughtPerf); this.emit('caught', { pid: p.id, amount: w.caughtPerf }); }
+    if (tone.slack && boardMood < w.demoteMood) this.demote(p, 'mood');
+    else if (p.job.level < w.maxLevel) {
       const req = this.promoReq(p);
-      if (!req || req.ok) { p.job.xp = 0; p.job.level++; p.missedWork = 0; this.stat('promoted'); this.emit('promoted', { pid: p.id, level: p.job.level, title: this.jobTitle(p) }); }
-      else this.emit('promoBlocked', { pid: p.id, needSkill: req.skillNow < req.skill ? req.skill : 0, skillId: req.skillId, needSkill2: req.skill2 && req.skill2Now < req.skill2 ? req.skill2 : 0, skill2Id: req.skill2Id, needFriends: req.friendsNow < req.friends ? req.friends : 0, needMood: req.moodNow < req.moodMin ? req.moodMin : 0 });
-    } else if (p.job.level >= w.maxLevel && J.hopTo && this.data.people.jobs[J.hopTo] && this.rand() < (w.hopChance ?? 0.15)) {
-      const fromName = J.name, nextId = J.hopTo, nextJob = this.data.people.jobs[nextId];
-      p.job = { id: nextId, level: 3, xp: 0 }; p.missedWork = 0;
-      this.emit('careerHop', { pid: p.id, from: fromName, to: nextJob.name, job: nextId, level: 3, title: this.jobTitle(p) });
+      p.job.streak = req.ok && !tone.slack ? p.job.streak + 1 : 0;
+      if (req.ok && (p.job.xp >= w.promote || (p.job.level >= w.highRank && p.job.streak >= w.fastTrackDays))) this.promote(p);
+      else if (p.job.xp >= w.promote) this.emit('promoBlocked', { pid: p.id, missing: req.missing });
+    } else if (!p.hopOffer) {
+      const spread = w.hop.maxDays - w.hop.minDays + 1;
+      if (!p.job.hopAt) p.job.hopAt = w.hop.minDays + Math.floor(this.rand() * spread);
+      if (++p.job.top >= p.job.hopAt) { p.job.top = 0; p.job.hopAt = 0; if (this.rand() < w.hop.chance) this.careerHop(p); }
     }
-    p.job.xp = Math.min(p.job.xp, w.promote);
-    this.emit('home', { pid: p.id, eventChance: tone.event ?? 0.45 });
+    p.boardMood = null;
+    this.emit('home', { pid: p.id, job: jobId, eventChance: p.job ? tone.event : 0 });
   }
   progress(m) { const s = this.s; return m.stat === 'bond' ? s.bond : m.stat === 'day' ? s.day : m.stat === 'skill' ? Math.max(...s.people.flatMap(p => Object.values(p.skills))) : s.stats[m.stat] || 0; }
   remember() { for (const m of this.data.memories) if (!this.s.memories[m.id] && this.progress(m) >= m.goal) { this.s.memories[m.id] = this.s.day; this.s.money += m.money; this.emit('memory', { id: m.id }); } }

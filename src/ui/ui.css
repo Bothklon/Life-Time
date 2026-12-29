@@ -115,7 +115,7 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .mini-needs .ok { background: var(--teal); } .mini-needs .mid { background: #d69632; } .mini-needs .low { background: var(--bad); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 @media (max-height: 560px) { .goal { display: none; } .stack { display: flex; } }
-@media (max-width: 420px) { #hud { padding-left: 8px; padding-right: 8px; } .bar { gap: 4px; } .tag { flex: 1 1 auto; gap: 4px; padding: 2px 6px; font-size: 14px; } .tag b { font-size: 15px; } .tag.cash svg { width: 16px; height: 16px; } }
+@media (max-width: 420px) { #hud { padding-left: 8px; padding-right: 8px; } .bar { gap: 4px; } .tag { flex: 1 1 auto; gap: 4px; padding: 2px 6px; font-size: 14px; } .tag b { font-size: 15px; } .tag.cash svg { width: 16px; height: 16px; } .chip { grid-template-columns: 34px 1fr 36px; gap: 3px; padding: 5px 4px; } .chip canvas { width: 34px; height: 34px; } .chip svg { width: 36px; height: 36px; } }
 @media (max-width: 380px) { .chip { grid-template-columns: 28px 1fr 36px; gap: 3px; padding: 5px 4px; } .chip canvas { width: 28px; height: 28px; } .chip svg { width: 36px; height: 36px; } }
 .alert-pill.is-baby { background-color: #fae2d0; color: #6b341c; box-shadow: var(--lift), inset 0 0 0 2px #d9825b; }
 .alert-pill.is-spooky { background-color: #282745; color: #c9ebe6; box-shadow: var(--lift), inset 0 0 0 2px #7cbcb5; }
@@ -199,3 +199,15 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .lot-badge.home { background: var(--teal); color: #fff; }
 .npc-roster { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
 .npc-chip { font-size: 14px; line-height: 1.4; padding: 2px 8px; border-radius: 7px; background: #f4ead6; color: var(--ink); border: 1px solid #d9c7a6; }
+/* Career card: rank, performance from -100 to +100, promotion checklist, work pace */
+.alert-pill.is-rush { background-color: var(--gold); color: #3a2600; }
+.career { margin: 8px 0; padding: 10px 12px; background: #fffaf0 var(--grain); border-radius: 8px 11px 7px 10px; box-shadow: var(--lift); }
+.career-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 16px; } .career-top span { flex: none; font-weight: 600; color: var(--teal); }
+.perf { display: grid; grid-template-columns: auto 1fr 44px; align-items: center; gap: 8px; margin: 4px 0; font-size: 14px; } .perf b { text-align: right; font-variant-numeric: tabular-nums; }
+.perf i { position: relative; height: 14px; background: linear-gradient(90deg, transparent calc(50% - 1px), var(--ink) 0 calc(50% + 1px), transparent 0) #dfcfae; border-radius: 6px; overflow: hidden; }
+.perf u { position: absolute; top: 0; bottom: 0; } .perf .pos { left: 50%; background: linear-gradient(90deg, var(--teal), var(--gold)); } .perf .neg { right: 50%; background: var(--bad); }
+.reqs { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; } .req { font-size: 14px; line-height: 1.5; padding: 2px 9px; border-radius: 6px; background: #f1e1c2; color: var(--bad); font-weight: 600; } .req.ok { background: #dcebd8; color: #26593a; }
+.tones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .tones button { font-size: 14px; padding: 4px 8px; }
+.tones [aria-pressed=true], .queue [data-act=tone][aria-pressed=true] { background: var(--teal); color: #fff; }
+.sick { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; line-height: 1.5; margin-top: 4px; } .sick small { display: block; font-size: 14px; font-weight: 400; }
+.hop { margin: 6px 0; padding: 8px 10px; background: #f8e4b4; border-radius: 7px; box-shadow: inset 0 0 0 2px var(--gold); } .hop .row button { flex: 1; }

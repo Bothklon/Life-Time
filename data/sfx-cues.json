@@ -379,6 +379,129 @@
         { "kind": "noise", "color": "pink", "filter": "bandpass", "freq": 1100, "freqEnd": 320, "q": 1.4, "dur": 0.32, "gain": 0.64 },
         { "kind": "tone", "wave": "sine", "freq": 261.63, "freqEnd": 196, "dur": 0.3, "delay": 0.04, "gain": 0.4 }
       ]
+    },
+    "carpool_honk": {
+      "channel": "sfx",
+      "gain": 0.28,
+      "cooldown": 400,
+      "jitter": 0.04,
+      "layers": [
+        { "kind": "tone", "wave": "triangle", "freq": 440, "dur": 0.11, "gain": 0.48 },
+        { "kind": "tone", "wave": "sine", "freq": 554.37, "dur": 0.11, "gain": 0.4 },
+        { "kind": "tone", "wave": "triangle", "freq": 440, "dur": 0.13, "delay": 0.16, "gain": 0.5 },
+        { "kind": "tone", "wave": "sine", "freq": 554.37, "dur": 0.13, "delay": 0.16, "gain": 0.42 }
+      ]
+    },
+    "carpool_urgent": {
+      "channel": "sfx",
+      "gain": 0.3,
+      "cooldown": 400,
+      "jitter": 0.04,
+      "layers": [
+        { "kind": "tone", "wave": "triangle", "freq": 493.88, "dur": 0.085, "gain": 0.5 },
+        { "kind": "tone", "wave": "sine", "freq": 622.25, "dur": 0.085, "gain": 0.42 },
+        { "kind": "tone", "wave": "triangle", "freq": 493.88, "dur": 0.085, "delay": 0.12, "gain": 0.52 },
+        { "kind": "tone", "wave": "sine", "freq": 622.25, "dur": 0.085, "delay": 0.12, "gain": 0.44 },
+        { "kind": "tone", "wave": "triangle", "freq": 493.88, "dur": 0.11, "delay": 0.24, "gain": 0.54 }
+      ]
+    },
+    "milestone_fanfare": {
+      "channel": "sfx",
+      "gain": 0.34,
+      "cooldown": 500,
+      "jitter": 0.04,
+      "layers": [
+        { "kind": "noise", "color": "pink", "filter": "bandpass", "freq": 1300, "freqEnd": 3200, "q": 1.2, "dur": 0.26, "gain": 0.45 },
+        { "kind": "tone", "wave": "triangle", "freq": 523.25, "dur": 0.09, "gain": 0.44 },
+        { "kind": "tone", "wave": "triangle", "freq": 659.25, "dur": 0.09, "delay": 0.075, "gain": 0.46 },
+        { "kind": "tone", "wave": "triangle", "freq": 783.99, "dur": 0.095, "delay": 0.15, "gain": 0.48 },
+        { "kind": "tone", "wave": "triangle", "freq": 1046.5, "dur": 0.11, "delay": 0.225, "gain": 0.52 },
+        { "kind": "tone", "wave": "sine", "freq": 1318.51, "dur": 0.26, "delay": 0.31, "gain": 0.54 }
+      ]
+    },
+    "demote_slide": {
+      "channel": "sfx",
+      "gain": 0.28,
+      "cooldown": 350,
+      "jitter": 0.05,
+      "layers": [
+        { "kind": "noise", "color": "pink", "filter": "bandpass", "freq": 900, "freqEnd": 420, "q": 1.5, "dur": 0.22, "gain": 0.45 },
+        { "kind": "tone", "wave": "triangle", "freq": 440, "dur": 0.09, "gain": 0.46 },
+        { "kind": "tone", "wave": "triangle", "freq": 392, "dur": 0.09, "delay": 0.095, "gain": 0.44 },
+        { "kind": "tone", "wave": "sine", "freq": 329.63, "freqEnd": 293.66, "dur": 0.18, "delay": 0.19, "gain": 0.46 }
+      ]
+    },
+    "fired_thud": {
+      "channel": "sfx",
+      "gain": 0.3,
+      "cooldown": 450,
+      "jitter": 0.05,
+      "layers": [
+        { "kind": "tone", "wave": "sine", "freq": 140, "freqEnd": 58, "dur": 0.11, "gain": 0.65 },
+        { "kind": "noise", "color": "pink", "filter": "bandpass", "freq": 820, "q": 1.6, "dur": 0.12, "delay": 0.02, "gain": 0.58 },
+        { "kind": "tone", "wave": "triangle", "freq": 293.66, "dur": 0.13, "delay": 0.09, "gain": 0.48 },
+        { "kind": "tone", "wave": "sine", "freq": 220, "freqEnd": 196, "dur": 0.22, "delay": 0.22, "gain": 0.5 }
+      ]
+    },
+    "phone_boss": {
+      "channel": "sfx",
+      "gain": 0.28,
+      "cooldown": 400,
+      "jitter": 0.04,
+      "layers": [
+        { "kind": "tone", "wave": "triangle", "freq": 740, "dur": 0.06, "gain": 0.48 },
+        { "kind": "tone", "wave": "triangle", "freq": 880, "dur": 0.06, "delay": 0.065, "gain": 0.48 },
+        { "kind": "tone", "wave": "triangle", "freq": 740, "dur": 0.06, "delay": 0.13, "gain": 0.48 },
+        { "kind": "tone", "wave": "triangle", "freq": 880, "dur": 0.06, "delay": 0.195, "gain": 0.48 },
+        { "kind": "tone", "wave": "sine", "freq": 311.13, "dur": 0.12, "delay": 0.27, "gain": 0.4 }
+      ]
+    },
+    "phone_dial": {
+      "channel": "ui",
+      "gain": 0.24,
+      "cooldown": 250,
+      "jitter": 0.05,
+      "layers": [
+        { "kind": "tone", "wave": "sine", "freq": 697, "dur": 0.045, "gain": 0.36 },
+        { "kind": "tone", "wave": "sine", "freq": 770, "dur": 0.045, "delay": 0.06, "gain": 0.36 },
+        { "kind": "tone", "wave": "sine", "freq": 523.25, "dur": 0.08, "delay": 0.13, "gain": 0.4 },
+        { "kind": "tone", "wave": "sine", "freq": 659.25, "dur": 0.11, "delay": 0.2, "gain": 0.42 }
+      ]
+    },
+    "career_hop_chime": {
+      "channel": "sfx",
+      "gain": 0.3,
+      "cooldown": 400,
+      "jitter": 0.05,
+      "layers": [
+        { "kind": "noise", "color": "pink", "filter": "bandpass", "freq": 850, "freqEnd": 2400, "q": 1.3, "dur": 0.19, "gain": 0.55 },
+        { "kind": "tone", "wave": "triangle", "freq": 440, "dur": 0.08, "delay": 0.04, "gain": 0.42 },
+        { "kind": "tone", "wave": "triangle", "freq": 554.37, "dur": 0.085, "delay": 0.11, "gain": 0.44 },
+        { "kind": "tone", "wave": "triangle", "freq": 659.25, "dur": 0.09, "delay": 0.18, "gain": 0.46 },
+        { "kind": "tone", "wave": "sine", "freq": 880, "dur": 0.18, "delay": 0.25, "gain": 0.5 }
+      ]
+    },
+    "paper_deliver": {
+      "channel": "foley",
+      "gain": 0.26,
+      "cooldown": 250,
+      "jitter": 0.08,
+      "layers": [
+        { "kind": "tone", "wave": "sine", "freq": 165, "freqEnd": 95, "dur": 0.055, "gain": 0.52 },
+        { "kind": "noise", "color": "pink", "filter": "bandpass", "freq": 1350, "freqEnd": 850, "q": 1.7, "dur": 0.085, "delay": 0.015, "gain": 0.68 }
+      ]
+    },
+    "stamp_hired": {
+      "channel": "foley",
+      "gain": 0.3,
+      "cooldown": 250,
+      "jitter": 0.06,
+      "layers": [
+        { "kind": "tone", "wave": "sine", "freq": 155, "freqEnd": 76, "dur": 0.065, "gain": 0.6 },
+        { "kind": "noise", "color": "pink", "filter": "bandpass", "freq": 1080, "q": 1.7, "dur": 0.075, "delay": 0.015, "gain": 0.6 },
+        { "kind": "tone", "wave": "triangle", "freq": 659.25, "dur": 0.085, "delay": 0.07, "gain": 0.42 },
+        { "kind": "tone", "wave": "sine", "freq": 880, "dur": 0.14, "delay": 0.14, "gain": 0.46 }
+      ]
     }
   }
 }

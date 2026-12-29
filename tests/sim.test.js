@@ -25,7 +25,7 @@ test('cooking costs money, leaves a portion and feeds', () => {
   assert.equal(s.s.stats.cooked, 1); assert.ok(s.s.money <= m - 20 + 60); assert.ok(p.needs.hunger > 60);
 });
 test('two people talk and the bond grows', () => { const s = make(3); s.s.day = 6; const b = s.s.bond; s.order(0, 'chat', { person: 1 }); s.advance(50); assert.ok(s.s.bond > b); });
-test('work pays and brings them home', () => { const s = make(4); s.advance(300); assert.ok(s.person(0).away); const m = s.s.money; s.advance(240); assert.ok(!s.person(0).away); assert.ok(s.s.money > m); });
+test('work pays and brings them home', () => { const s = make(4); s.advance(300); assert.ok(!s.person(0).away, 'day 1 is free: the first shift is tomorrow'); s.advance(1440); assert.ok(s.person(0).away); const m = s.s.money; s.advance(240); assert.ok(!s.person(0).away); assert.ok(s.s.money > m); });
 test('buy, move, sell and refusals', () => {
   const s = make(5); s.s.money = 1000;
   assert.equal(s.buy('plot', 3, 6, 0).ok, false); assert.equal(s.buy('chair', 7, 5, 0).ok, false); assert.equal(s.buy('chair', 20, 5, 0).ok, false);
@@ -165,28 +165,29 @@ test('broken event preserves e.type === "broken" and itemType', () => {
 });
 test('career: promotion requirements, work tones, job switching, and missed work penalty', () => {
   const s = make(41), p = s.person(0);
-  // Lv 2->3 requires skill 2 + secondary skill 1 + 1 family friend
-  p.job = { id: 'military', level: 2, xp: 95 }; p.skills.body = 1;
+  // Rank 3 -> 4 in business needs charisma 3, wit 1 and one family friend
+  p.job = { id: 'business', level: 3, xp: 95 }; p.skills.charisma = 1;
+  Object.assign(p.needs, { hunger: 90, energy: 90, clean: 90, bladder: 90, fun: 90, social: 90 });
   assert.equal(s.promoReq(p).ok, false);
   p.away = true; p.shift = 360; s.comeHome(p);
-  assert.equal(p.job.level, 2); // blocked
-  assert.ok(s.drain().some(e => e.type === 'promoBlocked'));
+  assert.equal(p.job.level, 3); // blocked
+  assert.deepEqual(s.drain().find(e => e.type === 'promoBlocked').missing.map(m => m.kind), ['skill', 'skill', 'friends']);
   // meet both skills and family friend requirement
-  p.skills.body = 2.5; p.skills.craft = 1.5; s.s.neighbors.mali.bond = 55;
+  p.skills.charisma = 3.2; p.skills.wit = 1.5; s.s.neighbors.mali.bond = 55;
   assert.equal(s.promoReq(p).ok, true);
   p.away = true; p.shift = 360; s.comeHome(p);
-  assert.equal(p.job.level, 3);
-  assert.equal(s.jobTitle(p), data.people.jobs.military.ranks[2]);
+  assert.equal(p.job.level, 4);
+  assert.equal(s.jobTitle(p), data.people.jobs.business.ranks[3].title);
   // changeJob resets to level 1
-  assert.equal(s.changeJob(0, 'business').ok, true);
-  assert.equal(p.job.id, 'business'); assert.equal(p.job.level, 1);
+  assert.equal(s.changeJob(0, 'xtreme').ok, true);
+  assert.equal(p.job.id, 'xtreme'); assert.equal(p.job.level, 1);
   // work tone affects social recovery
   assert.equal(s.setWorkTone(0, 'chat').ok, true);
-  p.away = true; p.needs.social = 40; s.advance(60);
-  assert.ok(p.needs.social > 40);
+  p.away = true; p.needs.fun = 40; s.s.min = 700; s.advance(60);
+  assert.ok(p.needs.fun > 40);
   // missed work warning then penalty
   const s2 = make(42), p2 = s2.person(0);
-  s2.s.day = 1; s2.s.min = 505; s2.advance(0.5); // queues work before reaching gate
+  p2.job.from = 1; s2.s.day = 1; s2.s.min = 505; s2.advance(0.5); // queues work before reaching gate
   s2.cancel(0, -1); p2.queue = []; // skip work
   s2.s.min = 565; s2.advance(5);
   assert.equal(p2.missedWork, 1);
@@ -231,14 +232,14 @@ test('sims 1 career: mood check on promotion, 1-hour carpool, and fired after 2 
   Object.assign(p.needs, { hunger: 25, energy: 25, clean: 25, bladder: 25, fun: 25, social: 25 });
   p.away = true; p.shift = 360; s.comeHome(p);
   assert.equal(p.job.level, 1);
-  assert.ok(s.drain().some(e => e.type === 'promoBlocked' && e.needMood > 0));
+  assert.ok(s.drain().some(e => e.type === 'promoBlocked' && e.missing.some(m => m.kind === 'mood')));
   // high mood promotes
   Object.assign(p.needs, { hunger: 90, energy: 90, clean: 90, bladder: 90, fun: 90, social: 90 });
   p.away = true; p.shift = 360; s.comeHome(p);
   assert.equal(p.job.level, 2);
   // 2 consecutive missed workdays -> fired
   const s2 = make(52), p2 = s2.person(0);
-  s2.s.day = 1; s2.s.min = 505; s2.advance(0.5);
+  p2.job.from = 1; s2.s.day = 1; s2.s.min = 505; s2.advance(0.5);
   assert.equal(s2.carpoolActive(p2), true);
   s2.cancel(0, -1); p2.queue = [];
   s2.s.min = 565; s2.advance(1);
@@ -509,9 +510,9 @@ test('10 Sims 1 careers: inverse pay curve, 4h Science shift, overnight Medicine
   assert.equal(Object.keys(data.people.jobs).length, 10);
   // Inverse pay curve: Entertainment starts lowest (100) & ends highest (1400); Military starts highest (250) & ends lowest (650)
   assert.equal(s.jobPay('entertainment', 1), 100);
-  assert.equal(s.jobPay('entertainment', 5), 1400);
+  assert.equal(s.jobPay('entertainment', 10), 1400);
   assert.equal(s.jobPay('military', 1), 250);
-  assert.equal(s.jobPay('military', 5), 650);
+  assert.equal(s.jobPay('military', 10), 650);
   // Science works only 4 hours (10:00 - 14:00 = 240 min)
   p.job = { id: 'science', level: 1, xp: 0 };
   assert.equal(s.jobSchedule(p).dur, 240);
@@ -522,19 +523,20 @@ test('10 Sims 1 careers: inverse pay curve, 4h Science shift, overnight Medicine
   assert.equal(s.carpoolActive(p), true);
   p.away = true; p.shift = 415; s.s.min = 238; s.advance(5); // crosses 04:00 -> comes home!
   assert.equal(p.away, false);
-  // Politics requires all 4 neighbors at Lv4->5
-  p.job = { id: 'politics', level: 4, xp: 95 };
-  assert.equal(s.promoReq(p).friends, 4);
-  // Career Hopping at Lv5 transfers to Lv3 of hopTo (military -> law)
-  p.job = { id: 'military', level: 5, xp: 0 };
+  // Politics is the career of friends: the top seat needs 7
+  p.job = { id: 'politics', level: 9, xp: 95 };
+  assert.equal(s.promoReq(p).friends, 7);
+  // Career Hopping at rank 10 transfers to rank 4-5 of hopTo (military -> law); Classic does not ask
+  s.applyPreset('classic');
+  p.job = { id: 'military', level: 10, xp: 0, top: 0, hopAt: 0 };
   let hopped = false;
-  for (let i = 0; i < 40 && !hopped; i++) {
+  for (let i = 0; i < 400 && !hopped; i++) {
     p.away = true; p.shift = 360; s.comeHome(p);
     if (s.drain().some(e => e.type === 'careerHop')) hopped = true;
   }
   assert.equal(hopped, true);
   assert.equal(p.job.id, 'law');
-  assert.equal(p.job.level, 3);
+  assert.ok([4, 5].includes(p.job.level));
 });
 test('save migration v6 to v7 maps legacy starter job IDs cleanly and backs up v6', () => {
   const mem = new Map();
@@ -545,7 +547,7 @@ test('save migration v6 to v7 maps legacy starter job IDs cleanly and backs up v
   const loaded = store.load();
   assert.ok(loaded);
   assert.equal(loaded.people[0].job.id, 'military');
-  assert.equal(loaded.people[0].job.level, 3);
+  assert.equal(loaded.people[0].job.level, 5, 'old rank 3 of 5 lands on rank 5 of 10');
   assert.ok(mem.has('papercut:life-time:backup-v6'));
 });
 
@@ -697,8 +699,8 @@ test('phase B: body and charisma skills train via mirror/gym_bench and feed 10 c
   sim.advance(90);
   assert.ok(p.skills.body > 0, 'workout should train body');
   // Verify 10 careers use body/charisma
-  assert.equal(data.people.jobs.athlete.skill, 'body');
-  assert.equal(data.people.jobs.politics.skill, 'charisma');
+  assert.equal(data.people.jobs.athlete.skills[0], 'body');
+  assert.equal(data.people.jobs.politics.skills[0], 'charisma');
 });
 
 test('phase B: military school removes child on consecutive F grades in classic mode and warns in cozy mode', () => {

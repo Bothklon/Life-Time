@@ -103,15 +103,17 @@ export function createPaperAudio({
   const updateAmbientNode = () => {
     if (!ctx || !ambientNode) return;
     const preset = ambientPresets[state.period] || ambientPresets.day;
-    const speedScale = state.speed === 0 ? 0.25 : 1;
+    const speedScale = state.speed === 0 ? 0.25 : state.speed >= 6 ? 0.55 : 1;
+    const freqScale = state.speed >= 6 ? 1.15 : 1;
     const t = ctx.currentTime || 0;
     const g = (state.muted || state.hidden) ? 0.0001 : clamp(preset.gain * speedScale, 0.0001, 0.4);
+    const f = clamp(preset.freq * freqScale, 120, 4000);
     if (ambientNode.filter.frequency.setTargetAtTime) {
-      ambientNode.filter.frequency.setTargetAtTime(preset.freq, t, 0.35);
+      ambientNode.filter.frequency.setTargetAtTime(f, t, 0.35);
       ambientNode.filter.Q.setTargetAtTime(preset.q, t, 0.35);
       ambientNode.gain.gain.setTargetAtTime(g, t, 0.35);
     } else {
-      ambientNode.filter.frequency.value = preset.freq;
+      ambientNode.filter.frequency.value = f;
       ambientNode.filter.Q.value = preset.q;
       ambientNode.gain.gain.value = g;
     }
