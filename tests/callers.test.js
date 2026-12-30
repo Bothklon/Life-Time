@@ -79,8 +79,8 @@ test('a prank call costs 100 to 150', () => {
 test('burglar without an alarm can still be caught by a phone call: the loot comes home with 500', () => {
   const s = make(12, 60); s.s.people.forEach(p => { p.needs.energy = 5; }); const n = s.s.objects.length; assert.equal(s.spawnBurglar(), true);
   const a = run(s, 90, got('burglarStole')); assert.ok(has(a, 'burglarStole')); assert.equal(s.s.objects.length, n - 1); assert.equal(s.callEmergency('police').real, true);
-  const ev = run(s, 90, e => got('burglarCaught')(e) || got('burglarGone')(e)), e = has(ev, 'burglarCaught');
-  if (e) { assert.ok(has(ev, 'policeFight')); assert.equal(e.reward, 500); assert.ok(e.returned); assert.equal(s.s.objects.length, n); } else assert.ok(has(ev, 'burglarGone').item);
+  const cash = s.s.money, ev = run(s, 90, e => got('burglarCaught')(e) || got('burglarGone')(e)), e = has(ev, 'burglarCaught');
+  if (e) { assert.ok(has(ev, 'policeFight')); assert.equal(e.reward, 500); assert.ok(e.returned); assert.ok(s.s.objects.length === n || s.s.money > cash + 500, 'back in its place, or its price if somebody stands there'); } else assert.ok(has(ev, 'burglarGone').item);
   run(s, 90); assert.equal(s.s.npcs.length, 0);
 });
 test('Reaper: 20 real seconds, plead wins at 30, plead fails or time runs out leaves a stone', () => {

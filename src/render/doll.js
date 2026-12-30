@@ -22,6 +22,7 @@ export const lookKey = l =>
   Object.keys(P.looks).map(k => l[k] ?? 0).join(',') +
   (l.npcRole ? `|${l.npcRole}` : '') +
   (l.child ? '|kid' : '') +
+  (l.elder ? '|old' : '') +
   (l.swim ? '|swim' : '') +
   (l.partySwim ? '|ps' : '');
 
@@ -266,8 +267,12 @@ export const DOLL_MOODS = ['normal', 'happy', 'sad', 'angry'];
 export const CHILD_PROPORTION = { bodyScale: .78, headScale: 1.2, leg: [1.02, .62], arm: [.98, .72], body: [.94, .76] };
 export const JOINTS = { hip: { x: 4, y: -16 }, arm: { x: 8.5, y: -33 }, head: { y: -48 }, hand: 14 };
 export const CHILD_JOINTS = { hip: { x: 3.8, y: -10 }, arm: { x: 7.8, y: -23.6 }, head: { y: -37 }, hand: 10 };
-export const jointsOf = look => (look?.child ? CHILD_JOINTS : JOINTS);
-export const lookOf = p => (p?.age === 'child' ? { ...p.look, child: true } : p?.look); // what to draw for this person, at this age
+// Elders stand a little lower, with the head sunk between the shoulders.
+export const ELDER_PROPORTION = { bodyScale: .95, headScale: 1 };
+export const ELDER_JOINTS = { ...JOINTS, head: { y: -45.5 } };
+export const proportionOf = look => (look?.child ? CHILD_PROPORTION : look?.elder ? ELDER_PROPORTION : { bodyScale: 1, headScale: 1 });
+export const jointsOf = look => (look?.child ? CHILD_JOINTS : look?.elder ? ELDER_JOINTS : JOINTS);
+export const lookOf = p => (p?.age === 'child' ? { ...p.look, child: true } : p?.age === 'elder' ? { ...p.look, elder: true } : p?.look); // what to draw for this person, at this age
 export function moodForDoll(p, moodScore = 60) {
   if (!p) return 'normal';
   const act = p.cur?.action;
@@ -323,9 +328,15 @@ function drawMouth(g, kind, mood, lip) {
   line(g, MOUTH[kind], lip, 1.35);
 }
 function drawFace(g, look, skin, hair, mood, asleep) {
-  const n = faceOf(look), k = n % 3, kid = !!look.child, low = kid ? 1 : 0, blush = mix(skin, '#e8574f', .5), lip = '#8a2f3a', brow = mix(hair, INKY, .5);
+  const n = faceOf(look), k = n % 3, kid = !!look.child, low = kid ? 1 : 0, blush = mix(skin, '#e8574f', .5), lip = '#8a2f3a', old = !!look.elder, brow = mix(hair, INKY, old ? .22 : .5);
   const eyes = pick(look, 'eyes'), mouth = pick(look, 'mouth'), tint = pick(look, 'eyeColor');
   g.save(); g.globalAlpha = mood === 'sad' ? .55 : 1; for (const a of kid ? [-8, 9] : [-7.4, 8.2]) dot(g, a, 6.2 + low * 1.3, kid ? 3.2 : 2.7, blush, mood === 'sad' ? .5 : .85, kid ? 2.8 : 2.5); g.restore(); // cheeks are two little paper discs
+  if (old) { // folds in the paper: forehead, crow's feet, smile lines
+    const fold = mix(skin, '#5a2a24', .5);
+    line(g, 'M-4.6 -5.6Q1.4 -6.8 7.6 -5.7', fold, .75, .6);
+    line(g, 'M-8.4 2.2L-10.2 1.3M-8.3 3.4L-10.3 3.7M10.4 2.1L11.7 1.3M10.3 3.3L11.7 3.6', fold, .8, .75);
+    line(g, 'M-1.9 6.4Q-3.5 8 -3 10.2M7.5 6.2Q9 7.8 8.4 10', fold, .95, .8);
+  }
   if (kid) line(g, 'M2.3 5.9Q2.9 6.4 3.5 5.9', mix(skin, '#7a2f22', .5), .9);
   else line(g, ['M1.8 4.4Q2.8 5.2 3.6 4.5', 'M2.8 3Q4 4.6 2.6 5', 'M2 4.8H3.4'][(n >> 1) % 3], mix(skin, '#7a2f22', .5), 1);
   if (asleep) { g.save(); g.translate(0, low); line(g, 'M-6.6 2.4Q-4.2 5 -1.8 2.6M4.4 2.6Q6.8 5 9 2.2M-6 3.6l-1 .9M8.4 3.5l1 .9', INKY, 1.15); line(g, 'M1.6 9Q2.8 9.8 4 9', lip, 1.1); g.restore(); return; }
@@ -334,7 +345,7 @@ function drawFace(g, look, skin, hair, mood, asleep) {
   else { for (const a of [-4, 6.8]) { dot(g, a, 2.3, 1.45, INKY, 1, k === 1 ? 1.6 : 1.95); dot(g, a + .45, 1.5, .45, '#fff8ee'); }
     if ((n >> 1) & 1) line(g, 'M-5.4 1.2L-6.8 .3M8.2 1L9.6 .1', INKY, .95); }
   g.save(); if (eyes === 'big' || eyes === 'lash') g.translate(0, -1.1); // room for tall eyes
-  line(g, { happy: 'M-6.4 -2.4Q-4 -4 -1.8 -2.9M4.6 -3Q7 -4 9 -2.4', sad: 'M-6.8 -.9L-2 -3M5 -3L9.6 -.9', angry: 'M-7 -3L-1.4 -.5M4.4 -.5L9.8 -3' }[mood] || 'M-6.2 -2.1Q-4 -3 -2.2 -2.4M5 -2.5Q7 -3 8.8 -2.1', brow, (mood === 'angry' ? 1.6 : 1.05) * (kid ? .85 : 1)); g.restore();
+  line(g, { happy: 'M-6.4 -2.4Q-4 -4 -1.8 -2.9M4.6 -3Q7 -4 9 -2.4', sad: 'M-6.8 -.9L-2 -3M5 -3L9.6 -.9', angry: 'M-7 -3L-1.4 -.5M4.4 -.5L9.8 -3' }[mood] || 'M-6.2 -2.1Q-4 -3 -2.2 -2.4M5 -2.5Q7 -3 8.8 -2.1', brow, (mood === 'angry' ? 1.6 : old ? 1.5 : 1.05) * (kid ? .85 : 1)); g.restore();
   g.save(); if (kid) { g.translate(.6, 2.4); g.scale(.8, .86); }
   if (mouth) drawMouth(g, mouth, mood, lip);
   else if (mood === 'happy') { g.fillStyle = lip; g.fill(new Path2D('M-.6 7.6Q2.8 8.4 6 7.4Q5.4 11.6 2.8 11.6Q0 11.6 -.6 7.6Z')); dot(g, 2.8, 10.6, 1.4, '#f08a86', 1, .8); }
@@ -870,7 +881,13 @@ export const ACTION_PROP = {
 };
 export const propForAction = actionId => ACTION_PROP[actionId] || null;
 
+export const CANE = 'cane'; // an elder's walking stick: not tied to an action, it comes along when they walk
 const PROP_ART = {
+  cane: g => {
+    line(g, 'M.4 18L.4 -2C.4 -6.4 -5.6 -6.4 -5.4 -2.4', '#4d2f22', 2.9);
+    line(g, 'M.4 17.4L.4 -2C.4 -5.8 -5 -5.8 -5.2 -2.4', '#a86f42', 1.7);
+    line(g, 'M-.9 17.8H1.7', '#2b1d2e', 1.8);
+  },
   plate: g => {
     cut(g, oval(0, 1, 7.5, 4.2), '#fff8ee', { depth: 1.2, rim: .9, wash: .15 });
     cut(g, oval(0, .5, 5.2, 2.7), '#f2dec0', { depth: 0, rim: .4, wash: .15 });
@@ -910,22 +927,23 @@ const PROP_ART = {
   },
 };
 
-export const bakeProp = id => bakeCanvas(24, 24, g => {
-  g.translate(12, 12);
+export const bakeProp = id => bakeCanvas(24, id === CANE ? 44 : 24, g => {
+  g.translate(12, id === CANE ? 22 : 12);
   (PROP_ART[id] || PROP_ART.plate)(g);
 }, 3);
 
 // Whole doll on a plain canvas (creator, wardrobe, portraits). Feet at 0,0.
 export function drawDoll(g, look, { back = false } = {}) {
-  const J = jointsOf(look), hs = look.child ? CHILD_PROPORTION.headScale : 1;
+  const J = jointsOf(look), { bodyScale: bs, headScale: hs } = proportionOf(look);
   const put = (x, y, fn, r = 0, s = 1) => { g.save(); g.translate(x, y); g.rotate(r); g.scale(s, s); fn(); g.restore(); };
-  g.save(); if (look.child) g.scale(CHILD_PROPORTION.bodyScale, CHILD_PROPORTION.bodyScale); // same ruler as an adult, so a child really stands shorter
+  g.save(); g.scale(bs, bs); // same ruler for all ages, so a child really stands shorter
   for (const q of [-1, 1]) put(q * J.hip.x, J.hip.y, () => slim(g, look, 'leg'));
   if (!back) put(0, J.head.y, () => bigHead(g, look, { layer: 'back' }), 0, hs); // hair hangs behind arms and body
   put(-J.arm.x, J.arm.y, () => slim(g, look, 'arm'), .34);
   put(0, J.hip.y + 1, () => body(g, look, back));
   put(J.arm.x, J.arm.y, () => slim(g, look, 'arm'), -.34);
   put(0, J.head.y, () => bigHead(g, look, { back, layer: back ? '' : 'front' }), 0, hs);
+  if (look.elder) put((back ? -1 : 1) * (J.arm.x + 5.5), J.arm.y + J.hand + 1, () => PROP_ART.cane(g));
   g.restore();
 }
 

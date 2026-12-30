@@ -49,7 +49,7 @@ test('walkers: 2-4 a day between 08:00 and 20:00, cross the pavement in 45-60 mi
   for (let t = 0; t < 900; t += 2) { s.advance(2); for (const p of s.s.people) fill(p); for (const e of s.drain()) if (e.type === 'walkBy') { n++; assert.ok(s.s.min >= 480 && s.s.min <= 1290); } max = Math.max(max, s.s.guests.length + s.s.people.length); }
   assert.ok(n >= 1 && n <= 4, `walkers ${n}`); assert.ok(max <= 8);
   const w = make(10); quiet(w); w.s.min = 700; startWalk(w, 'mali'); let t = 0; const xs = new Set();
-  while (w.s.guests.length && t < 120) { w.advance(1); t++; if (w.s.guests[0]) { xs.add(Math.round(w.s.guests[0].x)); assert.ok(!w.indoor(Math.round(w.s.guests[0].x), Math.round(w.s.guests[0].y))); } }
+  while (w.s.guests.length && t < 120) { w.advance(.25); t += .25; if (w.s.guests[0]) { xs.add(Math.round(w.s.guests[0].x)); assert.ok(!w.indoor(Math.round(w.s.guests[0].x), Math.round(w.s.guests[0].y))); } }
   assert.ok(t >= 40 && t <= 66, `crossed in ${t}`); assert.ok(xs.has(0) && xs.has(10));
 });
 test('walkers: go out and say hello, then ask them in', () => {

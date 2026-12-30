@@ -137,15 +137,14 @@ test('stage 2 rewards: locked before claim, free first piece, zero-sell anti-exp
   assert.equal(s.ownsCloth('hat', data.people.looks.hat.indexOf('crown')), true);
   assert.equal(s.ownsPartySwim(), true);
 });
-test('day 100 legacy event fires once and legacyStats summarises family', () => {
+test('no day limit: day 100 stops nothing, the story of the house can be read any day', () => {
   const s = make(); s.s.day = 100; s.s.goals.n.income = 55000; G.evaluate(s);
-  assert.equal(of(s, 'legacyReady').length, 1);
-  G.evaluate(s);
   assert.equal(of(s, 'legacyReady').length, 0);
   const st = G.legacyStats(s, false);
   assert.equal(st.days, 100); assert.equal(st.earned, 55000); assert.equal(st.over, false); assert.ok(st.title.length > 0);
   const over = G.legacyStats(s, true); assert.equal(over.over, true);
-  assert.equal(again(s).s.goals.legacyShown, true);
+  s.s.day = 1500; for (let i = 0; i < 4; i++) { s.s.day++; s.newDay(); } G.evaluate(s);
+  assert.equal(again(s).s.day, 1504); assert.equal(G.legacyStats(s).days, 1504);
 });
 test('4-mode wardrobe and export/import save round-trip safely', () => {
   const s = make(); s.s.day = 18; s.s.money = 4321; s.s.familyName = 'บ้านทดสอบ';

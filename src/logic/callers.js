@@ -4,7 +4,15 @@ import { cell, headcount } from './guests.js';
 
 export const STAFF = ['maid', 'gardener', 'repairman'];
 export const STAIN_KINDS = ['pee', 'water', 'ash', 'leaf', 'news'];
-export const CAUSES = ['starve', 'fire', 'drown', 'shock'];
+export const CAUSES = ['starve', 'fire', 'drown', 'shock', 'age'];
+// Someone who left in old age rests in peace: only the other ones walk at midnight.
+export const restless = o => o.type === 'tombstone' && o.memorialCause !== 'age';
+export const haunting = s => s.memorials.filter(m => m.cause !== 'age');
+/** a line in the family book and a stone in the yard */
+export function remembered(sim, name, cause) {
+  const s = sim.s; s.memorials.push({ name, day: s.day, cause }); if (s.memorials.length > 20) s.memorials.shift();
+  sim.spawnTombstone(name, s.day, cause);
+}
 const RESCUE = ['police', 'firefighter'];
 const WASH_FIRST = ['toilet', 'toilet_deluxe', 'shower', 'shower_deluxe', 'bathtub', 'bathtub_deluxe', 'stove', 'stove_deluxe', 'counter', 'counter_marble'];
 const ELECTRIC = /^(tv_|computer|fridge|stereo|arcade|piano_|dishwasher|microwave|lamp|jukebox)/;
@@ -333,8 +341,8 @@ export const pleadOdds = sim => { const c = cfg(sim, 'crisis'), hasFate = sim.s.
 export function grimTakes(sim, n) {
   const s = sim.s, p = sim.person(n.targetPid), adults = s.people.filter(x => x.age !== 'child').length;
   if (p?.inCrisis && adults > 1) {
-    const { name } = p, cause = n.cause || 'starve'; s.memorials.push({ name, day: s.day, cause }); if (s.memorials.length > 20) s.memorials.shift();
-    sim.removePerson(p.id); sim.spawnTombstone(name, s.day, cause); sim.emit('grimTook', { name, day: s.day, cause });
+    const { name } = p, cause = n.cause || 'starve';
+    sim.removePerson(p.id); remembered(sim, name, cause); sim.emit('grimTook', { name, day: s.day, cause });
   } else if (p) { p.inCrisis = false; p.needs.hunger = 45; p.needs.energy = 45; p.crisisMin = 0; }
   sendOut(sim, n);
 }
@@ -395,7 +403,7 @@ function callIn(sim, dt) {
   if (!full && within(s.min, bg.startMin ?? 0, bg.endMin ?? 240) && (s.burglarDay || 0) < s.day && s.people.length && s.people.every(p => p.away || asleep(p))) {
     s.burglarDay = s.day; if (sim.rand() < (bg.chance ?? 0.08)) sim.spawnBurglar();
   }
-  if (!full && within(s.min, gh.startMin ?? 0, gh.endMin ?? 240) && s.ghostDay !== s.day && !here('ghost') && (s.memorials.length || s.objects.some(o => o.type === 'tombstone'))) {
+  if (!full && within(s.min, gh.startMin ?? 0, gh.endMin ?? 240) && s.ghostDay !== s.day && !here('ghost') && (haunting(s).length || s.objects.some(restless))) {
     s.ghostDay = s.day; if (sim.rand() < (gh.chance ?? 0.35)) sim.spawnGhost();
   }
   if (within(s.min, qk.prankStartMin ?? 1320, qk.prankEndMin ?? 180) && s.prankDay !== s.day && s.day >= 2 && s.people.some(p => !p.away) && !here('burglar')) {

@@ -1,4 +1,4 @@
-// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 30 สถานการณ์ ทีละ 4 ภาพหน้าจอเก็บใน shots/
+// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 32 สถานการณ์ ทีละ 4 ภาพหน้าจอเก็บใน shots/
 import { mkdirSync, readFileSync } from 'node:fs';
 import { serve } from './serve.mjs';
 import { open, sleep } from './browser.mjs';
@@ -37,7 +37,16 @@ async function run(name, opt, url, play) {
       await J(`(()=>{const e=document.querySelector('#nm');e.value='${nm}';e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
       await press('[data-act=cTab][data-k=traits]');
       ok('ไม่มีช่องเลือกงานตั้งต้นตอนสร้างตัวละคร', await J('!document.querySelector("[data-act=job]")'));
-      if (sex === 'f') await audit('นิสัย25แต้ม');
+      if (sex === 'f') {
+        const zod = () => J('[document.querySelector(".zodiac-stamp b").textContent,document.querySelector(".zodiac-strip [aria-pressed=true]").dataset.k].join()');
+        await press('[data-act=cZodiac][data-k=leo]'); const z0 = await zod(), pts = () => J('document.querySelectorAll(".pips .on").length'), n0 = await pts();
+        for (const k of await J('[...new Set([...document.querySelectorAll("[data-act=cAxis]")].map(e=>e.dataset.k))]')) for (let i = 0; i < 3; i++) await J(`document.querySelector('[data-act=cAxis][data-k=${k}][data-d="-1"]:not([disabled])')?.click()`);
+        const n1 = await pts(); await press('[data-act=cAxis][data-d="1"]:not([disabled])');
+        ok('ปรับแต้มนิสัยแล้วราศีอยู่ที่เดิม', z0.endsWith(',leo') && await zod() === z0 && n1 < n0, [z0, await zod(), n0, n1].join('|'));
+        await audit('นิสัย25แต้ม'); await shot('zodiac');
+        await press('[data-act=cTab][data-k=look]'); await press('[data-act=cAge][data-k=elder]'); ok('เลือกวัยชราได้', await J('document.querySelector("[data-act=cAge][aria-pressed=true]").dataset.k') === 'elder');
+        await audit('เลือกวัย3แบบ'); await shot('ages'); await press('[data-act=cAge][data-k=adult]'); await press('[data-act=cTab][data-k=traits]');
+      }
       await press('.foot [data-act=cBack]');
     }
     ok('ได้สมาชิกตามที่สร้าง', await J('[...document.querySelectorAll(".fam-card b")].map(e=>e.textContent).join()') === 'เอวา,เจมส์'); await audit('ครอบครัวที่สร้างเอง'); await shot('family-made');
@@ -173,6 +182,25 @@ async function pages({ press, audit, shot }) { for (const p of ['settings', 'boo
 const night = async ({ J, shot, press }) => { await J('life.sim.advance((1300-life.sim.s.min+1440)%1440)'); await sleep(1500); await shot('night'); };
 
 // การ์ดอาชีพ ปุ่มจังหวะงาน ลาป่วย ข้อเสนอย้ายสาย ป้ายรถ และการเร่งเวลาบ้านว่าง
+// วัย: นาฬิกา อายุ เด็กโตเป็นผู้ใหญ่ เข้าวัยชรา จากไปตามวัย และสวิตช์ในตั้งค่า
+async function ages({ b, J, ok, press, audit, shot }) {
+  await press('[data-v="0"]');
+  await J('(()=>{const s=life.sim,g=s.s;g.nextVisitDay=99;Object.assign(g.life,{wagon:"done",day:99,dropDay:99,callDay:99,calls:[],drop:null});g.guests.length=0;g.npcs.length=0;g.burglarDay=g.ghostDay=g.prankDay=99;g.min=660;for(const p of g.people){p.auto=false;p.queue.length=0;s.stop(p);for(const k in p.needs)p.needs[k]=88}})()');
+  await press('[data-v="1"]'); const m0 = await J('[life.sim.s.min,performance.now()]'); await sleep(4000); const m1 = await J('[life.sim.s.min,performance.now()]'), rate = (m1[0] - m0[0]) / (m1[1] - m0[1]) * 1000; await press('[data-v="0"]');
+  ok('ความเร็ว 1x: 1 วินาทีเท่ากับ 1 นาทีในเกม', rate > .8 && rate < 1.08, rate.toFixed(2));
+  const card = () => J('document.querySelector(".milestone-card")?.textContent||""'), day = () => J('life.sim.s.day++;life.sim.newDay()');
+  await J('(()=>{const [a,c]=life.sim.s.people;a.age="child";a.years=17;a.school={gradeXp:55,homeworkDone:false,missedSchool:0,fStreak:0};c.years=59})()'); await sleep(400);
+  await press('[data-act=who][aria-pressed=true]'); await sleep(300); await press('#tray [data-act=profTab][data-id=me]'); await sleep(300); ok('เห็นอายุและวันที่จะโต', /17 ปี.*โตเป็นผู้ใหญ่ใน1 วัน/.test(await J('document.querySelector("#tray .facts").textContent'))); await audit('อายุในหน้าข้อมูล'); await shot('child'); await press('#tray [data-act=close]');
+  await day(); await sleep(700); ok('การ์ดโตเป็นผู้ใหญ่', /โตเป็นผู้ใหญ่แล้ว/.test(await card())); await audit('การ์ดโตเป็นผู้ใหญ่'); await shot('grown');
+  await press('.milestone-card'); await sleep(300); ok('ข่าวชีวิตวันเดียวกันรอคิวกัน', /เข้าสู่วัยชรา/.test(await card()), await card()); await press('.milestone-card'); await sleep(200); ok('อ่านครบแล้วการ์ดปิด', await J('document.querySelector("#milestone").hidden'));
+  await J('(()=>{const c=life.sim.s.people[1];c.years=c.lifespan-4})()'); await day(); await sleep(700); ok('บอกล่วงหน้า 3 วัน', /อีก 3 วัน/.test(await card())); await audit('การ์ดบอกล่วงหน้า'); await shot('soon'); await press('.milestone-card');
+  await press('#hud [data-act=settings]'); await press('[data-act=setTab][data-id=rules]'); await sleep(200); await J('document.querySelector("[data-act=oldAge]").scrollIntoView({block:"center"})'); ok('สวิตช์จากไปตามวัยเปิดอยู่', await J('life.sim.s.oldAge')); await audit('ตั้งค่าจากไปตามวัย'); await shot('switch');
+  await press('[data-act=oldAge]'); ok('ปิดได้', await J('!life.sim.s.oldAge&&!life.sim.s.people[1].farewellDay')); await press('[data-act=oldAge]'); await press('dialog [data-act=shut]'); await sleep(200);
+  for (let i = 0; i < 4; i++) { await day(); await sleep(350); if (i < 3 && await card()) await press('.milestone-card'); } await sleep(500);
+  ok('จากไปอย่างสงบ เหลือคนที่โตแล้ว และมีป้ายในสวน', await J('life.sim.s.people.length===1&&life.sim.s.people[0].age==="adult"&&life.sim.s.objects.some(o=>o.memorialCause==="age")') && /ลาก่อน/.test(await card()), await card()); await audit('การ์ดจากลา'); await shot('bye'); await press('.milestone-card');
+  await J('(()=>{const p=life.sim.s.people[0];life.sim.becomeElder(p);p.years=90})()'); for (let i = 0; i < 6; i++) await day(); await sleep(300); ok('ผู้ใหญ่คนสุดท้ายยังอยู่กับบ้าน', await J('life.sim.s.people.length===1'));
+  await J('life.save()'); await b.send('Page.reload'); await sleep(500); await b.until('window.ready', 20000); await press('[data-act=resume]'); await sleep(300); ok('โหลดใหม่แล้วอายุยังอยู่', await J('life.sim.s.people[0].years') === 96, String(await J('life.sim.s.people[0].years')));
+}
 async function career({ openTab, b, J, ok, press, hit, audit, shot }) {
   await press('[data-v="0"]');
   await J(`(()=>{const s=life.sim,p=s.person(0);s.s.objects.forEach(o=>{o.broken=false});p.queue.length=0;p.cur=null;p.job={id:'medicine',level:5,xp:-40,from:1,streak:0,top:0,hopAt:0};s.s.day=8;s.s.min=600;p.hopOffer=null})()`);
@@ -427,10 +455,12 @@ async function polish({ openTab, b, J, ok, press, audit, shot }) {
   await audit('ตู้เสื้อผ้าชุดว่ายน้ำ'); await shot('swim');
   await press('[data-act=wSwimStyle][data-v="1"]'); await press('[data-act=wSave]'); await sleep(250);
   ok('ใส่ชุดว่ายน้ำลายพิเศษได้', await J('life.sim.person(0).outfitSlot==="swim"&&life.sim.person(0).look.partySwim===true'));
-  // 6. หน้าสรุปตำนาน 100 วัน
-  await J('life.sim.s.day=100;life.sim.s.goals.n.income=68450;life.sim.goalDirty=true');
+  // 6. วันที่ 100 ไม่มีหน้าจบเด้งขึ้นมา เรื่องเล่าของบ้านเปิดเองจากสมุด
+  await J('life.sim.s.day=100;life.sim.s.goals.n.income=68450;life.sim.goalDirty=true'); await sleep(900);
+  ok('ถึงวันที่ 100 เล่นต่อได้เลย ไม่มีหน้าเด้ง', await J('!document.querySelector("dialog").open'));
+  await press('[data-act=book]'); await press('[data-act=bookTab][data-id=memories]'); await press('[data-act=openLegacy]');
   await b.until('Boolean(document.querySelector(".g-legacy"))', 4000);
-  await audit('สรุปตำนาน100วัน'); await shot('legacy');
+  await audit('เรื่องเล่าของบ้าน'); await shot('legacy');
   await press('[data-act=shut]');
 }
 
@@ -838,6 +868,8 @@ const n = await Promise.all([
   run1('gpu390', {}, u(''), async t => { await t.audit('หน้าแรก'); await t.shot('title'); await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await living(t); await camera(t); await pages(t); await night(t); }),
   run1('gl360', { w: 360, h: 640 }, u('&renderer=webgl'), async t => { await t.movein(); t.ok('ใช้ WebGL', await t.J('life.scene.kind') === 'webgl', await t.J('life.scene.kind')); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await living(t); await resume(t); }),
   run1('calm390', { h: 700, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await build(t); await resume(t); await night(t); }),
+  run1('ages390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await ages(t); }),
+  run1('ages360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await ages(t); }),
   run1('career390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await career(t); }),
   run1('goals390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await goals(t); }),
   run1('goals360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein('lot_empty'); await goalBuild(t); await goals(t); }),

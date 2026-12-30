@@ -1942,7 +1942,6 @@ test('heavy-save stress test: 14x12 full estate, 100+ objects, 4 people, day 100
     sim.s.goals.tier = data.goals.tiers.length;
     sim.s.goals.acts = Object.keys(data.actions);
     sim.s.goals.talked = data.people.visitors.map(v => v.id);
-    sim.s.goals.legacyShown = true;
     for (const k of Object.keys(sim.s.goals.n)) sim.s.goals.n[k] = 42;
     for (const k of Object.keys(sim.s.goals.hold)) sim.s.goals.hold[k] = 100;
 

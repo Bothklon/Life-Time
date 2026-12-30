@@ -74,7 +74,7 @@ export const pinWindow = g => `<div class="g-win"><p>${esc(g.hint)}</p><div clas
 
 // stats = { family, tier, title, days, earned, worth, job, friend, goals, total, over }.
 export const legacy = s => `<div class="g-legacy${s.over ? ' is-over' : ''}"><div class="g-hero">${tierBadge(s.tier, 104)}</div>
-  <h2>${s.over ? 'เรื่องเล่าของบ้านนี้' : 'ครบ 100 วันแล้ว'}</h2><p>${String(s.family || '').startsWith('บ้าน') ? esc(s.family) : `บ้าน${esc(s.family)}`} · ${TIERS[s.tier - 1]}</p>${s.title ? `<span class="g-epithet">${esc(s.title)}</span>` : ''}
+  <h2>เรื่องเล่าของบ้านนี้</h2><p>${String(s.family || '').startsWith('บ้าน') ? esc(s.family) : `บ้าน${esc(s.family)}`} · ${TIERS[s.tier - 1]}</p>${s.title ? `<span class="g-epithet">${esc(s.title)}</span>` : ''}
   <dl><div><dt>${icon('clock', 18)}อยู่ด้วยกันมา</dt><dd>${n(s.days)} วัน</dd></div><div><dt>${icon('coin', 18)}เงินที่หาได้ทั้งหมด</dt><dd>${n(s.earned)} บ.</dd></div><div><dt>${icon('home', 18)}มูลค่าสุทธิครอบครัว</dt><dd>${n(s.worth ?? 0)} บ.</dd></div><div><dt>${icon('bag', 18)}อาชีพสูงสุด</dt><dd>${esc(s.job)}</dd></div><div><dt>${icon('heart', 18)}เพื่อนบ้านที่สนิทสุด</dt><dd>${esc(s.friend)}</dd></div><div><dt>${icon('star', 18)}เป้าหมายที่พิชิต</dt><dd>${s.goals}/${s.total} ข้อ</dd></div></dl>
   ${s.over ? '' : '<button class="main" data-act="shut">เล่นบ้านนี้ต่อ</button>'}<button class="${s.over ? 'main' : ''}" data-act="legacyNew">เริ่มครอบครัวใหม่ในย่านเดิม</button></div>`;
 

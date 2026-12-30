@@ -14,7 +14,7 @@ const path = sim => sim.data.goals.onboarding[sim.s.goals.first.path];
 
 export const newGoals = (kind = 'built') => ({
   n: zeros(COUNTS), hold: zeros(HOLDS), acts: [], talked: [], done: {}, claimed: {}, pin: null, hidden: false,
-  first: { path: kind, step: 0, skipped: false }, tier: 1, party: null, meal: null, retro: false, legacyShown: false,
+  first: { path: kind, step: 0, skipped: false }, tier: 1, party: null, meal: null, retro: false,
 });
 
 // Repairs the goal part of a save file. idOf maps old furniture ids to the new ones.
@@ -32,7 +32,7 @@ export function sanitizeGoals(data, raw, idOf = id => id) {
     if (g.done[d.id] && raw.claimed?.[d.id]) g.claimed[d.id] = Math.max(1, whole(raw.claimed[d.id], 1e6));
   }
   g.pin = data.goals.goals.some(d => d.id === raw.pin) && !g.claimed[raw.pin] ? raw.pin : null;
-  g.hidden = Boolean(raw.hidden); g.retro = Boolean(raw.retro); g.legacyShown = Boolean(raw.legacyShown);
+  g.hidden = Boolean(raw.hidden); g.retro = Boolean(raw.retro);
   g.first.step = whole(raw.first?.step, data.goals.onboarding[g.first.path].steps.length); g.first.skipped = Boolean(raw.first?.skipped);
   g.tier = Math.max(1, whole(raw.tier, data.goals.tiers.length));
   if (raw.party && typeof raw.party === 'object') g.party = { left: whole(raw.party.left, data.goals.party.minutes), sum: whole(raw.party.sum), cnt: whole(raw.party.cnt) };
@@ -232,7 +232,6 @@ export function evaluate(sim) {
     g.tier++;
   }
   if (g.tier > was) sim.emit('tierUp', { tier: g.tier, name: G.tiers[g.tier - 1].name });
-  if (s.day >= 100 && !g.legacyShown) { g.legacyShown = true; sim.emit('legacyReady', { day: s.day }); }
   if (!g.pin || g.claimed[g.pin]) g.pin = suggest(sim, memo);
   sim.goalDirty = false;
 }

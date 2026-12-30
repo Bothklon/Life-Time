@@ -9,7 +9,7 @@ import { attachHostBridge, createSafeBackend, reportLoading, shouldCheckVersion 
 import { shouldStep } from '../../core/fx/puppet.js';
 import { footprint } from '../../core/iso/project.js';
 import P from '../people-data.js';
-import { calcZodiac, exportSaveData, freshState, MAX_IMPORT_BYTES, MIGRATIONS, normalizePersonality, OUTFIT_KEYS, parseImportSave, PERSONALITY_AXES, sanitize, Sim, toSave, VERSION } from '../logic/sim.js';
+import { ageOf, AGES, calcZodiac, exportSaveData, freshState, greyHair, MAX_IMPORT_BYTES, MIGRATIONS, normalizePersonality, OUTFIT_KEYS, parseImportSave, PERSONALITY_AXES, sanitize, Sim, startYears, toSave, VERSION } from '../logic/sim.js';
 import { drawModel, frame } from '../render/kit.js';
 import { model, MODELS } from '../render/furniture.js';
 import { lookKey, lookOf as dollLook, portrait } from '../render/doll.js';
@@ -33,7 +33,7 @@ import { applyFamilies, createFamilyCodec, familiesMeta, readFamilies } from '..
 import { cloudButton, createCloudPanel } from './cloud-ui.js';
 import { albumDetailHtml, albumGalleryHtml } from './album-ui.js';
 
-const APP_VERSION = '0.8.27';
+const APP_VERSION = '0.8.29';
 
 const $ = id => document.getElementById(id), hud = $('hud'), dock = $('dock'), tray = $('tray'), sheet = $('sheet'), boot = $('boot'), titleEl = $('title'), saveFile = $('saveFile'), milestoneEl = $('milestone');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), baht = n => Math.round(n).toLocaleString('en-US');
@@ -211,6 +211,9 @@ async function main() {
   function toast(text, bad, lv = 0) { if (lv && (crisis ? lv > 1 : lv > 2 && milestoneEl && !milestoneEl.hidden)) return; const now = performance.now(); if (lv > 1 && now < answerUntil) return void setTimeout(() => toast(text, bad, lv), answerUntil - now); answerUntil = lv ? 0 : now + 1500; const box = $('toast'); const d = document.createElement('div'); d.textContent = nb(text); d.lv = lv; d.at = now; if (bad) d.className = 'bad'; box.append(d); while (box.children.length > 1) box.firstChild.remove(); setTimeout(() => d.remove(), 2600); }
   // Danger begins: what was on screen steps aside, only news of the danger itself stays.
   function hushToasts() { const now = performance.now(); for (const d of [...$('toast').children]) if (d.lv !== 1 || now - d.at > 600) d.remove(); answerUntil = 0; }
+  // Life news may fall on the same morning (a birthday and a goodbye): those cards wait for each other.
+  let cardLine = [];
+  const nextMilestone = () => { hideMilestone(); const c = cardLine.shift(); if (c) showMilestone(c); };
   function hideMilestone() {
     clearTimeout(milestoneTimer);
     if (milestoneEl) { milestoneEl.hidden = true; milestoneEl.innerHTML = ''; }
@@ -221,17 +224,17 @@ async function main() {
     if (milestoneEl) milestoneEl.style.top = `${top}px`;
     $('toast').style.top = `${top + card}px`;
   }
-  function showMilestone({ iconId = 'sparkle', title: heading, body = '', tag = '' } = {}) {
+  function showMilestone({ iconId = 'sparkle', title: heading, body = '', tag = '', wait = false } = {}) {
     if (!milestoneEl || !playing || build || sheet.open) return;
     if (crisis) { heldCard = { iconId, title: heading, body, tag }; return; } // good news waits until the danger is over
+    if (wait && !milestoneEl.hidden) { cardLine.push({ iconId, title: heading, body, tag }); return; }
     clearTimeout(milestoneTimer);
     milestoneEl.innerHTML = `<button class="milestone-card" type="button" data-act="dismissMilestone" aria-label="ปิดป้ายฉลอง"><span class="milestone-tape" aria-hidden="true"></span><span class="milestone-ic">${icon(iconId, 22)}</span><span class="milestone-body"><b>${esc(heading)}</b>${body ? `<small>${esc(body)}</small>` : ''}${tag ? `<span class="milestone-tag">${esc(tag)}</span>` : ''}</span></button>`;
     milestoneEl.hidden = false;
     $('toast').replaceChildren(); // the card tells the same news
     placeNews();
-    milestoneTimer = setTimeout(hideMilestone, 4200);
+    milestoneTimer = setTimeout(nextMilestone, 4200);
   }
-  milestoneEl?.addEventListener('click', hideMilestone);
   function clearCashDelta() { clearTimeout(cashTimer); cashEl?.remove(); cashEl = null; $('app').classList.remove('has-cash'); }
   function popCashDelta(delta) {
     if (!delta) return;
@@ -455,7 +458,7 @@ async function main() {
     const gradeCls = grade === 'A' ? 'g-a' : grade === 'F' ? 'g-f' : 'g-c';
     const lifeNote = isChild ? `โรงเรียน: เกรด ${grade} · การบ้านวันนี้${p.school?.homeworkDone ? 'เสร็จแล้ว ✓' : 'ยังไม่ทำ (แตะโต๊ะกินข้าว)'}` : 'ยังไม่มีงานประจำ แตะตู้จดหมายหน้าบ้าน (หนังสือพิมพ์) หรือคอมพ์เพื่อสมัครงาน';
     const spouseName = p.spouse !== null && p.spouse !== undefined ? sim.person(p.spouse)?.name : '';
-    const zInfo = data.people.zodiacs?.[p.zodiac];
+    const zInfo = data.people.zodiacs?.[p.zodiac], toNext = sim.daysToNextAge(p);
     const room = sim.roomScoreAt(p.x, p.y), low = [...data.balance.needs].sort((a, b) => p.needs[a.id] - p.needs[b.id])[0], TIP = { hunger: 'แตะตู้เย็นหรือเตาเพื่อกินข้าว', energy: 'แตะเตียงให้นอนพัก', clean: 'แตะฝักบัวหรืออ่างให้อาบน้ำ', bladder: 'แตะชักโครกด่วน', fun: 'แตะทีวีหรือของเล่นสนุก', social: 'แตะคนในบ้านหรือเพื่อนบ้านเพื่อคุย' };
     const TABS = [['now', 'สถานะ', 'heart'], ['work', isChild ? 'เรียน & ทักษะ' : 'งาน & ทักษะ', isChild ? 'school' : 'bag'], ['me', 'ตัวตน', 'star']];
     const body = {
@@ -464,7 +467,7 @@ async function main() {
         <div class="facts"><div><span>อารมณ์</span><b>${sim.moodName(p)}</b></div><div><span>ความสวยห้อง</span><b>${room}% (+${Math.round((room / 100) * (data.balance.roomScore?.moodBonus ?? 12))})</b></div></div>`,
       work: () => `${J ? hopCard(p) : ''}${J ? careerCard(p) : `<p class="note">${esc(lifeNote)}</p>`}
         <h3 class="sub-h">ทักษะ</h3><div class="facts">${Object.entries(data.balance.skills).map(([k, n]) => `<div><span>${n}</span><b>${Math.floor(p.skills[k])}</b></div>`).join('')}</div>`,
-      me: () => `<div class="facts"><div><span>ราศี</span><b>${esc(zInfo?.name || 'เมษ')}</b></div><div><span>ครอบครัว</span><b>${data.goals.tiers[sim.s.goals.tier - 1].name}</b></div><div><span>เพื่อนสนิท</span><b>${sim.familyFriends()} คน</b></div>${spouseName ? `<div><span>คู่สมรส</span><b>${esc(spouseName)} ♥</b></div>` : ''}<div><span>${sim.bondName()}</span><b>${Math.round(sim.s.bond)}</b></div></div>
+      me: () => `<div class="facts"><div><span>อายุ</span><b>${p.years} ปี · ${data.people.ages[p.age].name}</b></div>${toNext === null ? '' : `<div><span>${p.age === 'child' ? 'โตเป็นผู้ใหญ่ใน' : 'เข้าวัยชราใน'}</span><b>${toNext} วัน</b></div>`}<div><span>ราศี</span><b>${esc(zInfo?.name || 'เมษ')}</b></div><div><span>ครอบครัว</span><b>${data.goals.tiers[sim.s.goals.tier - 1].name}</b></div><div><span>เพื่อนสนิท</span><b>${sim.familyFriends()} คน</b></div>${spouseName ? `<div><span>คู่สมรส</span><b>${esc(spouseName)} ♥</b></div>` : ''}<div><span>${sim.bondName()}</span><b>${Math.round(sim.s.bond)}</b></div></div>
         <h3 class="sub-h">นิสัย</h3><div class="trait-list">${(data.people.personalityAxes || []).map(ax => { const v = p.personality?.[ax.id] ?? 5; return `<div class="trait"><span>${esc(ax.name)}</span><i role="img" aria-label="${v} จาก 10">${Array.from({ length: 10 }, (_, i) => `<u${i < v ? ' class="on"' : ''}></u>`).join('')}</i></div>`; }).join('')}</div>`,
     };
     showTray(`<div class="head"><h2>${esc(p.name)} · ${sim.moodName(p)}</h2>${isChild ? `<span class="grade-badge ${gradeCls}">เกรด ${grade}</span>` : ''}<button class="fit" data-act="wardrobe">${icon('hanger', 18)}<span>แต่งตัว</span></button><button class="sq" data-act="close" aria-label="ปิด">${icon('close')}</button></div>
@@ -639,7 +642,7 @@ async function main() {
       const zName = zods[m.zodiac]?.name || 'เมษ';
       const nb = live ? (sim.s.neighbors?.[m.id] || { bond: 10 }) : null;
       const tier = live ? sim.relTier(nb.bond) : null;
-      return `<span class="npc-chip"><b>${esc(m.name)}</b>${m.age === 'child' ? ' (เด็ก)' : ''} · ราศี${esc(zName)}${live ? ` · ${tier.badge ? `${tier.badge} ` : ''}${esc(tier.name)} (${Math.round(nb.bond)})` : ''}</span>`;
+      return `<span class="npc-chip"><b>${esc(m.name)}</b>${m.age && m.age !== 'adult' ? ` (${data.people.ages[m.age].name})` : ''} · ราศี${esc(zName)}${live ? ` · ${tier.badge ? `${tier.badge} ` : ''}${esc(tier.name)} (${Math.round(nb.bond)})` : ''}</span>`;
     });
     return `<div class="npc-roster">${chips.slice(0, 3).join('')}</div>${chips.length > 3 ? `<details class="npc-more"><summary>ดูสมาชิกบ้านนี้ (${chips.length} คน)</summary><div class="npc-roster">${chips.slice(3).join('')}</div></details>` : ''}`;
   }
@@ -791,7 +794,7 @@ async function main() {
   }
 
   // ---- pages ----
-  const open = (html, map = false) => { hideMilestone(); mapOpen = map; sheet.innerHTML = `<div class="page">${nb(html)}</div>`; if (!sheet.open) sheet.showModal(); syncMusic(); };
+  const open = (html, map = false) => { cardLine = []; hideMilestone(); mapOpen = map; sheet.innerHTML = `<div class="page">${nb(html)}</div>`; if (!sheet.open) sheet.showModal(); syncMusic(); };
   sheet.addEventListener('close', () => { if (sheet.open) return; /* closed and opened again at once */ mapOpen = false; if (closet && !opts.hints?.closet) { opts.hints = { ...opts.hints, closet: 1 }; saveOpts(); } closet = null; syncMusic(); });
   const head = t => `<div class="head"><h2>${t}</h2><button class="sq" data-act="shut" aria-label="ปิด">${icon('close')}</button></div>`;
   const faces = (box, people, full) => [...box.querySelectorAll('canvas')].forEach((c, i) => portrait(c, dollLook(people[i]), full));
@@ -808,7 +811,7 @@ async function main() {
   }
   function leave() { // back to the title. Save first: see safely()
     if (build) { build = null; scene.build(false); }
-    closeTray(); hideMilestone(); clearCashDelta(); playing = false; cur = -1; token = null; saveBad = false; activeEvent = null; closet = null; alertsOpen = false; lastCash = null;
+    closeTray(); cardLine = []; hideMilestone(); clearCashDelta(); playing = false; cur = -1; token = null; saveBad = false; activeEvent = null; closet = null; alertsOpen = false; lastCash = null;
     title();
   }
   function start(slot, state) { // every way into a house goes through here
@@ -894,7 +897,12 @@ async function main() {
   const FACE_PARTS = [['face', 'โครงหน้า'], ['eyes', 'ดวงตา'], ['mouth', 'ปาก']];
   const facePanel = (look, act) => FACE_PARTS.map(([k, name]) => `<fieldset class="face-set"><legend>${name}</legend><div class="tabs face-strip" data-swatch-k="${k}">${labelsOf(k).map((label, i) => `<button data-act="${act}" data-k="${k}" data-i="${i}" aria-pressed="${(look[k] ?? 0) === i}"><canvas data-ft="${k}:${i}"></canvas><span>${esc(label)}</span></button>`).join('')}</div></fieldset>`).join('') + swatchRow('eyeColor', 'สีตา', look.eyeColor ?? 0, act) + swatchRow('skin', 'สีผิว', look.skin ?? 0, act);
   function paintFaces(look) { for (const c of sheet.querySelectorAll('canvas[data-ft]')) { const [k, i] = c.dataset.ft.split(':'); portrait(c, { ...look, hat: 0, [k]: +i }, false, { zoom: 1.12 }); } }
-  function paintAges(p) { for (const c of sheet.querySelectorAll('canvas[data-age]')) portrait(c, dollLook({ look: p.look, age: c.dataset.age }), true); }
+  function paintAges(p) { for (const c of sheet.querySelectorAll('canvas[data-age]')) portrait(c, dollLook({ look: agedLook(p, c.dataset.age), age: c.dataset.age }), true); }
+  // Going grey keeps the old hair colour in the draft, so a tap back to adult brings it back.
+  const agedLook = (p, age) => (age === 'elder' ? { ...p.look, hairColor: greyHair(data, p.look.hairColor) } : p.age === 'elder' && p.youngHair !== undefined ? { ...p.look, hairColor: p.youngHair } : p.look);
+  // The zodiac belongs to the person: worked out once for someone new, then only the player changes it. Points never do.
+  const zodiacOf = r => (data.people.zodiacs?.[r.zodiac] ? r.zodiac : (r.zodiac = calcZodiac(data, r.personality)));
+  const LIFE = data.balance.life, AGE = data.people.ages, ageName = r => AGE[r.age]?.name || AGE.adult.name;
   const CTABS = [
     { id: 'face', name: 'ใบหน้า' },
     { id: 'hair', name: 'ทรงผม', color: 'hairColor', colorName: 'สีผม' },
@@ -915,8 +923,8 @@ async function main() {
         <fieldset><legend>โหมดการเล่น</legend>${modeCards('cPreset', draft.preset === 'classic' ? 'classic' : 'cozy')}</fieldset>
         <fieldset><legend>สมาชิกในบ้าน (${draft.list.length}/${maxPeople} คน)</legend>
           <div class="fam-list">${draft.list.map((r, i) => {
-            const zId = calcZodiac(data, r.personality), zName = zods[zId]?.name || 'เมษ';
-            return `<div class="fam-card"><canvas data-fam="${i}" width="48" height="48"></canvas><div><b>${esc(r.name) || `สมาชิก ${i + 1}`}</b><small>${r.age === 'child' ? 'เด็ก' : 'ผู้ใหญ่'} · ราศี${esc(zName)}</small></div><div class="fam-acts"><button data-act="cEdit" data-i="${i}">แก้ไข</button><button class="sq" data-act="cDel" data-i="${i}" aria-label="ลบสมาชิก">${icon('trash', 18)}</button></div></div>`;
+            const zId = zodiacOf(r), zName = zods[zId]?.name || 'เมษ';
+            return `<div class="fam-card"><canvas data-fam="${i}" width="48" height="48"></canvas><div><b>${esc(r.name) || `สมาชิก ${i + 1}`}</b><small>${ageName(r)} · ราศี${esc(zName)}</small></div><div class="fam-acts"><button data-act="cEdit" data-i="${i}">แก้ไข</button><button class="sq" data-act="cDel" data-i="${i}" aria-label="ลบสมาชิก">${icon('trash', 18)}</button></div></div>`;
           }).join('')}</div>
           ${draft.list.length ? '' : '<p class="note fam-empty">ยังไม่มีใครในบ้าน สร้างคนแรกได้เลย ตั้งชื่อ แต่งตัว และเลือกนิสัยเอง</p>'}
           ${draft.list.length < maxPeople ? `<button class="${draft.list.length ? '' : 'main'}" style="width:100%;margin-top:8px" data-act="cAdd">${icon('plus', 18)} ${draft.list.length ? 'เพิ่มสมาชิก' : 'สร้างสมาชิกคนแรก'}</button>` : ''}
@@ -958,7 +966,7 @@ async function main() {
     const p = draft.list[draft.i], L = data.people.looks;
     p.personality = normalizePersonality(data, p.personality, p.trait);
     const usedPts = PERSONALITY_AXES.reduce((a, k) => a + (p.personality[k] ?? 0), 0), leftPts = Math.max(0, maxPts - usedPts);
-    const zId = calcZodiac(data, p.personality), zInfo = zods[zId] || { name: 'เมษ', note: '' };
+    const zId = zodiacOf(p), zInfo = zods[zId] || { name: 'เมษ', note: '' };
     const heads = data.people.headPresets || [], bodies = data.people.bodyPresets || [];
     const hi = p.headIdx ?? presetMatch(p.look, heads, ['hair', 'hairColor', 'hat']);
     const bi = p.bodyIdx ?? presetMatch(p.look, bodies, ['top', 'topColor', 'bottom', 'bottomColor']);
@@ -972,7 +980,8 @@ async function main() {
     const cPickerHtml = ct.id === 'face' ? '' : fashionPickerHtml({ key: ct.id, title: ct.name, visIdx: cIdx, allCount: cAll.length, curVal: p.look[ct.id], expanded: Boolean(draft.expand), stepAct: 'cStep', pickAct: 'look', toggleAct: 'cExpand', freeMode: true });
     const tabHtml = draft.tab === 'traits'
       ? `<div class="zodiac-stamp">${icon(zId, 28)}<div><b>ราศี${esc(zInfo.name)}</b><small>${esc(zInfo.note)}</small></div><span class="pts-tag ${leftPts ? '' : 'is-full'}">${leftPts ? `เหลือ ${leftPts}/${maxPts} แต้ม` : `ครบ ${maxPts} แต้ม ✓`}</span></div>
-         <div class="tabs zodiac-strip" role="group" aria-label="เลือกราศีด่วน แจกแต้มให้เอง">${Object.entries(zods).map(([id, z]) => `<button data-act="cZodiac" data-k="${id}" aria-pressed="${zId === id}">${icon(id, 18)}<span>${esc(z.name)}</span></button>`).join('')}</div>
+         <div class="tabs zodiac-strip" role="group" aria-label="เลือกราศี">${Object.entries(zods).map(([id, z]) => `<button data-act="cZodiac" data-k="${id}" aria-pressed="${zId === id}">${icon(id, 18)}<span>${esc(z.name)}</span></button>`).join('')}</div>
+         <p class="note">เลือกราศีแล้วแจกแต้มเริ่มต้นให้ ปรับแต้มเองต่อได้ ราศีไม่เปลี่ยนตาม</p>
          <div class="pts-bar">${axes.map(ax => {
            const v = p.personality[ax.id] ?? 5;
            return `<div class="axis-row"><div class="axis-top"><b>${esc(ax.name)} (${v}/10)</b><small>${esc(ax.low)} ↔ ${esc(ax.high)}</small></div><div class="axis-ctrl"><button class="sq" data-act="cAxis" data-k="${ax.id}" data-d="-1" ${v <= 0 ? 'disabled' : ''} aria-label="ลด${ax.name}">${icon('minus', 18)}</button><div class="pips">${Array.from({ length: 10 }, (_, j) => `<i class="${j < v ? (v >= 7 ? 'on hi' : 'on') : ''}"></i>`).join('')}</div><button class="sq" data-act="cAxis" data-k="${ax.id}" data-d="1" ${v >= 10 || leftPts <= 0 ? 'disabled' : ''} aria-label="เพิ่ม${ax.name}">${icon('plus', 18)}</button></div></div>`;
@@ -982,7 +991,7 @@ async function main() {
            : draft.preset === 'classic'
              ? '<p class="note" style="margin-top:10px">เริ่มแบบยังไม่สังกัดงาน · แตะตู้จดหมายหน้าบ้าน (1 งาน/วัน) หรือคอมพ์ (3 งาน/วัน) เพื่อสมัครงาน</p>'
              : '<p class="note" style="margin-top:10px">เริ่มแบบยังไม่สังกัดงาน · แตะตู้จดหมายหน้าบ้านหรือคอมพ์เลือกสมัครได้ครบทั้ง 10 สายอาชีพ</p>'}`
-      : `<fieldset><legend>วัย</legend><div class="slots age-pick"><button data-act="cAge" data-k="adult" aria-pressed="${p.age !== 'child'}"><canvas data-age="adult"></canvas><span>ผู้ใหญ่<small>ตัวสูง ไปทำงานได้</small></span></button><button data-act="cAge" data-k="child" aria-pressed="${p.age === 'child'}"><canvas data-age="child"></canvas><span>เด็ก<small>ตัวเล็ก ไปโรงเรียน</small></span></button></div></fieldset>
+      : `<fieldset><legend>วัย</legend><div class="slots age-pick">${AGES.map(k => `<button data-act="cAge" data-k="${k}" aria-pressed="${ageOf(p.age) === k}"><canvas data-age="${k}"></canvas><span>${AGE[k].name}<small>${startYears(data, k, ageOf(p.age) === k ? p.years : undefined)} ปี<br>${AGE[k].note}</small></span></button>`).join('')}</div></fieldset>
          <fieldset><legend>เพศ</legend><div class="slots"><button data-act="cGender" data-k="f" aria-pressed="${p.gender === 'f'}">หญิง</button><button data-act="cGender" data-k="m" aria-pressed="${p.gender === 'm'}">ชาย</button><button data-act="cGender" data-k="n" aria-pressed="${p.gender !== 'f' && p.gender !== 'm'}">ไม่ระบุ</button></div></fieldset>
          <fieldset><legend>ชุดด่วน (หัว / ชุด)</legend>
            <div class="tabs preset-strip" data-presets="cHead">${heads.map((h, j) => `<button data-act="cHead" data-d="${j - hi}" aria-pressed="${j === hi}">${esc(h.name)}</button>`).join('')}</div>
@@ -1215,15 +1224,14 @@ async function main() {
   }
   function book() {
     const waits = Goals.waiting(sim), top = sheet.open ? sheet.querySelector('.page')?.scrollTop || 0 : 0;
-    const canLegacy = sim.s.day >= 100 || sim.s.goals.legacyShown || Object.keys(sim.s.goals.done || {}).length >= 10;
     if (page === 'album') {
       open(`${head('สมุดบ้านเรา')}${tabs(page, waits.length)}<div class="alb-page" id="albHost">${albumGalleryHtml({ photos: albumCache, max: album.maxPhotos, available: album.available(), inBook: true })}</div>`);
       refreshAlbumView();
-    } else if (page === 'memories') open(`${head('สมุดบ้านเรา')}${tabs(page, waits.length)}${memories()}${canLegacy ? '<div class="foot"><button class="main" data-act="openLegacy">ดูสรุปตำนานบ้านเรา</button></div>' : ''}`);
+    } else if (page === 'memories') open(`${head('สมุดบ้านเรา')}${tabs(page, waits.length)}${memories()}<div class="foot"><button class="main" data-act="openLegacy">ดูเรื่องเล่าของบ้านนี้</button></div>`);
     else {
       const f = Goals.first(sim), unlocked = Goals.isOpen(sim), dots = Object.fromEntries(waits.map(d => [d.cat, 1]));
       open(`${head('สมุดบ้านเรา')}${tabs(page, waits.length)}${news ? `<p class="g-got" role="status">${esc(news)}</p>` : ''}${f ? onboarding(f.steps, f.now, f.opensAfter) : ''}${familyCard(Goals.family(sim))}
-        ${unlocked ? `${catChips(cat, dots)}${goalList(Goals.views(sim, cat), sim.s.goals.hidden ? null : sim.s.goals.pin)}<p class="g-note">ทำข้อไหนก่อนก็ได้ หรือไม่ทำเลยก็ได้ ของรางวัลที่รับแล้ววางได้ทันทีในโหมดแต่งบ้าน (หมวดของรางวัล)</p>` : '<p class="g-note">อยากเล่นอิสระเลยก็กดข้ามได้ ข้ามแล้วหน้าเป้าหมายเปิดทันที</p>'}${canLegacy ? '<div class="foot"><button data-act="openLegacy">ดูสรุปตำนานบ้านเรา</button></div>' : ''}`);
+        ${unlocked ? `${catChips(cat, dots)}${goalList(Goals.views(sim, cat), sim.s.goals.hidden ? null : sim.s.goals.pin)}<p class="g-note">ทำข้อไหนก่อนก็ได้ หรือไม่ทำเลยก็ได้ ของรางวัลที่รับแล้ววางได้ทันทีในโหมดแต่งบ้าน (หมวดของรางวัล)</p>` : '<p class="g-note">อยากเล่นอิสระเลยก็กดข้ามได้ ข้ามแล้วหน้าเป้าหมายเปิดทันที</p>'}`);
     }
     news = ''; sheet.querySelector('.page').scrollTop = top;
   }
@@ -1328,7 +1336,10 @@ async function main() {
         <ul>${axes.map(ax => `<li><b>${esc(ax.name)}:</b> ${esc(ax.low)} ↔ ${esc(ax.high)}</li>`).join('')}</ul>
       </details>
       <details class="guide-sec" name="guide"><summary>${icon('star', 20)}ราศีที่เข้ากัน</summary>
-        <p>แต้มนิสัย 5 แกนจะคำนวณเป็น 1 ใน 12 ราศี คนที่ราศีเข้ากันจะคุยกันสนิทไวขึ้นและจีบติดง่ายกว่า (ดูราศีของแต่ละคนได้ตอนแตะหน้าสมาชิกหรือในสมุดเพื่อนบ้าน)</p>
+        <p>แต่ละคนมี 1 ใน 12 ราศี เลือกเองได้ตอนสร้างตัวละคร และปรับแต้มนิสัยแล้วราศีไม่เปลี่ยน คนที่ราศีเข้ากันจะคุยกันสนิทไวขึ้นและจีบติดง่ายกว่า (ดูราศีของแต่ละคนได้ตอนแตะหน้าสมาชิกหรือในสมุดเพื่อนบ้าน)</p>
+      </details>
+      <details class="guide-sec" name="guide"><summary>${icon('clock', 20)}วัยและเวลา</summary>
+        <ul><li><b>เล่นได้ไม่จำกัดวัน:</b> ไม่มีวันจบ ดูเรื่องเล่าของบ้านได้ทุกเมื่อในสมุด</li><li><b>เวลา:</b> ที่ความเร็ว 1x เวลาจริง 1 วินาทีเท่ากับ 1 นาทีในบ้าน หนึ่งวันจึงยาว 24 นาที เร่งเป็น 3x หรือ 8x ได้</li><li><b>อายุ:</b> 1 วันในเกมเท่ากับ 1 ปี เด็กโตเป็นผู้ใหญ่ตอน ${LIFE.adultAt} ปี เข้าวัยชราตอน ${LIFE.elderAt} ปี</li><li><b>วัยชรา:</b> ผมสีเงิน เดินช้าลง เหนื่อยไวขึ้นนิด แต่คุยแล้วใจฟูไว ยังทำงานและมีความรักได้เหมือนเดิม</li><li><b>จากไปตามวัย:</b> ราว ${LIFE.lifespan[0]} ถึง ${LIFE.lifespan[1]} ปี เกมบอกล่วงหน้า ${LIFE.noticeDays} วัน ผู้ใหญ่คนสุดท้ายของบ้านจะอยู่ต่อจนมีคนอื่นดูแลบ้านแทน ปิดได้ในตั้งค่า</li></ul>
       </details>
       <details class="guide-sec" name="guide"><summary>${icon('home', 20)}โหมดอบอุ่นกับโหมดคลาสสิก</summary>
         <ul><li><b>โหมดอบอุ่น:</b> เริ่มแบบยังไม่สังกัดงาน หางานผ่านตู้จดหมายหน้าบ้านหรือคอมพ์ได้ครบทั้ง 10 สาย, กู้ภัยช่วยเมื่อวิกฤต, หยุดเสาร์-อาทิตย์, เกรด F มีครูมาติว</li>
@@ -1348,7 +1359,7 @@ async function main() {
     const TABS = [['look', 'ภาพ & เสียง'], ['rules', 'กติกาเกม'], ['save', 'เซฟเกม']];
     const body = {
       look: () => `${common}${sw('autoSpeed', 'เร่งเวลา 16x อัตโนมัติ', 'ข้ามช่วงที่ทุกคนออกจากบ้านหรือหลับอยู่ หยุดเองเมื่อมีเรื่อง', opts.autoSpeed !== false)}<button class="wide" data-act="center">จัดกล้องกลางบ้าน</button>`,
-      rules: () => `<h3 class="sub-h">โหมดการเล่น</h3>${modeCards('preset', pm)}<h3 class="sub-h">ปรับแต่งย่อย</h3>${sw('cozyMode', 'กู้ชีพอัตโนมัติ', sim.s.cozyMode ? 'หิวจัดมีหน่วยกู้ภัยพาไปดูแล ไม่ตายถาวร' : 'ปิดอยู่ หิวจัดยมทูตจะมา แต่ขอร้องได้', sim.s.cozyMode)}${sw('classicJobs', 'ตลาดงานสุ่มรายวัน', classic ? 'ตู้จดหมาย 1 งาน หรือคอมพ์ 3 งานต่อวัน' : 'ปิดอยู่ สมัครได้ครบ 10 สายทุกวัน', classic)}`,
+      rules: () => `<h3 class="sub-h">โหมดการเล่น</h3>${modeCards('preset', pm)}<h3 class="sub-h">ปรับแต่งย่อย</h3>${sw('cozyMode', 'กู้ชีพอัตโนมัติ', sim.s.cozyMode ? 'หิวจัดมีหน่วยกู้ภัยพาไปดูแล ไม่ตายถาวร' : 'ปิดอยู่ หิวจัดยมทูตจะมา แต่ขอร้องได้', sim.s.cozyMode)}${sw('classicJobs', 'ตลาดงานสุ่มรายวัน', classic ? 'ตู้จดหมาย 1 งาน หรือคอมพ์ 3 งานต่อวัน' : 'ปิดอยู่ สมัครได้ครบ 10 สายทุกวัน', classic)}${sw('oldAge', 'จากไปตามวัย', sim.s.oldAge ? `อายุราว ${LIFE.lifespan[0]} ถึง ${LIFE.lifespan[1]} ปี บอกล่วงหน้า ${LIFE.noticeDays} วัน` : 'ปิดอยู่ ผู้สูงวัยอยู่กับบ้านได้ตลอด', sim.s.oldAge)}`,
       save: () => `<p class="note">${persistent ? 'บันทึกในเครื่องนี้อัตโนมัติ ก่อนย้ายเครื่องหรือล้างแคชให้ดาวน์โหลดไฟล์เก็บไว้ (มีบ้านและย่านครบ ส่วนรูปในอัลบั้มดาวน์โหลดแยกจากหน้าอัลบั้ม)' : 'เบราว์เซอร์โหมดนี้เก็บเซฟถาวรไม่ได้ ดาวน์โหลดไฟล์เก็บไว้ก่อนปิดหน้านี้'}</p><div class="stack-list">${cloudButton(cloud.get())}<button class="wide" data-act="exportSave">${icon('download', 20)}<span>ดาวน์โหลดไฟล์สำรอง</span></button><button class="wide" data-act="importSave">${icon('plus', 20)}<span>นำเข้าเซฟลงช่องว่าง</span></button><button class="wide" data-act="families">${icon('folks', 20)}<span>จัดการครอบครัว</span></button><button class="wide danger" data-act="wipe" data-slot="${cur}">${icon('trash', 20)}<span>ลบครอบครัวนี้</span></button></div>`,
     };
     open(`${head('ตั้งค่า')}<div class="ver-row"><span><b>Life Time</b> เวอร์ชัน v${APP_VERSION}</span><button data-act="quickGuide" aria-label="คู่มือฉบับย่อ">? คู่มือย่อ</button></div><div class="p-tabs" role="tablist">${TABS.map(([id, t]) => `<button role="tab" data-act="setTab" data-id="${id}" aria-selected="${setTab === id}">${t}</button>`).join('')}</div>${body[setTab]()}<div class="foot"><button data-act="goHome">กลับหน้าแรก</button><button class="main" data-act="shut">เล่นต่อ</button></div>`); stay();
@@ -1381,7 +1392,7 @@ async function main() {
   const act = {
     speed: d => { speed = +d.v; if (speed) { coach.did('go'); coach.did('speed'); } syncAudioTime(); }, settings, book,
     toggleAlerts: () => { alertsOpen = !alertsOpen; refresh(); },
-    dismissMilestone: hideMilestone,
+    dismissMilestone: nextMilestone,
     bookTab: d => { page = d.id; sheet.querySelector('.page').scrollTop = 0; book(); }, goalCat: d => { cat = d.id; book(); },
     goalClaim: d => { news = takeReward(d.id) || ''; book(); if (news) sheet.querySelector('.page').scrollTop = 0; },
     goalPin: d => { Goals.pin(sim, d.id); save(); book(); },
@@ -1477,6 +1488,7 @@ async function main() {
     payBill: () => { const r = sim.payBills(); if (!r.ok) return toast(r.reason, true); events(); save(); scene.syncNow(); if (!tray.hidden && target?.mailbox) mailboxTray(); },
     goWork: d => { const r = sim.order(+d.i, 'work'); if (!r.ok) return toast(r.reason, true); events(); },
     goSchool: d => { const r = sim.order(+d.i, 'school'); if (!r.ok) return toast(r.reason, true); events(); },
+    oldAge: () => { sim.setOldAge(!sim.s.oldAge); save(); settings(); },
     cozyMode: () => { sim.setCozyMode(!sim.s.cozyMode); save(); settings(); },
     preset: d => { sim.applyPreset(d.k); save(); settings(); },
     dismissClown: () => { const r = sim.dismissClown(); if (!r.ok) return toast(r.reason, true); events(); save(); },
@@ -1834,14 +1846,14 @@ async function main() {
     },
     cCancel: () => { if (draft.adding) draft.list.splice(draft.i, 1); draft.adding = false; draft.i = 0; draft.step = 0; creator(); },
     cDel: d => { draft.list.splice(+d.i, 1); if (draft.i >= draft.list.length) draft.i = 0; creator(); },
-    cAge: d => { const p = draft.list[draft.i]; p.age = d.k === 'child' ? 'child' : 'adult'; if (p.age === 'child') p.job = null; creator(); },
+    cAge: d => { const p = draft.list[draft.i]; const was = p.look.hairColor; if (d.k === p.age) return; p.look = { ...agedLook(p, d.k) }; if (d.k === 'elder') p.youngHair = was; else delete p.youngHair; p.age = ageOf(d.k); delete p.years; if (p.age === 'child') p.job = null; creator(); },
     cGender: d => { draft.list[draft.i].gender = d.k; creator(); },
     cHead: d => {
       const p = draft.list[draft.i], heads = data.people.headPresets || [];
       if (!heads.length) return;
       const cur = p.headIdx ?? presetMatch(p.look, heads, ['hair', 'hairColor', 'hat']);
       const nxt = (cur + +d.d + heads.length) % heads.length;
-      p.headIdx = nxt; Object.assign(p.look, { hair: heads[nxt].hair, hairColor: heads[nxt].hairColor, hat: heads[nxt].hat }); syncCreatorInPlace(true);
+      p.headIdx = nxt; Object.assign(p.look, { hair: heads[nxt].hair, hairColor: p.age === 'elder' ? p.look.hairColor : heads[nxt].hairColor, hat: heads[nxt].hat }); syncCreatorInPlace(true);
     },
     cBody: d => {
       const p = draft.list[draft.i], bodies = data.people.bodyPresets || [];
@@ -1860,10 +1872,10 @@ async function main() {
     },
     cZodiac: d => {
       const z = data.people.zodiacs?.[d.k]; if (!z?.base) return;
-      draft.list[draft.i].personality = { ...z.base }; creator();
+      Object.assign(draft.list[draft.i], { zodiac: d.k, personality: { ...z.base } }); creator();
     },
     edit: d => { draft.i = +d.i; sheet.querySelector('.page').scrollTop = 0; creator(); }, cFlip: () => { draft.back = !draft.back; syncCreatorInPlace(false); }, look: d => { draft.list[draft.i].look[d.k] = +d.i; delete draft.list[draft.i].headIdx; delete draft.list[draft.i].bodyIdx; syncCreatorInPlace(false); }, trait: d => { draft.list[draft.i].trait = d.k; creator(); },
-    dice: () => { const l = draft.list[draft.i].look; for (const k of ['face', 'eyes', 'eyeColor', 'mouth', 'skin', 'hairColor', 'hair', 'hat', 'top', 'topColor', 'bottom', 'bottomColor', 'shoes', 'shoeColor']) { const opts = freeIdx(k); if (opts.length) l[k] = opts[Math.floor(Math.random() * opts.length)]; } delete draft.list[draft.i].headIdx; delete draft.list[draft.i].bodyIdx; syncCreatorInPlace(true); },
+    dice: () => { const l = draft.list[draft.i].look; for (const k of ['face', 'eyes', 'eyeColor', 'mouth', 'skin', 'hairColor', 'hair', 'hat', 'top', 'topColor', 'bottom', 'bottomColor', 'shoes', 'shoeColor']) { const opts = freeIdx(k); if (opts.length) l[k] = opts[Math.floor(Math.random() * opts.length)]; } if (draft.list[draft.i].age === 'elder') l.hairColor = greyHair(data, l.hairColor); delete draft.list[draft.i].headIdx; delete draft.list[draft.i].bodyIdx; syncCreatorInPlace(true); },
     movein: () => {
       if (!draft.list.some(r => r.age !== 'child')) return toast('ต้องมีผู้ใหญ่อย่างน้อย 1 คนนะ', true);
       const lots = data.home.neighborhood || [], fund = data.balance.build?.startingFund ?? 20000;
@@ -1960,7 +1972,7 @@ async function main() {
 
   // ---- what happened ----
   // Already on the alert bar, or on a paper card: one place is enough, so these make no toast.
-  const ON_BAR = new Set('fireStarted ring row burglar alarmTriggered grimArrive grimWaits repoDue bill billWarn clownArrive ghostArrive babyCry babyWarn carpool tierUp married babyBorn babyGrowUp schoolHonor promoted'.split(' '));
+  const ON_BAR = new Set('fireStarted ring row burglar alarmTriggered grimArrive grimWaits repoDue bill billWarn clownArrive ghostArrive babyCry babyWarn carpool tierUp married babyBorn babyGrowUp grewAdult becameElder farewellSoon passedAway schoolHonor promoted'.split(' '));
   // The outcome of an emergency still speaks during one; small talk steps aside first.
   const URGENT = new Set('fireOut fireBurned fireReport shocked poolTrapped poolDrown poolRescue rescue grimSpared grimPleadFailed grimTook burglarStole burglarGone burglarCaught babySafe babyTaken repo serviceShort falseAlarm fail'.split(' '));
   const CHAT = new Set('visitor guestMet guestHint callMissed cheer guestComfort goodNews gossip studyPal rideHome ghostFridge newspaper friendDecay neighborFriend day guestStay visitorGift dropGone'.split(' '));
@@ -1977,7 +1989,6 @@ async function main() {
       else if (e.type === 'goalDone') { foley.emit('memory'); if (Goals.bar(sim)?.title !== e.title) toast(`สำเร็จ: ${e.title} แตะสมุดเพื่อรับรางวัล`); save(); }
       else if (e.type === 'goalsRetro') { toast(`ปลดล็อกเป้าหมายย้อนหลัง ${e.n} ข้อ! แตะสมุดเพื่อรับรางวัล`); save(); }
       else if (e.type === 'tierUp') { foley.emit('promoted'); toast(`ครอบครัวเลื่อนเป็น "${e.name}" แล้ว!`); showMilestone({ iconId: 'tierStar', title: `เลื่อนระดับครอบครัว!`, body: `ครอบครัว${sim.s.familyName} ก้าวสู่ "${e.name}"`, tag: 'เกียรติยศใหม่' }); const w = sim.s.people.find(x => !x.away); if (w) scene.burst(w.x + .5, w.y + .5, 24); save(); }
-      else if (e.type === 'legacyReady') { if (build || sheet.open) { sim.s.goals.legacyShown = false; } else { foley.emit('promoted.max'); open(legacy(Goals.legacyStats(sim, false))); save(); } }
       else if (e.type === 'discoToggled') { foley.emit('disco.toggle'); scene.syncNow(); }
       else if (e.type === 'poolTrapped') { foley.emit('need.warn'); toast(`${e.name} ติดอยู่ในสระ! วางบันไดสระเพื่อให้ขึ้นฝั่งนะ`, true); if (p) scene.say(p.id, 'เฮ้ย! บันไดสระหายไปไหน?!', '#c84232'); }
       else if (e.type === 'poolEscaped') { foley.emit('pool.splash'); toast(`${e.name} ปีนบันไดขึ้นจากสระอย่างปลอดภัยแล้ว!`); }
@@ -2156,6 +2167,10 @@ async function main() {
       else if (e.type === 'babyCared') { foley.emit('baby.care'); toast(bark(data.narrative?.barks?.family?.[e.kind === 'feed' ? 'babyFeed' : 'babyRock'], null, { name: e.name }) || `ดูแลน้อง${e.name} เรียบร้อย (${e.kind === 'feed' ? 'ป้อนนมแล้ว' : 'กล่อมหลับแล้ว'})`); }
       else if (e.type === 'babyTaken') { foley.emit('need.warn'); toast(bark(data.narrative?.barks?.family?.babyTaken, null, { name: e.name }) || `นักสังคมสงเคราะห์มารับน้อง${e.name} ไปดูแลชั่วคราวเพราะไม่ได้รับการดูแล`, true); save(); }
       else if (e.type === 'babyGrowUp') { foley.emit('child.grow'); toast(bark(data.narrative?.barks?.family?.childGrow, null, { name: e.name }) || `น้อง${e.name} โตเป็นวัยเด็กแล้ว! เตรียมไปโรงเรียนได้เลย`); showMilestone({ iconId: 'school', title: `น้อง${e.name} โตเป็นวัยเด็กแล้ว!`, body: 'พร้อมขึ้นรถโรงเรียนและออกไปวิ่งเล่นในบ้านกระดาษ', tag: 'เติบโตอีกก้าว' }); const ch = sim.person(e.pid); if (ch) scene.burst(ch.x + .5, ch.y + .5, 28); save(); }
+      else if (e.type === 'becameElder') { foley.emit('child.grow'); const msg = bark(data.narrative?.barks?.family?.becameElder, null, { name: e.name }) || `${e.name} เข้าสู่วัยชราแล้ว`; toast(msg); showMilestone({ iconId: 'heart', title: `${e.name} เข้าสู่วัยชรา`, body: msg, tag: 'ช่วงชีวิตใหม่', wait: true }); if (p && !p.away) scene.burst(p.x + .5, p.y + .5, 24); save(); }
+      else if (e.type === 'grewAdult') { foley.emit('child.grow'); showMilestone({ iconId: 'folks', title: `${e.name} โตเป็นผู้ใหญ่แล้ว!`, body: bark(data.narrative?.barks?.family?.grewAdult, null, { name: e.name }) || 'เลือกงานเองได้แล้ว', tag: `อายุ ${LIFE.adultAt} ปี`, wait: true }); if (p && !p.away) scene.burst(p.x + .5, p.y + .5, 28); save(); }
+      else if (e.type === 'farewellSoon') { foley.emit('memory'); showMilestone({ iconId: 'heart', title: `อยู่กับ ${e.name} ให้เต็มที่นะ`, body: bark(data.narrative?.barks?.family?.farewellSoon, null, { name: e.name }) || '', tag: `อีก ${e.days} วัน`, wait: true }); save(); }
+      else if (e.type === 'passedAway') { foley.emit('grim.depart'); sel = 0; scene.select(0); if (!tray.hidden) closeTray(); showMilestone({ iconId: 'heart', title: `ลาก่อน ${e.name}`, body: bark(data.narrative?.barks?.family?.passedAway, null, { name: e.name, years: e.years }) || `${e.name} จากไปอย่างสงบในวัย ${e.years} ปี`, tag: 'อยู่ในความทรงจำ', wait: true }); save(); }
       else if (e.type === 'homeworkDone') { foley.emit('homework.done'); toast(bark(data.narrative?.barks?.family?.homeworkDone, null, { name: p?.name || '' }) || `${p?.name || 'เด็กน้อย'} ทำการบ้านเสร็จแล้ว! (เกรดปัจจุบัน ${e.grade})`); }
       else if (e.type === 'schoolReturn') { foley.emit('school.bus'); toast(`${e.name} กลับจากโรงเรียนแล้ว · เกรด ${e.grade}`); maybeEvent(ev => ev.trigger?.phase === 'school', e.pid, 0.55); }
       else if (e.type === 'schoolHonor') { foley.emit('school.bus'); toast(`${bark(data.narrative?.barks?.family?.gradeA, null, { name: e.name }) || `${e.name} สอบได้เกรด A!`} (+${baht(e.reward)} บ.)`); showMilestone({ iconId: 'tierStar', title: `${e.name} สอบได้เกรด A!`, body: 'ได้รับรางวัลนักเรียนดีเด่นจากโรงเรียน', tag: `+${baht(e.reward)} บ.` }); }

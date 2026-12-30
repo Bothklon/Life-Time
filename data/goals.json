@@ -69,6 +69,6 @@
     { "id": "chs_clown_gone", "cat": "legend", "title": "ยิ้มสู้ตัวตลกเศร้า", "hint": "ทำให้ทุกคนอารมณ์ดีขึ้นจนตัวตลกกลับไปเอง", "metric": "count", "key": "clowns", "need": 1, "pts": 35, "cash": 500 },
     { "id": "chs_beat_reaper", "cat": "legend", "title": "ต่อรองชนะชะตา", "hint": "ขอร้องยมทูตกระดาษช่วยชีวิตสำเร็จ", "metric": "count", "key": "spared", "need": 1, "pts": 60, "classic": true, "prize": { "item": "fate_hourglass", "name": "นาฬิกาทรายท้าชะตา" } },
     { "id": "chs_ghost_meet", "cat": "legend", "title": "แขกยามวิกาล", "hint": "เจอผีเที่ยงคืนจากป้ายหลุมศพในสวน", "metric": "count", "key": "ghosts", "need": 1, "pts": 30, "classic": true, "prize": { "item": "secret_plaque", "name": "ป้ายความทรงจำลับ" } },
-    { "id": "chs_day_100", "cat": "legend", "title": "ตำนาน 100 วัน", "hint": "อยู่ด้วยกันถึงวันที่ 30, 60 และ 100", "metric": "day", "need": 100, "stages": [[30, 30], [60, 50], [100, 100]], "pts": 180, "prize": { "item": "outfit_paper_crown", "name": "ชุดมงกุฎกระดาษ 100 วัน" } }
+    { "id": "chs_day_100", "cat": "legend", "title": "อยู่ด้วยกันยาวๆ", "hint": "อยู่ด้วยกันถึงวันที่ 30, 60 และ 100 แล้วเล่นต่อได้เรื่อยๆ", "metric": "day", "need": 100, "stages": [[30, 30], [60, 50], [100, 100]], "pts": 180, "prize": { "item": "outfit_paper_crown", "name": "ชุดมงกุฎกระดาษ" } }
   ]
 }

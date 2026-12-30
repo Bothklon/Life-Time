@@ -28,7 +28,7 @@ const STAIN_ART = {
   leaf: g => { for (const [x, y, r, c] of [[18, 14, .4, '#d08a3c'], [31, 19, -.5, '#7f9a48'], [41, 13, .9, '#c4643c'], [26, 24, .1, '#b8963e']]) cut(g, oval(x, y, 6.5, 3.2, r), c, { depth: .8, rim: .7 }); },
   news: g => { cut(g, cutPoly([[10, 17], [28, 7], [46, 15], [28, 26]], 5, .3, 9), '#efe8d8', { depth: 1.4, rim: .8 }); line(g, 'M18 17L29 11M22 19.5L33 13.500M26 22L38 15.500', '#7b7687', 1.3, .8); },
 };
-import { bakePart, bakeProp, CHILD_PROPORTION, hasBackHair, jointsOf, lookKey, lookOf, moodForDoll, PARTS, propForAction } from './doll.js';
+import { bakePart, bakeProp, CANE, hasBackHair, jointsOf, lookKey, lookOf, moodForDoll, PARTS, propForAction, proportionOf } from './doll.js';
 import { ICONS } from './icons.js';
 import { chatty } from '../logic/callers.js';
 import { createTraffic } from '../logic/traffic.js';
@@ -415,7 +415,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       const swOut = swimWear && p.outfits?.swim ? p.outfits.swim : null;
       const swStyle = swOut?.swimStyle ?? (swOut?.partySwim || p.look.partySwim ? 1 : 0);
       const renderLook = swimWear ? { ...p.look, ...(swOut || {}), swim: true, swimStyle: swStyle, partySwim: swStyle === 1 } : { ...p.look };
-      if (p.age === 'child') renderLook.child = true;
+      if (p.age === 'child') renderLook.child = true; else if (p.age === 'elder') renderLook.elder = true;
       const curLk = lookKey(renderLook);
       let a = actors.get(p.id);
       if (a && a.lk !== curLk) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); actors.delete(p.id); a = null; }
@@ -437,8 +437,8 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       a.s = s; a.gone = p.away; a.rig.node.visible = !p.away && !lying; a.lying = lying;
       const [sx, sy] = V.iso(a.x, a.y, a.z), sit = s && !s.o.type.startsWith('shower'), isGhost = p.role === 'ghost'; a.rig.node.tint = isGhost ? GHOST_TINT[p.cause] ?? 0xffffff : 0xffffff;
       const poolBob = p.inPool ? 14 + Math.sin(t * 3 + a.seed) * 1.6 : 0;
-      const isChild = p.age === 'child';
-      a.rig.node.position.set(sx, sy + (sit ? 9 : isGhost ? -6 : poolBob)); a.rig.node.scale.set(isChild ? CHILD_PROPORTION.bodyScale : 1); a.rig.node.alpha = isGhost ? .76 : Math.max(0, Math.min(1, p.fade ?? 1)); a.shade.visible = !s && !isGhost && !p.inPool;
+      const { bodyScale, headScale } = proportionOf(renderLook);
+      a.rig.node.position.set(sx, sy + (sit ? 9 : isGhost ? -6 : poolBob)); a.rig.node.scale.set(bodyScale); a.rig.node.alpha = isGhost ? .76 : Math.max(0, Math.min(1, p.fade ?? 1)); a.shade.visible = !s && !isGhost && !p.inPool;
       a.px = sx; a.py = sy;
       if (lying) { // measured from the head on the pillow, as if the feet were below it, so flower, bubble and Zzz sit as they do on a standing doll
         const o = sim.obj(p.on.obj), t = data.catalog.items[o.type], [lx, ly, lz] = bedHead(o.type, p.on.slot), [hx, hy] = turn(lx, ly, t.w, t.d, o.rot), [w, d] = sim.size(o);
@@ -459,14 +459,17 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
         if (sit && pose !== 'doze') pose = pose === 'eat' ? 'eat' : 'sit';
         const q = reduced() ? POSES[pose === 'walk' || pose === 'lie' ? 'stand' : pose](.2) : (POSES[pose] ?? POSES.stand)(t + a.seed);
         if (sit) { q.ll = -1.1; q.rl = -1; q.legs = 0; }
-        const face = V.dir(p.dir); a.handX = face === 1 || face === 2 ? -20 : 20; a.rig.set(q, face === 1 || face === 2, { headScale: isChild ? CHILD_PROPORTION.headScale : 1, wade: p.inPool });
+        if (p.age === 'elder' && !lying) { q.lean = (q.lean || 0) + .07; q.head = (q.head || 0) - .03; } // a slight stoop
+        const cane = p.age === 'elder' && !lying && !p.inPool && p.cur?.phase === 'walk';
+        if (cane) q.ra = -.46 + (q.ra || 0) * .22; // the cane hand stays out at the side, so the stick never crosses the body
+        const face = V.dir(p.dir); a.handX = face === 1 || face === 2 ? -20 : 20; a.rig.set(q, face === 1 || face === 2, { headScale, wade: p.inPool });
         const bk = face >= 2;
         const mood = !bk && !q.asleep && !p.role ? moodForDoll(p, p.needs ? sim.mood(p) : 60) : 'normal';
         const hk = bk ? 'headBack' : q.asleep ? 'headSleep' : mood === 'happy' ? 'headHappy' : mood === 'sad' ? 'headSad' : mood === 'angry' ? 'headAngry' : 'head';
         const bd = bk ? 'bodyBack' : 'body';
         if (a.hk !== hk) { a.hk = hk; if (a.rig.parts.hair) a.rig.parts.hair.visible = !bk; tex.show(a.rig.parts.head, `doll|${hk}|${a.lk}`, () => bakePart(hk, renderLook)); }
         if (a.bd !== bd) { a.bd = bd; tex.show(a.rig.parts.body, `doll|${bd}|${a.lk}`, () => bakePart(bd, renderLook)); }
-        const propId = !p.away && !lying && p.cur?.phase === 'do' ? propForAction(p.cur.action) : null;
+        const propId = !p.away && !lying && p.cur?.phase === 'do' ? propForAction(p.cur.action) : cane ? CANE : null;
         if (a.propId !== propId) {
           a.propId = propId;
           if (propId) {

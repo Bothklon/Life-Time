@@ -3,7 +3,7 @@ import { IsoGrid } from '../../core/iso/grid.js';
 import { footprint, turn } from '../../core/iso/project.js';
 import { byteLength, DEFAULT_MAX_SAVE_BYTES } from '../../core/storage.js';
 import { evaluate, hasReward, newGoals, sanitizeGoals, tick, track } from './goals.js';
-import { CAUSES, addStain, burned, chatBlocked, chatted, callEmergency, chatty, fireReport, grimSpares, grimTakes, isNpcId, neglected, newStaff, npcById, npcOf, pleadOdds, realTick, repoHere, REPO_LOCK, sanitizeStaff, sanitizeStains, schoolFailed, spreadFire, stainAt, stepNpcs, stepYard, wipeStain } from './callers.js';
+import { CAUSES, haunting, remembered, restless, addStain, burned, chatBlocked, chatted, callEmergency, chatty, fireReport, grimSpares, grimTakes, isNpcId, neglected, newStaff, npcById, npcOf, pleadOdds, realTick, repoHere, REPO_LOCK, sanitizeStaff, sanitizeStains, schoolFailed, spreadFire, stainAt, stepNpcs, stepYard, wipeStain } from './callers.js';
 import { canInvite, guestBlocked, guestById, guestOffers, hasTag, installVisitor, insideGuests, instant, invite, isGuestId, movedHome, newLife, pruneMemoryTags, sanitizeLife, sanitizeTags, startParty, stepGuests, talked, upset, visiting } from './guests.js';
 import { freelanceKind } from './story.js';
 import { breakDuo, heard, lands, memoryBlocks, partnerSees, rebuffed, turnsDown } from './street.js';
@@ -166,6 +166,13 @@ export function calcZodiac(data, personality) {
   }
   return bestId;
 }
+// Three ages. An elder is a grown-up everywhere (work, love, chores); only the pace of life differs.
+export const AGES = ['child', 'adult', 'elder'];
+export const ageOf = v => (AGES.includes(v) ? v : 'adult');
+// One game day is one year of life. Everyone has their own full age, picked once and kept in the save.
+export const startYears = (data, age, years) => { const L = data.balance.life, a = ageOf(age), top = a === 'child' ? L.adultAt - 1 : a === 'adult' ? L.elderAt - 1 : 1e4, low = a === 'child' ? 1 : a === 'adult' ? L.adultAt : L.elderAt; return Number.isInteger(years) && years >= low ? Math.min(years, top) : L.start[a]; };
+const lifespanOf = (data, key) => { const [lo, hi] = data.balance.life.lifespan; let h = 2166136261; for (const c of String(key)) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; return lo + (h >>> 0) % (hi - lo + 1); };
+export const greyHair = (data, i) => { const g = data.balance.elder?.hairColors || []; return g.includes(i) || !g.length ? i : g[(i ?? 0) % g.length]; };
 export function zodiacCompat(data, z1, z2) {
   const z = data?.people?.zodiacs?.[z1];
   if (!z || !z2) return 0;
@@ -327,16 +334,16 @@ export function freshState(data, people = data.people.start, seed = 7, preset = 
   const hasAdult = list.some(p => p.age !== 'child');
   const yardSpawn = chosenLot ? chosenLot.kind !== 'starter' : emptyLot;
   return {
-    seed, day: 1, min: b.startMin, money: startMoney, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, memorials: [], doors: defaultDoors(data), rooms: defaultRooms(data), lotId: startLotId, lot: startLot, evictedFamilies: [], familyName: String(familyMeta.familyName || data.people.defaultFamilyName).trim().slice(0, 18) || data.people.defaultFamilyName, familyBio: String(familyMeta.familyBio || '').trim().slice(0, 80), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, guests: [], life: newLife(true, seed), nextVisitDay: 2, nextId: startObjects.length + 1, goals: newGoals(emptyLot || (chosenLot && !startLot.walls.length) ? 'empty' : 'built'),
+    seed, day: 1, min: b.startMin, money: startMoney, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, oldAge: true, memorials: [], doors: defaultDoors(data), rooms: defaultRooms(data), lotId: startLotId, lot: startLot, evictedFamilies: [], familyName: String(familyMeta.familyName || data.people.defaultFamilyName).trim().slice(0, 18) || data.people.defaultFamilyName, familyBio: String(familyMeta.familyBio || '').trim().slice(0, 80), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, guests: [], life: newLife(true, seed), nextVisitDay: 2, nextId: startObjects.length + 1, goals: newGoals(emptyLot || (chosenLot && !startLot.walls.length) ? 'empty' : 'built'),
     objects: startObjects,
     people: list.map((p, i) => {
-      const age = (!hasAdult && i === 0) ? 'adult' : (p.age === 'child' ? 'child' : 'adult');
+      const age = (!hasAdult && i === 0) ? 'adult' : ageOf(p.age);
       const personality = normalizePersonality(data, p.personality, p.trait);
       const zodiac = p.zodiac && data.people.zodiacs?.[p.zodiac] ? p.zodiac : calcZodiac(data, personality);
       const startJob = null;
       const xs = yardSpawn ? yardSpawns(spec) : [4, 6, 3, 5];
       return {
-        id: i, name: p.name, trait: p.trait || nearestTrait(data, personality), gender: p.gender === 'm' || p.gender === 'f' ? p.gender : 'n', age, personality, zodiac, school: age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: startJob, workTone: 'normal', missedWork: 0, spouse: null, x: xs[i] ?? spec.gate.x, y: yardSpawn ? (spec.rows - 2) : Math.min(6, spec.rows - 2), dir: 1,
+        id: i, name: p.name, trait: p.trait || nearestTrait(data, personality), gender: p.gender === 'm' || p.gender === 'f' ? p.gender : 'n', age, years: startYears(data, age, p.years), lifespan: lifespanOf(data, `${seed}:${i}`), farewellDay: null, personality, zodiac, school: age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: startJob, workTone: 'normal', missedWork: 0, spouse: null, x: xs[i] ?? spec.gate.x, y: yardSpawn ? (spec.rows - 2) : Math.min(6, spec.rows - 2), dir: 1,
         needs: Object.fromEntries(b.needs.map((n, j) => [n.id, 72 - ((i * 9 + j * 7) % 20)])), skills: Object.fromEntries(Object.keys(b.skills).map(s => [s, 0])),
       };
     }),
@@ -359,7 +366,7 @@ export function sanitize(data, raw) {
   for (const k of SAVE_DAY_FIELDS) if (Number.isFinite(raw[k])) s[k] = Math.floor(num(raw[k], 0, 0, 1e6));
   s.cozyMode = raw.cozyMode !== undefined ? Boolean(raw.cozyMode) : true;
   s.classicJobMarket = Boolean(raw.classicJobMarket);
-  s.partyDay = Math.floor(num(raw.partyDay, 0, 0, 1e6));
+  s.partyDay = Math.floor(num(raw.partyDay, 0, 0, 1e6)); s.oldAge = raw.oldAge !== false;
   s.paperDay = Math.floor(num(raw.paperDay, 0, 0, 1e6));
   s.familyName = typeof raw.familyName === 'string' && raw.familyName.trim() ? raw.familyName.trim().slice(0, 18) : data.people.defaultFamilyName;
   s.familyBio = typeof raw.familyBio === 'string' ? raw.familyBio.trim().slice(0, 80) : '';
@@ -474,7 +481,7 @@ export function sanitize(data, raw) {
   while (s.people.length < rawPeople.length) {
     const idx = s.people.length, tpl = P.start[0];
     s.people.push({
-      id: idx, name: `สมาชิก ${idx + 1}`, trait: tpl.trait, gender: 'n', age: 'adult', personality: normalizePersonality(data, null, tpl.trait), zodiac: 'aries', school: null, crisisMin: 0, look: { ...tpl.look }, outfitSlot: 'everyday', outfits: defaultOutfits(tpl.look), job: null, workTone: 'normal', missedWork: 0, spouse: null, x: spec.gate.x, y: spec.gate.y - 1, dir: 1,
+      id: idx, name: `สมาชิก ${idx + 1}`, trait: tpl.trait, gender: 'n', age: 'adult', years: data.balance.life.start.adult, lifespan: data.balance.life.lifespan[0], farewellDay: null, personality: normalizePersonality(data, null, tpl.trait), zodiac: 'aries', school: null, crisisMin: 0, look: { ...tpl.look }, outfitSlot: 'everyday', outfits: defaultOutfits(tpl.look), job: null, workTone: 'normal', missedWork: 0, spouse: null, x: spec.gate.x, y: spec.gate.y - 1, dir: 1,
       needs: Object.fromEntries(b.needs.map(n => [n.id, 65])), skills: Object.fromEntries(Object.keys(b.skills).map(k => [k, 0])),
     });
   }
@@ -483,7 +490,11 @@ export function sanitize(data, raw) {
     if (typeof r.name === 'string' && r.name.trim()) p.name = r.name.trim().slice(0, 14);
     if (Object.hasOwn(P.traits, r.trait)) p.trait = r.trait;
     p.gender = r.gender === 'm' || r.gender === 'f' ? r.gender : 'n';
-    p.age = r.age === 'child' ? 'child' : 'adult';
+    p.age = ageOf(r.age);
+    // a save from before ages in years starts at the first year of that stage, so nobody grows old at once
+    p.years = startYears(data, p.age, r.years);
+    p.lifespan = Number.isInteger(r.lifespan) ? clamp(r.lifespan, ...b.life.lifespan) : lifespanOf(data, `${s.seed}:${i}`);
+    p.farewellDay = p.age === 'elder' && Number.isInteger(r.farewellDay) ? clamp(r.farewellDay, 1, s.day + b.life.noticeDays) : null;
     p.personality = normalizePersonality(data, r.personality, p.trait);
     p.zodiac = r.zodiac && P.zodiacs?.[r.zodiac] ? r.zodiac : calcZodiac(data, p.personality);
     p.school = p.age === 'child' ? { gradeXp: num(r.school?.gradeXp, 55, 0, 100), homeworkDone: Boolean(r.school?.homeworkDone), missedSchool: Math.floor(num(r.school?.missedSchool, 0, 0, 20)), fStreak: Math.floor(num(r.school?.fStreak, 0, 0, 10)), ...(['boarding', 'tutor'].includes(r.school?.officer) ? { officer: r.school.officer } : {}) } : null;
@@ -517,13 +528,13 @@ export function sanitize(data, raw) {
     p.boardMood = Number.isFinite(r.boardMood) ? clamp(r.boardMood) : null;
     p.freelance = { day: Math.floor(num(r.freelance?.day, 0, 0, s.day)), earned: num(r.freelance?.earned, 0, 0, 1e5) };
     p.hopOffer = p.job && Object.hasOwn(P.jobs, r.hopOffer?.id) ? { id: r.hopOffer.id, level: Math.floor(num(r.hopOffer.level, 4, 1, b.work.maxLevel)) } : null;
-    p.spouse = p.age === 'adult' && Number.isInteger(r.spouse) && r.spouse >= 0 && r.spouse < s.people.length && r.spouse !== i ? r.spouse : null;
+    p.spouse = p.age !== 'child' && Number.isInteger(r.spouse) && r.spouse >= 0 && r.spouse < s.people.length && r.spouse !== i ? r.spouse : null;
     for (const k of Object.keys(p.needs)) p.needs[k] = num(r.needs?.[k], 60, 0, 100);
     for (const k of Object.keys(p.skills)) p.skills[k] = num(r.skills?.[k], 0, 0, b.skillMax);
     if (r.away && (p.job || p.age === 'child')) { p.x = spec.gate.x; p.y = spec.gate.y; p.away = true; p.shift = num(r.shift, 0, 0, 1440); }
     else { p.x = Math.round(num(r.x, Math.min(p.x, spec.cols - 1), 0, spec.cols - 1)); p.y = Math.round(num(r.y, Math.min(p.y, spec.rows - 1), 0, spec.rows - 1)); }
   });
-  if (s.people.length && s.people.every(p => p.age === 'child')) { s.people[0].age = 'adult'; s.people[0].school = null; }
+  if (s.people.length && s.people.every(p => p.age === 'child')) { s.people[0].age = 'adult'; s.people[0].school = null; s.people[0].years = b.life.start.adult; }
   s.goals = sanitizeGoals(data, raw.goals, idOf);
   return s;
 }
@@ -601,6 +612,7 @@ export function toSave(s) {
     fireLoss: s.fireLoss || 0,
     cozyMode: Boolean(s.cozyMode ?? true),
     classicJobMarket: Boolean(s.classicJobMarket),
+    oldAge: s.oldAge !== false,
     partyDay: s.partyDay || 0,
     paperDay: s.paperDay || 0,
     familyName: s.familyName || '',
@@ -623,7 +635,7 @@ export function toSave(s) {
     nextId: s.nextId ?? ((s.objects?.length || 0) + 1),
     goals: structuredClone(s.goals ?? null),
     objects: (s.objects || []).map(serializeObject),
-    people: (s.people || []).map(({ id, name, trait, gender, age, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({
+    people: (s.people || []).map(({ id, name, trait, gender, age, years, lifespan, farewellDay, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({
       ...Object.fromEntries(DAY_KEYS.map(k => [k, rest[k] || 0])),
       boardMood: boardMood ?? null,
       freelance: freelance ? { ...freelance } : null,
@@ -633,6 +645,9 @@ export function toSave(s) {
       trait,
       gender: gender || 'n',
       age: age || 'adult',
+      years,
+      lifespan,
+      farewellDay: farewellDay ?? null,
       personality: personality ? { ...personality } : undefined,
       zodiac: zodiac || undefined,
       school: school ? { ...school } : null,
@@ -696,14 +711,14 @@ export class Sim {
     this.data = data; this.s = state; this.events = []; this.acc = 0;
     installVisitor(state); state.life ??= newLife(false); state.nextVisitDay ??= state.day + 1; state.bills ??= null; state.staff ??= newStaff(); state.stains ??= [];
     state.services ??= { maid: false, gardener: false }; state.npcs ??= [];
-    state.cozyMode ??= true; state.classicJobMarket ??= false; state.partyDay ??= 0; state.memorials ??= []; state.doors ??= defaultDoors(data); state.rooms ??= defaultRooms(data); state.evictedFamilies ??= [];
+    state.cozyMode ??= true; state.classicJobMarket ??= false; state.partyDay ??= 0; state.memorials ??= []; state.oldAge ??= true; state.doors ??= defaultDoors(data); state.rooms ??= defaultRooms(data); state.evictedFamilies ??= [];
     for (const d of data.home.doors || []) if (!DOOR_KINDS.has(state.doors[d.id])) state.doors[d.id] = d.kind || 'door';
     for (const r of data.home.rooms || []) state.rooms[r.id] ??= { floor: r.defaultFloor || 'oak', wall: r.defaultWall || 'rose_leaves' };
     state.lot ??= defaultLot(data, false, state.rooms, state.doors);
     state.lot.walls ??= []; state.lot.openings ??= {}; state.lot.floors ??= {}; state.lot.wallPaint ??= {}; state.lot.wallExtPaint ??= {}; state.lot.pool ??= [];
     state.neighbors ??= defaultNeighbors(data);
     for (const v of data.people.visitors || []) { state.neighbors[v.id] ??= { bond: 10, visited: 0, married: false }; state.neighbors[v.id].lastContactDay ??= state.day; state.neighbors[v.id].married = Boolean(state.neighbors[v.id].married); }
-    for (const p of state.people) { p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; for (const k of DAY_KEYS) p[k] ??= 0; p.boardMood ??= null; p.freelance ??= { day: 0, earned: 0 }; p.hopOffer ??= null; p.spouse ??= null; p.gender ??= 'n'; p.age ??= 'adult'; p.personality ??= normalizePersonality(data, null, p.trait); p.zodiac ??= calcZodiac(data, p.personality); p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; p.inPool = Boolean(p.inPool && state.lot.pool.length); p.poolTrapped = false; }
+    for (const p of state.people) { p.years ??= startYears(data, p.age); p.lifespan ??= lifespanOf(data, p.name); p.farewellDay ??= null; p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; for (const k of DAY_KEYS) p[k] ??= 0; p.boardMood ??= null; p.freelance ??= { day: 0, earned: 0 }; p.hopOffer ??= null; p.spouse ??= null; p.gender ??= 'n'; p.age ??= 'adult'; p.ageDays ??= 0; p.personality ??= normalizePersonality(data, null, p.trait); p.zodiac ??= calcZodiac(data, p.personality); p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; p.inPool = Boolean(p.inPool && state.lot.pool.length); p.poolTrapped = false; }
     state.goals ??= sanitizeGoals(data, null);
     this.goalT = 0; this.goalDirty = true;
     this.rebuild();
@@ -1057,9 +1072,9 @@ export class Sim {
     const bb = o.baby, traits = Object.keys(this.data.people.traits), trait = traits[Math.floor(this.rand() * traits.length)] || 'sunny';
     const baseLook = bb.parentLook || this.s.people[0]?.look || this.data.people.start[0].look;
     const look = { ...baseLook, hat: 0, top: 0, bottom: 1, shoes: 0 };
-    const spot = this.access(o)[0] || this.lotSpec().gate;
+    const spot = this.access(o)[0] || this.lotSpec().gate, personality = normalizePersonality(this.data, null, trait);
     const child = {
-      id: this.s.people.length, name: bb.name, trait, age: 'child', school: { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 }, crisisMin: 0, inCrisis: false,
+      id: this.s.people.length, name: bb.name, trait, gender: 'n', age: 'child', years: b.life.grownBaby, lifespan: lifespanOf(this.data, `${this.s.seed}:${bb.name}`), farewellDay: null, personality, zodiac: calcZodiac(this.data, personality), school: { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 }, crisisMin: 0, inCrisis: false,
       look, outfitSlot: 'everyday', outfits: defaultOutfits(look), job: null, workTone: 'normal', missedWork: 0, spouse: null,
       x: spot.x, y: spot.y, dir: 1,
       needs: Object.fromEntries(b.needs.map(n => [n.id, 80])), skills: Object.fromEntries(Object.keys(b.skills).map(k => [k, 0])),
@@ -2028,8 +2043,8 @@ export class Sim {
   }
   spawnGhost() {
     if (this.s.npcs.some(n => n.role === 'ghost')) return null;
-    const tombs = this.s.objects.filter(o => o.type === 'tombstone'), tomb = tombs[Math.floor(this.rand() * tombs.length)];
-    const mem = this.s.memorials[this.s.memorials.length - 1];
+    const tombs = this.s.objects.filter(restless), tomb = tombs[Math.floor(this.rand() * tombs.length)];
+    const mems = haunting(this.s), mem = mems[mems.length - 1];
     const ghostName = tomb?.memorialName || mem?.name || 'วิญญาณบ้านเก่า';
     const npc = this.spawnNpc('ghost');
     if (!npc) return null;
@@ -2547,7 +2562,7 @@ export class Sim {
         if (nb.bond >= 100 && goodMood && s.people.length < cap && (p.spouse === null || p.spouse === undefined)) {
           const b = this.data.balance, newId = s.people.length;
           const spouse = {
-            id: newId, name: v.name, trait: v.trait, gender: v.gender || 'n', age: 'adult', personality: normalizePersonality(this.data, v.personality, v.trait), zodiac: v.zodiac || calcZodiac(this.data, normalizePersonality(this.data, v.personality, v.trait)), look: { ...v.look }, outfitSlot: 'everyday', outfits: defaultOutfits(v.look),
+            id: newId, name: v.name, trait: v.trait, gender: v.gender || 'n', age: v.age === 'elder' ? 'elder' : 'adult', years: b.life.start[v.age === 'elder' ? 'elder' : 'adult'], lifespan: lifespanOf(this.data, `${s.seed}:${v.name}`), farewellDay: null, personality: normalizePersonality(this.data, v.personality, v.trait), zodiac: v.zodiac || calcZodiac(this.data, normalizePersonality(this.data, v.personality, v.trait)), look: { ...v.look }, outfitSlot: 'everyday', outfits: defaultOutfits(v.look),
             job: null, workTone: 'normal', missedWork: 0, spouse: p.id,
             x: Math.round(v.x), y: Math.round(v.y), dir: v.dir,
             needs: v.needs ? { ...v.needs } : Object.fromEntries(b.needs.map(n => [n.id, 75])),
@@ -2663,6 +2678,7 @@ export class Sim {
     this.stepNpcs(dt);
     this.remember();
     tick(this, dt);
+    if (this.agesDue) this.settleAges();
   }
   // One neighbour comes to visit: the one the player picked, or anyone.
   spawnVisitor(idx) {
@@ -2675,13 +2691,51 @@ export class Sim {
   // The parts of a neighbour that never change, as a body on the lot.
   guestBody(tpl) {
     const personality = normalizePersonality(this.data, tpl.personality, tpl.trait);
-    return { vid: tpl.id, name: tpl.name, trait: tpl.trait, gender: tpl.gender || 'n', age: tpl.age === 'child' ? 'child' : 'adult', personality, zodiac: tpl.zodiac || calcZodiac(this.data, personality), look: { ...tpl.look } };
+    return { vid: tpl.id, name: tpl.name, trait: tpl.trait, gender: tpl.gender || 'n', age: ageOf(tpl.age), personality, zodiac: tpl.zodiac || calcZodiac(this.data, personality), look: { ...tpl.look } };
   }
   stepNpcs(dt) { stepNpcs(this, dt); }
   /** real seconds while the game runs: only the hourglass of a crisis needs them */
   realTick(sec) { realTick(this, sec); }
   get repoLock() { return repoHere(this) ? REPO_LOCK : null; }
   callEmergency(kind) { return callEmergency(this, kind); }
+  /** years (days) until the next stage: a child grows up, an adult turns elder. null for an elder. */
+  daysToNextAge(p) {
+    const L = this.data.balance.life, at = p?.age === 'child' ? L.adultAt : p?.age === 'adult' ? L.elderAt : null;
+    return at === null ? null : Math.max(0, at - p.years);
+  }
+  setOldAge(on) { this.s.oldAge = Boolean(on); if (!on) for (const p of this.s.people) p.farewellDay = null; }
+  growUp(p) {
+    this.stop(p); p.queue = [];
+    p.age = 'adult'; p.school = null; p.missedWork = 0;
+    this.emit('grewAdult', { pid: p.id, name: p.name });
+  }
+  becomeElder(p) {
+    p.age = 'elder';
+    p.look.hairColor = greyHair(this.data, p.look.hairColor); // a real hair colour: it can be dyed again at the mirror
+    this.emit('becameElder', { pid: p.id, name: p.name });
+  }
+  // Birthdays wait for whoever is out. At most one goodbye at a time, always announced some days before,
+  // and the last grown-up of the house stays until somebody else can look after it: a home never ends by itself.
+  settleAges() {
+    const s = this.s, L = this.data.balance.life;
+    this.agesDue = false;
+    for (const p of s.people) {
+      if (p.away || p.inCrisis) continue;
+      if (this.daysToNextAge(p) === 0) { if (p.age === 'child') this.growUp(p); else this.becomeElder(p); }
+    }
+    if (!s.oldAge) return;
+    const cared = s.people.filter(p => p.age !== 'child').length > 1;
+    if (!cared) { for (const p of s.people) p.farewellDay = null; return; }
+    for (const p of s.people) if (p.age === 'elder' && !p.farewellDay && p.years >= p.lifespan - L.noticeDays) { p.farewellDay = s.day + L.noticeDays; this.emit('farewellSoon', { pid: p.id, name: p.name, days: L.noticeDays }); }
+    const p = s.people.find(q => q.farewellDay && s.day >= q.farewellDay && !q.away && !q.inCrisis);
+    if (p) this.passAway(p);
+  }
+  passAway(p) {
+    const { name, years } = p, day = this.s.day;
+    if (!this.removePerson(p.id)) return;
+    remembered(this, name, 'age');
+    this.emit('passedAway', { name, years, day });
+  }
   newDay() {
     const s = this.s, b = this.data.balance;
     s.bond = clamp(s.bond - b.bondDecay);
@@ -2693,6 +2747,8 @@ export class Sim {
       if (o.baby.days >= (b.baby?.daysToChild ?? 3)) this.growBaby(o);
     }
     for (const p of s.people) if (p.school) p.school.homeworkDone = false;
+    for (const p of s.people) p.years++;
+    this.settleAges();
     if (s.bills && s.bills.amount > 0 && !s.bills.late) {
       s.bills.daysLeft--;
       if (s.bills.daysLeft <= 0) this.runRepo();
@@ -2725,6 +2781,7 @@ export class Sim {
       social: 0.85 + (per.outgoing ?? 5) * 0.05, // 0.85x..1.35x
       fun: 0.85 + (per.playful ?? 5) * 0.045,    // 0.85x..1.30x
     };
+    if (p.age === 'elder') { pDecay.energy *= b.elder?.energyDecay ?? 1; pGain.social *= b.elder?.socialGain ?? 1; }
     for (const n of b.needs) {
       if (shiftCost) { p.needs[n.id] = clamp(p.needs[n.id] + ((shiftGain?.[n.id] || 0) - (shiftCost[n.id] || 0)) / shiftLen * dt); continue; }
       let k = n.decay * (pDecay[n.id] ?? (trait.decay[n.id] ?? 1));
@@ -2781,7 +2838,7 @@ export class Sim {
       this.emit('bladderAccident', { pid: p.id, name: p.name });
       return;
     }
-    if (p.age === 'adult') {
+    if (p.age !== 'child') {
       if (p.needs.hunger <= 0) {
         p.crisisMin = (p.crisisMin || 0) + dt;
         if (p.crisisMin >= (b.crisis?.starveMin ?? 180)) { this.triggerCrisis(p); return; }
@@ -2840,7 +2897,7 @@ export class Sim {
     if (c.phase === 'walk') {
       if (c.doorWait > 0) { c.doorWait = Math.max(0, c.doorWait - dt); if (c.doorWait <= 0 && !c.path.length) this.arrive(p); return; }
       if (c.lastX === undefined) { c.lastX = Math.round(p.x); c.lastY = Math.round(p.y); }
-      let left = b.walk * (0.85 + (per.active ?? 5) * 0.035) * (this.data.actions[c.action]?.run ? 1.7 : 1) * dt;
+      let left = b.walk * (0.85 + (per.active ?? 5) * 0.035) * (this.data.actions[c.action]?.run ? 1.7 : 1) * (p.age === 'elder' ? b.elder?.walk ?? 1 : 1) * dt;
       while (left > 0 && c.path.length) {
         const [x, y] = c.path[0];
         const dx = x - p.x, dy = y - p.y, d = Math.abs(dx) + Math.abs(dy);
@@ -2894,7 +2951,7 @@ export class Sim {
   comeHome(p) {
     const shift = p.shift;
     const gate = this.lotSpec().gate;
-    p.away = false; p.shift = 0; p.x = gate.x; p.y = gate.y; p.dir = 3; p.idle = 0;
+    p.away = false; p.shift = 0; p.x = gate.x; p.y = gate.y; p.dir = 3; p.idle = 0; this.agesDue = true;
     if (p.outfitSlot === 'party' || p.outfitSlot === 'work') this.wearSlot(p.id, 'everyday', true);
     if (p.age === 'child' && p.school) {
       const sc = this.data.balance.school || {}, mood = this.mood(p);
