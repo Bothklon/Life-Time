@@ -66,7 +66,7 @@ export function stepYard(sim) { // once a day: a few leaves, now and then an old
   const pick = () => out.splice(Math.floor(sim.rand() * out.length), 1)[0];
   if (s.day >= 2 && s.day % 2 === 0 && count('leaf') < (m.leaves ?? 3)) { const c = pick(); addStain(sim, ...c, 'leaf'); }
   if (s.day >= 3 && s.day % 3 === 0 && count('news') < (m.papers ?? 2) && out.length) {
-    const g = sim.data.home.gate; out.sort((a, b) => Math.abs(a[0] - g.x) + Math.abs(a[1] - g.y) - Math.abs(b[0] - g.x) - Math.abs(b[1] - g.y));
+    const g = sim.lotSpec().gate; out.sort((a, b) => Math.abs(a[0] - g.x) + Math.abs(a[1] - g.y) - Math.abs(b[0] - g.x) - Math.abs(b[1] - g.y));
     const near = out.filter(([x, y]) => x !== g.x || y !== g.y).slice(0, 6), c = near[Math.floor(sim.rand() * near.length)]; if (c) addStain(sim, ...c, 'news');
   }
 }
@@ -77,8 +77,9 @@ const go = (n, path, phase = 'walk') => { n.cur = { action: 'walk', phase, t: 0,
 const act = (n, kind, min, extra = {}) => { n.cur = { action: n.role, phase: 'do', kind, t: 0, min, auto: true, ...extra }; };
 export function sendOut(sim, n) {
   n.leaving = true; n.targetId = null; n.targetPid = null; n.fight = false;
-  if (n.role === 'ghost') { go(n, [[n.homeX ?? sim.data.home.gate.x, n.homeY ?? sim.data.home.gate.y]]); return; }
-  const g = sim.data.home.gate; go(n, sim.grid.path(flood(sim, n), g.x, g.y));
+  const g = sim.lotSpec().gate;
+  if (n.role === 'ghost') { go(n, [[n.homeX ?? g.x, n.homeY ?? g.y]]); return; }
+  go(n, sim.grid.path(flood(sim, n), g.x, g.y));
 }
 /** nearest cell a caller can stand on next to (or, with far, anywhere near) a place */
 function spotBy(sim, f, x, y, anywhere = false) {
@@ -469,7 +470,7 @@ export function stepNpcs(sim, dt) {
     if (!s.npcs.includes(n)) continue;
     n.onLot = (n.onLot || 0) + dt;
     if (n.leaving) {
-      const g = sim.data.home.gate, away = n.role !== 'ghost' && (Math.round(n.x) !== g.x || Math.round(n.y) !== g.y);
+      const g = sim.lotSpec().gate, away = n.role !== 'ghost' && (Math.round(n.x) !== g.x || Math.round(n.y) !== g.y);
       if (!n.cur?.path && away) sendOut(sim, n);
       if (n.cur?.path?.length) walk(sim, n, dt);
       if ((n.cur?.path?.length ?? 0) <= 1) n.fade = Math.min(n.fade ?? 1, 1) - dt / fade;

@@ -196,7 +196,7 @@ function rideHome(sim, p, kid) {
   if (s.min < b.inviteFrom || s.min > (kid ? b.lateChild - 60 : b.inviteTo) || visiting(s).length >= b.max || headcount(sim) >= b.crowd) return;
   if (rand(sim) >= (kid ? c.schoolRide : ['chat', 'easy'].includes(p.workTone) ? c.workRideChatty : c.workRide)) return;
   const list = neighbours(sim).filter(v => (v.age === 'child') === kid && sim.neighborBond(v.id) > b.refuseBond && !SOUR.some(t => hasTag(sim, v.id, t)) && !s.guests.some(g => g.vid === v.id)); if (!list.length) return;
-  const v = pick(sim, list), g = addGuest(sim, v, 'visit', { ...sim.data.home.gate }); if (!g) return;
+  const v = pick(sim, list), g = addGuest(sim, v, 'visit', { ...sim.lotSpec().gate }); if (!g) return;
   sim.rideDay = s.day; if (kid) g.study = p.id; enterHouse(sim, g); sim.emit('rideHome', { id: g.id, pid: p.id, vid: v.id, name: v.name, kid });
 }
 function studied(sim, p) {

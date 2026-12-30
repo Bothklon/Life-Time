@@ -162,10 +162,10 @@ export function progress(sim, d, memo = {}) {
     case 'value': { const v = memo.value ??= sim.houseValue(); return held(v, g.hold[d.key], `มูลค่าบ้าน ${fmt(v)} จาก ${fmt(need)} บ.`); }
     case 'luxury': { const v = luxury(sim); return held(v, g.hold.lux, `ของหรู ${v} จาก ${need} อย่าง`); }
     case 'villa': {
-      const lots = sim.data.home.neighborhood || [], price = lots.find(l => l.id === s.lotId)?.price || 0, villa = lots.find(l => l.id === 'lot_villa')?.price ?? 24500;
+      const lots = sim.data.home.neighborhood || [], price = lots.find(l => l.id === s.lotId)?.price || 0, target = lots.find(l => l.id === 'lot_villa'), villa = target?.price ?? 24500;
       if (n.moves && price >= villa) return { have: 1, need: 1, ok: true, parts: [{ text: 'ย้ายเข้าวิลล่าแล้ว', done: true }] };
       const v = memo.value ??= sim.houseValue(), r = held(v, g.hold.v35, `หรือบ้านมีมูลค่า ${fmt(v)} จาก ${fmt(need)} บ.`);
-      return { ...r, parts: [{ text: 'ย้ายเข้าวิลล่าริมสระ', done: false }, ...r.parts] };
+      return { ...r, parts: [{ text: `ย้ายเข้า${target?.name || 'วิลล่า'}`, done: false }, ...r.parts] };
     }
     case 'friends': return plain(friends(), ' คน');
     case 'party': return g.party && !n.party ? { ...plain(0), parts: [{ text: 'จัดปาร์ตี้แล้ว', done: true }, { text: `งานจบใน ${Math.ceil(g.party.left / 60)} ชั่วโมง อารมณ์เฉลี่ยตอนนี้ ${g.party.cnt ? Math.round(g.party.sum / g.party.cnt) : 0} จาก ${sim.data.goals.party.mood}`, done: false }] } : { ...plain(n.party), parts: [{ text: 'จัดปาร์ตี้จากสมุดเพื่อนบ้าน', done: n.party > 0 }, { text: `ทุกคนอารมณ์ดีเฉลี่ย ${sim.data.goals.party.mood} จนงานจบ`, done: n.party > 0 }] };
@@ -324,13 +324,14 @@ export function legacyStats(sim, over = false) {
   }
   if (topBond < 15) topFriend = 'ยังไม่มีเพื่อนสนิท';
   const doneCount = Object.keys(g.done || {}).length;
-  const epithet = g.n.income >= 50000 ? 'ตระกูลเศรษฐีแห่งซอยกระดาษ'
-    : (g.n.fires + g.n.thieves + g.n.spared) >= 3 ? 'ผู้รอดทุกวิกฤตประจำย่าน'
-    : g.n.party >= 1 || topBond >= 80 ? 'ขวัญใจเพื่อนบ้านทั้งซอย'
-    : Math.max(0, ...s.people.flatMap(p => Object.values(p.skills || {}))) >= 8 ? 'บ้านยอดฝีมือกระดาษตัด'
-    : 'ครอบครัวอบอุ่นแห่งซอยกระดาษ';
+  const E = sim.data.goals.epithets;
+  const epithet = g.n.income >= 50000 ? E.rich
+    : (g.n.fires + g.n.thieves + g.n.spared) >= 3 ? E.survivor
+    : g.n.party >= 1 || topBond >= 80 ? E.loved
+    : Math.max(0, ...s.people.flatMap(p => Object.values(p.skills || {}))) >= 8 ? E.skilled
+    : E.warm;
   return {
-    family: s.familyName || 'บ้านกระดาษ',
+    family: s.familyName || sim.data.people.defaultFamilyName,
     tier: g.tier || 1,
     title: epithet,
     days: s.day || 1,

@@ -6,7 +6,8 @@ export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': 
 export const n = v => Math.round(v).toLocaleString('en-US');
 const short = v => (v >= 10000 ? `${Math.floor(v / 1000)}k` : n(v));
 export const CATS = [['work', 'การงาน', 'bag'], ['home', 'บ้าน', 'home'], ['folk', 'ผู้คน', 'folks'], ['skill', 'ทักษะ', 'sprout'], ['legend', 'ตำนาน', 'flame']];
-export const TIERS = ['คนมาใหม่ในซอย', 'บ้านกระดาษตั้งหลัก', 'ครอบครัวอบอุ่น', 'คนดังประจำย่าน', 'เศรษฐีบ้านกระดาษ', 'ตำนานซอยกระดาษ'];
+let TIERS = []; // names come from data/goals.json
+export const useTiers = tiers => { TIERS = tiers.map(t => t.name); };
 
 const pct = g => Math.max(0, Math.min(1, g.need ? g.have / g.need : 0));
 const bar = g => `<i class="g-bar" style="--p:${pct(g).toFixed(3)}"></i>`; // scaleX only, so live progress never causes layout

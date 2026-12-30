@@ -64,29 +64,48 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   cam.addChild(town, windows, lit, glow, notes, fx);
   const stickers = createStickers(fx, { reduced }), puffs = createPuffs(fx, { reduced });
   const view = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1, pads: { top: 110, bottom: 150 }, w: 0, h: 0 };
-  let V = plotView(home.cols, home.rows); // which corner of the plot we look from; world tiles in, picture out
+  let spec = sim.lotSpec();
+  let V = plotView(spec.cols, spec.rows); // which corner of the plot we look from; world tiles in, picture out
   const objs = new Map(), actors = new Map(), glows = new Map(), vehs = new Map();
-  const traffic = createTraffic(home);
-  let clock = 0, beat = -1, vehClock = 0, selected = 0, ghost = null, order = '', hidden = 0, building = false, alive = true, wallMode = 'cutaway';
+  const traffic = createTraffic(spec);
+  let clock = 0, beat = -1, vehClock = 0, selected = 0, ghost = null, order = '', hidden = 0, building = false, alive = true, wallMode = 'cutaway', roomGlow = null;
 
-  // ---- fixed lot base (themed per lot) + dynamic floors & modular walls ----
-  const asSeen = () => ({ ...home, cols: V.cols, rows: V.rows, turned: V.q % 2 === 1 }); // the plot as wide and deep as it looks from here
-  const lotTheme = () => (home.neighborhood || []).find(l => l.id === (sim.s.lotId || 'lot_starter'))?.theme || 'suburb';
-  let curTheme = lotTheme();
-  const makeBase = () => { const v = V, th = curTheme; return [`lotBase|${th}|${v.q}`, () => H.bakeLotBase(v, home, th)]; };
+  // ---- fixed lot base (themed & sized per lot) + dynamic floors & modular walls ----
+  const asSeen = () => ({ ...home, cols: V.cols, rows: V.rows, gate: spec.gate, turned: V.q % 2 === 1 }); // the plot as wide and deep as it looks from here
+  const lotSigOf = sp => `${sp.cols}x${sp.rows}|${sp.gate.x},${sp.gate.y}`;
+  let curTheme = spec.theme, curLotSig = lotSigOf(spec);
+  const makeBase = () => { const v = V, th = curTheme, sp = spec; return [`lotBase|${th}|${sp.cols}x${sp.rows}|${sp.gate.x}|${v.q}`, () => H.bakeLotBase(v, sp, th)]; };
   const lotBase = tex.sprite(...makeBase()); island.addChild(lotBase);
-  const floorSig = () => `${V.q}#${Object.entries(sim.s.lot?.floors || {}).sort().map(e => e.join(':')).join('|')}#${(sim.s.lot?.walls || []).length}#${(sim.s.lot?.pool || []).slice().sort().join(',')}`;
-  const wallSig = () => `${V.q}|${wallMode}|${(sim.s.lot?.walls || []).join(',')}|${Object.entries(sim.s.lot?.openings || {}).sort().map(e => e.join(':')).join(',')}|${Object.entries(sim.s.lot?.wallPaint || {}).sort().map(e => e.join(':')).join(',')}|${Object.entries(sim.s.lot?.wallExtPaint || {}).sort().map(e => e.join(':')).join(',')}`;
+  const floorSig = () => `${V.q}|${spec.cols}x${spec.rows}#${Object.entries(sim.s.lot?.floors || {}).sort().map(e => e.join(':')).join('|')}#${(sim.s.lot?.walls || []).length}#${(sim.s.lot?.pool || []).slice().sort().join(',')}`;
+  const wallSig = () => `${V.q}|${spec.cols}x${spec.rows}|${wallMode}|${(sim.s.lot?.walls || []).join(',')}|${Object.entries(sim.s.lot?.openings || {}).sort().map(e => e.join(':')).join(',')}|${Object.entries(sim.s.lot?.wallPaint || {}).sort().map(e => e.join(':')).join(',')}|${Object.entries(sim.s.lot?.wallExtPaint || {}).sort().map(e => e.join(':')).join(',')}`;
   let fKey = floorSig(), wKey = '';
   const makeFloors = () => { const h = asSeen(), l = V.lot(sim.s.lot); return [`floors|${fKey}`, () => H.bakeFloors(h, l)]; };
   const floorSp = tex.sprite(...makeFloors()); island.addChild(floorSp);
   const putIsland = () => { const f = H.islandFrame(V); for (const sp of [lotBase, floorSp]) sp.position.set(f.x, f.y); };
   putIsland();
   let walls = [];
+  function applyLotGeometry(forceReset = false) {
+    spec = sim.lotSpec();
+    curLotSig = lotSigOf(spec);
+    curTheme = spec.theme;
+    V = plotView(spec.cols, spec.rows, V.q);
+    traffic.setLot(spec);
+    tex.show(lotBase, ...makeBase());
+    putIsland();
+    drawGrid();
+    drawPanes();
+    if (half > 0) paintTown();
+    if (roomGlow) roomGlow.position.set(...V.iso((spec.cols - 1) * .45, (spec.rows - 1) * .44, .5));
+    if (forceReset && view.w) reset(true);
+    else if (view.w) clampView();
+  }
   function syncSurfaces() {
-    const th = lotTheme();
-    if (th !== curTheme) {
-      curTheme = th;
+    const nextSpec = sim.lotSpec(), nextSig = lotSigOf(nextSpec);
+    if (nextSig !== curLotSig) {
+      applyLotGeometry(false);
+    } else if (nextSpec.theme !== curTheme) {
+      spec = nextSpec;
+      curTheme = nextSpec.theme;
       tex.show(lotBase, ...makeBase());
     }
     const fk = floorSig();
@@ -117,9 +136,9 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   // ---- town around the house, box frame in front ----
   let frameSp = null, half = 0;
   lawn.position.set(-4000, -4000); lawn.setSize(8000, 8000);
-  function drawPanes() { windows.clear(); for (const p of litPanes(V, home)) windows.poly(p.flat()); windows.fill({ color: 0xffd58a }); }
+  function drawPanes() { windows.clear(); for (const p of litPanes(V, spec)) windows.poly(p.flat()); windows.fill({ color: 0xffd58a }); }
   drawPanes(); windows.visible = false;
-  const paintTown = () => bigTexture(ground, () => { const t = bakeTown(V, home, half); ground.position.set(t.x, t.y); return t.tex; });
+  const paintTown = () => bigTexture(ground, () => { const t = bakeTown(V, spec, half); ground.position.set(t.x, t.y); return t.tex; });
   grain = new TilingSprite({ texture: toTexture(noiseTile(), 1), width: 10, height: 10 }); grain.blendMode = 'multiply'; grain.alpha = .2; grain.visible = Boolean(stage.quality.level.grain);
   const lamp = H.bakeHalo('255,196,112');
   const sirenHalo = H.bakeHalo('255,255,255');
@@ -135,9 +154,10 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     grain.width = w; grain.height = h;
     if (first) reset(true); else clampView();
   }
-  const limits = () => { const free = view.h - view.pads.top - view.pads.bottom; return [Math.min(.9, Math.min(view.w / 720, free / 460)), 2.4]; };
-  function reset(now) { const free = view.h - view.pads.top - view.pads.bottom; view.tz = Math.max(limits()[0], Math.min(1.7, Math.min(view.w / 566, free / 430))); [view.tx, view.ty] = V.iso(4.8, 4.3); view.ty -= 6; if (now) { view.x = view.tx; view.y = view.ty; view.z = view.tz; } }
-  function clampView() { const [a, b] = limits(); view.tz = Math.max(a, Math.min(b, view.tz)); const [ax] = iso(0, V.rows), [bx] = iso(V.cols, 0); view.tx = Math.max(ax + 60, Math.min(bx - 60, view.tx)); view.ty = Math.max(-20, Math.min((home.cols + home.rows) * 16 - 10, view.ty)); }
+  const plotRatio = () => (spec.cols + spec.rows) / 21;
+  const limits = () => { const free = view.h - view.pads.top - view.pads.bottom, k = Math.max(.88, plotRatio()); return [Math.min(.9, Math.min(view.w / (720 * k), free / (460 * k))), 2.4]; };
+  function reset(now) { const free = view.h - view.pads.top - view.pads.bottom, k = plotRatio(); view.tz = Math.max(limits()[0], Math.min(1.7, Math.min(view.w / (566 * k), free / (430 * k)))); [view.tx, view.ty] = V.iso((spec.cols - 1) * .48, (spec.rows - 1) * .48); view.ty -= 6; clampView(); if (now) { view.x = view.tx; view.y = view.ty; view.z = view.tz; } }
+  function clampView() { const [a, b] = limits(); view.tz = Math.max(a, Math.min(b, view.tz)); const [ax] = iso(0, V.rows), [bx] = iso(V.cols, 0); view.tx = Math.max(ax + 60, Math.min(bx - 60, view.tx)); view.ty = Math.max(-20, Math.min((spec.cols + spec.rows) * 16 - 10, view.ty)); }
   const mid = () => view.pads.top + (view.h - view.pads.top - view.pads.bottom) / 2;
   const toWorld = (px, py) => [(px - view.w / 2) / view.z + view.x, (py - mid()) / view.z + view.y];
 
@@ -429,15 +449,15 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const onWheel = e => { e.preventDefault(); zoomAt(...at(e), Math.exp(-e.deltaY * .0012)); };
   host.addEventListener('pointerdown', onDown); host.addEventListener('pointermove', onMove); host.addEventListener('pointerup', onUp); host.addEventListener('pointercancel', onUp); host.addEventListener('wheel', onWheel, { passive: false });
 
-  const roomGlow = new Sprite(lamp); roomGlow.anchor.set(.5); roomGlow.blendMode = 'add'; roomGlow.scale.set(5.4, 3); roomGlow.position.set(...V.iso(4.5, 4, .5)); glow.addChild(roomGlow);
+  roomGlow = new Sprite(lamp); roomGlow.anchor.set(.5); roomGlow.blendMode = 'add'; roomGlow.scale.set(5.4, 3); roomGlow.position.set(...V.iso((spec.cols - 1) * .45, (spec.rows - 1) * .44, .5)); glow.addChild(roomGlow);
   // ---- walk round the house: fold the light away, set the plot up from the next corner, light up again ----
   let fade = 1, fadeTo = 1, fadeDone = null, want = 0, turning = null;
   const fadeUntil = v => new Promise(r => { fadeTo = v; fadeDone = r; if (reduced()) { fade = v; cam.alpha = v; fadeDone = null; r(); } });
   function face(q) {
-    const at = V.unIso(view.tx, view.ty); V = plotView(home.cols, home.rows, q);
+    const at = V.unIso(view.tx, view.ty); V = plotView(spec.cols, spec.rows, q);
     [view.tx, view.ty] = V.iso(...at); clampView(); view.x = view.tx; view.y = view.ty;
     tex.show(lotBase, ...makeBase()); putIsland(); drawGrid(); drawPanes(); paintTown();
-    routeFlash.clear(); flashT = 0; roomGlow.position.set(...V.iso(4.5, 4, .5));
+    routeFlash.clear(); flashT = 0; roomGlow.position.set(...V.iso((spec.cols - 1) * .45, (spec.rows - 1) * .44, .5));
     order = ''; syncSurfaces(); syncObjects(); stepActors(beatAt(clock), 0, true); stepVehicles(0); beat = -1;
     if (ghost) setGhost({ type: ghost.type, x: ghost.x, y: ghost.y, rot: ghost.rot, id: ghost.id, ok: ghost.ok, hostId: ghost.hostId }); else drawMark(mark);
     sortAll();
@@ -522,7 +542,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       routeFlash.clear().poly(rectOf(x, y, x + 1, y + 1))
         .fill({ color: 0xe05242, alpha: .42 }).stroke({ width: 2.5, color: 0xfff8ee });
     },
-    reload(next) { sim = next; cues.clear(); puffs.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const list of fireflies.values()) for (const sp of list) sp.destroy(); fireflies.clear(); for (const e of vehs.values()) { e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy(); } vehs.clear(); traffic.reset(); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncSurfaces(); syncDoors(); syncObjects(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll(); },
+    reload(next) { sim = next; cues.clear(); puffs.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const list of fireflies.values()) for (const sp of list) sp.destroy(); fireflies.clear(); for (const e of vehs.values()) { e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy(); } vehs.clear(); applyLotGeometry(true); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncSurfaces(); syncDoors(); syncObjects(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll(); tex.sweep(36e6, true); tex.ready().then(() => { if (alive) tex.sweep(36e6, true); }); },
     destroy() { alive = false; stage.destroy(); },
   };
 }

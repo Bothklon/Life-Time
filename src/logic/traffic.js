@@ -81,25 +81,31 @@ export const VEHICLE_DIMS = {
   fire: { w: 3.10, d: 1.20, h: 1.20 },
 };
 
-const SLOT_OFFSETS = [2.6, 6.2, -1.0, 9.6];
+const SLOT_OFFSETS_WIDE = [2.6, 6.2, -1.0, 9.6];
+const SLOT_OFFSETS_NARROW = [2.6, -1.1, 6.2, -4.7];
 
 export function createTraffic(home) {
-  const cols = home?.cols ?? 11, rows = home?.rows ?? 10, gateX = home?.gate?.x ?? 5;
-  const laneY = rows + 0.84;
-  const enterX = -5.5, exitX = cols + 9;
+  let cols = home?.cols ?? 11, rows = home?.rows ?? 10, gateX = home?.gate?.x ?? 5;
+  let laneY = rows + 0.84;
+  let enterX = -5.5, exitX = cols + 9;
   const list = new Map();
   const prevAway = new Map();
   const holdTimers = new Map(); // id -> { spec, ttl }
   let clock = 0, lastSimMin = null;
 
+  function slotOffsets() { return cols <= 10 ? SLOT_OFFSETS_NARROW : SLOT_OFFSETS_WIDE; }
+
   function allocateSlot(excludeId) {
-    const used = new Set();
+    const used = new Set(), offsets = slotOffsets();
     for (const v of list.values()) if (v.id !== excludeId && v.phase !== 'out') used.add(v.slot);
-    for (let i = 0; i < SLOT_OFFSETS.length; i++) if (!used.has(i)) return i;
+    for (let i = 0; i < offsets.length; i++) if (!used.has(i)) return i;
     return 0;
   }
 
-  function parkXFor(slot) { return gateX + (SLOT_OFFSETS[slot] ?? SLOT_OFFSETS[0]); }
+  function parkXFor(slot) {
+    const offsets = slotOffsets();
+    return gateX + (offsets[slot] ?? offsets[0]);
+  }
 
   function pulse(id, spec, durationSec = 3.2) {
     if (!spec) return;
@@ -239,8 +245,19 @@ export function createTraffic(home) {
     lastSimMin = null;
   }
 
+  function setLot(spec) {
+    cols = spec?.cols ?? 11;
+    rows = spec?.rows ?? 10;
+    gateX = spec?.gate?.x ?? Math.floor(cols / 2);
+    laneY = rows + 0.84;
+    enterX = -5.5;
+    exitX = cols + 9;
+    reset();
+  }
+
   return {
-    laneY,
+    get laneY() { return laneY; },
+    setLot,
     step,
     pulse(kind, durationSec = 3.5) {
       if (kind === 'pizza') pulse('pizza', SPECIAL_SPEC.pizza, durationSec);

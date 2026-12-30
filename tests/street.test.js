@@ -48,7 +48,7 @@ test('after a fight: no phone answer until an apology is sent or said on the str
 test('caught cheating: romance is refused, and the partner in the room is jealous and walks out', () => {
   const s = make(5); s.s.people.length = 1; const g = guest(s, 'fah', 5, 5), m = guest(s, 'sorn', 7, 5); s.s.neighbors.fah.bond = 80; s.s.neighbors.sorn.bond = 60;
   assert.ok(s.order(0, 'flirt', { person: g.id }).ok); const ev = run(s, 60, e => e.some(q => q.type === 'partnerJealous'));
-  assert.equal(ev.find(e => e.type === 'partnerJealous').name, 'ศร'); assert.ok(m.leaving); assert.ok(hasTag(s, 'sorn', 'caught_cheating') && s.neighborBond('sorn') <= 46);
+  assert.equal(ev.find(e => e.type === 'partnerJealous').name, tpl('sorn').name); assert.ok(m.leaving); assert.ok(hasTag(s, 'sorn', 'caught_cheating') && s.neighborBond('sorn') <= 46);
   assert.match(s.blocked(s.person(0), 'flirt', null, g.id), /นอกใจ/);
 });
 test('gossip: seen by an outgoing neighbour, told next morning 40 percent of the time, five points off for the home', () => {

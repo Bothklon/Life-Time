@@ -98,7 +98,7 @@ export function dropGuest(sim, id) {
   for (const p of s.people) { if (p.cur?.mate === id) sim.stop(p); p.queue = p.queue.filter(q => q.person !== id); }
 }
 export function edgeSpawn(sim) {
-  const { gate, rows, cols } = sim.data.home, f = sim.grid.flood(gate.x, gate.y);
+  const { gate, rows, cols } = sim.lotSpec(), f = sim.grid.flood(gate.x, gate.y);
   const edges = [0, cols - 1].filter(x => f.dist[sim.grid.k(x, rows - 1)] >= 0);
   return edges.length ? { x: pick(sim, edges), y: rows - 1 } : { ...gate };
 }
@@ -107,8 +107,8 @@ export function walkTo(sim, g, x, y, extra = {}) {
   g.cur = { action: 'walk', phase: 'walk', t: 0, auto: true, path: sim.grid.path(f, x, y), face: g.dir, ...extra }; g.on = null; return true;
 }
 function goInside(sim, g) {
-  const f = sim.grid.flood(...cell(g)), spots = [];
-  f.dist.forEach((d, k) => { if (d >= 0 && d < 24) { const [x, y] = sim.grid.xy(k); if (sim.indoor(x, y) && y < sim.data.home.rows - 1) spots.push([x, y, d]); } });
+  const { rows } = sim.lotSpec(), f = sim.grid.flood(...cell(g)), spots = [];
+  f.dist.forEach((d, k) => { if (d >= 0 && d < 28) { const [x, y] = sim.grid.xy(k); if (sim.indoor(x, y) && y < rows - 1) spots.push([x, y, d]); } });
   spots.sort((a, b) => a[2] - b[2]);
   if (spots.length) { const [x, y] = pick(sim, spots.slice(0, 12)); walkTo(sim, g, x, y); }
 }
@@ -183,7 +183,7 @@ export function startLeave(sim, g, why) {
   }
   g.leaving = true; g.why = why; g.left = 0; g.cur = null; g.on = null; g.inPool = false; g.wasIn = wasIn;
   g.x = Math.round(g.x); g.y = Math.round(g.y);
-  const { rows, cols, gate } = sim.data.home, f = sim.grid.flood(...cell(g));
+  const { rows, cols, gate } = sim.lotSpec(), f = sim.grid.flood(...cell(g));
   const to = [[0, rows - 1], [cols - 1, rows - 1], [gate.x, gate.y]].map(([x, y]) => ({ x, y, d: f.dist[sim.grid.k(x, y)] })).filter(e => e.d >= 0);
   const edge = to.filter(e => e.x !== gate.x).sort((a, b) => a.d - b.d)[0] || to[0];
   if (edge) walkTo(sim, g, edge.x, edge.y); else g.gone = true; // boxed in: fade away on the spot
@@ -217,7 +217,7 @@ function callMeal(sim, objId) {
 
 // ---- move-in welcome ----
 export function frontDoor(sim) {
-  const { gate } = sim.data.home, g = sim.grid, f = g.flood(gate.x, gate.y); let best = null;
+  const { gate } = sim.lotSpec(), g = sim.grid, f = g.flood(gate.x, gate.y); let best = null;
   f.dist.forEach((d, k) => { if (d > 0 && (!best || d < best.d)) { const [x, y] = g.xy(k); if (sim.indoor(x, y)) best = { d, x, y }; } });
   if (!best) return null;
   const path = [[gate.x, gate.y], ...g.path(f, best.x, best.y)], out = path[path.length - 2]; if (!out) return null;
@@ -226,8 +226,8 @@ export function frontDoor(sim) {
   return { in: best, spots: spots.sort((a, b) => a.d - b.d).slice(0, 3) };
 }
 export function wagonTeam(sim) {
-  const { neighborhood: lots = [] } = sim.data.home, P = sim.data.people, s = sim.s, home = lots.find(l => l.id === s.lotId) || { x: 50, y: 50 };
-  const near = lots.filter(l => l.npcFamily && l.id !== s.lotId && !(s.evictedFamilies || []).includes(l.npcFamily)).sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y));
+  const { neighborhood: lots = [] } = sim.data.home, P = sim.data.people, s = sim.s, home = lots.find(l => l.id === s.lotId)?.map || { x: 50, y: 50 };
+  const near = lots.filter(l => l.npcFamily && l.id !== s.lotId && !(s.evictedFamilies || []).includes(l.npcFamily)).sort((a, b) => Math.hypot((a.map?.x ?? 50) - home.x, (a.map?.y ?? 50) - home.y) - Math.hypot((b.map?.x ?? 50) - home.x, (b.map?.y ?? 50) - home.y));
   const folk = near.flatMap(l => (P.npcFamilies.find(f => f.id === l.npcFamily)?.members || [])).map(id => P.visitors.find(v => v.id === id)).filter(v => v && v.age !== 'child' && !s.neighbors[v.id]?.married && !s.guests.some(g => g.vid === v.id));
   const want = 2 + (rand(sim) < 0.5 ? 1 : 0), pool = folk.slice(0, 4), out = [];
   while (pool.length && out.length < want) out.push(...pool.splice(Math.floor(rand(sim) * pool.length), 1));
@@ -278,7 +278,7 @@ function planWalks(sim) {
   l.walks = Array.from({ length: n }, (_, i) => Math.floor(c.walkFrom + span * (i + rand(sim) * 0.8))).filter(m => m >= s.min);
 }
 export function startWalk(sim, vid) {
-  const s = sim.s, c = cfg(sim), { neighborhood: lots = [], cols, rows } = sim.data.home, school = sim.data.balance.school || {};
+  const s = sim.s, c = cfg(sim), { neighborhood: lots = [] } = sim.data.home, { cols, rows } = sim.lotSpec(), school = sim.data.balance.school || {};
   const gone = new Set(sim.data.people.npcFamilies.filter(f => (s.evictedFamilies || []).includes(f.id)).flatMap(f => f.members));
   const list = sim.data.people.visitors.filter(v => (vid ? v.id === vid : v.id !== sim.lastWalk) && !s.neighbors[v.id]?.married && !gone.has(v.id) && !s.guests.some(g => g.vid === v.id)
     && !(v.age === 'child' && (s.min > c.lateChild - 60 || (sim.workday() && s.min < (school.end ?? 870)))));
@@ -302,7 +302,7 @@ function strollOn(sim, g, dt) {
   const next = g.plan?.shift(); if (!next) { startLeave(sim, g, 'past'); return; }
   g.rest = next.rest;
   if (!g.glared && hasTag(sim, g.vid, 'caught_cheating')) { g.glared = true; sim.emit('guestGlare', { id: g.id, name: g.name }); }
-  const y = sim.data.home.rows - 1, f = sim.grid.flood(...cell(g)), k = sim.grid.k(next.x, y), path = f.dist[k] >= 0 ? sim.grid.path(f, next.x, y) : null;
+  const y = sim.lotSpec().rows - 1, f = sim.grid.flood(...cell(g)), k = sim.grid.k(next.x, y), path = f.dist[k] >= 0 ? sim.grid.path(f, next.x, y) : null;
   if (path && !path.some(([x, cy]) => sim.indoor(x, cy))) { g.cur = { action: 'walk', phase: 'walk', t: 0, auto: true, path, face: 3 }; return; }
   const straight = []; for (let x = Math.round(g.x), d = Math.sign(next.x - x) || 1; x !== next.x;) { x += d; straight.push([x, y]); }
   g.cur = { action: 'walk', phase: 'walk', t: 0, auto: true, path: straight, face: 3 };

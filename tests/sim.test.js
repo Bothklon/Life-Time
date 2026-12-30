@@ -288,14 +288,14 @@ test('social -100..+100 tiers, enemy fight, propose rejection, and marriage move
   s.advance(35);
   assert.ok(s.drain().some(e => e.type === 'married'));
   assert.equal(s.s.people.length, 3);
-  assert.equal(s.s.people[2].name, 'มะลิ');
+  assert.equal(s.s.people[2].name, data.people.visitors.find(v => v.id === 'mali').name);
   assert.equal(s.s.people[0].spouse, 2);
   assert.equal(s.s.neighbors.mali.married, true);
   assert.equal(s.s.visitor, null);
   // 3-person household survives save/sanitize
   const restored = sanitize(data, JSON.parse(JSON.stringify(toSave(s.s))));
   assert.equal(restored.people.length, 3);
-  assert.equal(restored.people[2].name, 'มะลิ');
+  assert.equal(restored.people[2].name, data.people.visitors.find(v => v.id === 'mali').name);
   assert.equal(restored.neighbors.mali.married, true);
 });
 test('bills 3-day grace (white -> yellow -> red), payBills, and Repo Man', () => {
@@ -1093,7 +1093,7 @@ test('5-axis 25-point personality, 12 zodiacs, compatibility & v11->v12 migratio
   const store = createStorage({ backend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
   const loaded = store.load();
   assert.ok(loaded);
-  assert.equal(loaded.familyName, 'บ้านกระดาษ');
+  assert.equal(loaded.familyName, data.people.defaultFamilyName);
   assert.equal(loaded.people[0].personality.outgoing, 8);
   assert.ok(zods[loaded.people[0].zodiac]);
   assert.ok(mem.has('papercut:life-time:backup-v11'));
@@ -1439,9 +1439,9 @@ test('v0.7.2 classic lot picker start: startingFund 20,000 deducts chosen lot pr
   assert.ok(villaLot.price > fund, 'luxury villa should exceed starting fund as aspirational Classic goal');
 });
 
-test('v0.8.0 living neighborhood: 9 lots, 4 NPC families (all 10 neighbors), marriage move-out, evictNpcLot & Save v15->v16', () => {
+test('v0.8.0 living neighborhood: 12 organic lots, 4 NPC families (all 10 neighbors), marriage move-out, evictNpcLot & Save v15->v16', () => {
   const lots = data.home.neighborhood;
-  assert.ok(lots.length >= 8 && lots.length <= 10, `expected 8-10 lots, got ${lots.length}`);
+  assert.ok(lots.length >= 12 && lots.length <= 16, `expected 12-16 lots, got ${lots.length}`);
   const fams = data.people.npcFamilies || [];
   assert.equal(fams.length, 4);
   const allMemberIds = fams.flatMap(f => f.members);
@@ -1704,4 +1704,79 @@ test('try-before-buy wardrobe bill deduplicates across slots and commits atomica
   assert.equal(s.s.money, 50);
   assert.equal(p.look.hair, 10);
   assert.equal(p.look.hat, beanie);
+});
+
+test('v0.8.13 expanded organic neighborhood: 12 varied-size lots, cross-size moves, legacy v19 saves, 14x12 save cap & carpool walk time', () => {
+  const lots = data.home.neighborhood;
+  assert.equal(lots.length, 12);
+  const shapes = new Set(lots.map(l => `${l.cols}x${l.rows}`));
+  assert.ok(shapes.size >= 6, `expected >= 6 distinct lot sizes, got ${[...shapes].join(', ')}`);
+  for (const l of lots) {
+    assert.ok(Number.isInteger(l.cols) && l.cols >= 9 && l.cols <= 14, `${l.id} cols ${l.cols} within mobile-safe 9..14`);
+    assert.ok(Number.isInteger(l.rows) && l.rows >= 9 && l.rows <= 12, `${l.id} rows ${l.rows} within mobile-safe 9..12`);
+    assert.ok(l.gate && l.gate.x >= 1 && l.gate.x <= l.cols - 2 && l.gate.y === l.rows - 1, `${l.id} gate inside front sidewalk`);
+    assert.ok(l.map && l.map.x >= 8 && l.map.x <= 92 && l.map.y >= 12 && l.map.y <= 90, `${l.id} map pin inside bounds`);
+  }
+
+  // Pairwise minimum pin spacing on 560x300 organic map prevents overlaps on 390px screens
+  for (let i = 0; i < lots.length; i++) {
+    for (let j = i + 1; j < lots.length; j++) {
+      const dx = (lots[i].map.x - lots[j].map.x) * 5.6;
+      const dy = (lots[i].map.y - lots[j].map.y) * 3.0;
+      const d = Math.hypot(dx, dy);
+      assert.ok(d >= 85, `pins ${lots[i].id} & ${lots[j].id} too close (${d.toFixed(1)}px)`);
+    }
+  }
+
+  // Cross-size moving chain: 11x10 -> 9x9 -> 9x12 townhouse -> 13x9 wide -> 13x11 villa -> 14x12 mega -> 9x9 nook
+  const s = make(510);
+  s.s.money = 200000;
+  for (const id of ['lot_nook', 'lot_lane', 'lot_terrace', 'lot_villa', 'lot_mega', 'lot_nook']) {
+    const r = s.moveToLot(id);
+    assert.equal(r.ok, true, `move to ${id}: ${r.reason || ''}`);
+    const sp = s.lotSpec();
+    assert.equal(s.grid.cols, sp.cols);
+    assert.equal(s.grid.rows, sp.rows);
+    for (const p of s.s.people) {
+      assert.ok(Number.isFinite(p.x) && p.x >= 0 && p.x < sp.cols, `${id} person x in bounds`);
+      assert.ok(Number.isFinite(p.y) && p.y >= 0 && p.y < sp.rows, `${id} person y in bounds`);
+    }
+    for (const o of s.s.objects) {
+      assert.ok(o.x >= 0 && o.x < sp.cols && o.y >= 0 && o.y < sp.rows, `${id} obj ${o.type} in bounds`);
+    }
+  }
+
+  // Full-estate 14x12 save round-trip preserves outer edges & stays strictly under 50 KB storage cap
+  assert.equal(s.moveToLot('lot_mega').ok, true);
+  assert.equal(s.buildRoom(0, 0, 12, 9).ok, true);
+  assert.equal(s.setOpening('h', 7, 10, 'door').ok, true);
+  assert.equal(s.paintFloor(12, 9, 'oak', true).ok, true);
+  assert.equal(s.digPool(13, 2).ok, true);
+  assert.equal(s.digPool(13, 3).ok, true);
+  assert.equal(s.digPool(13, 4).ok, true);
+  for (let x = 0; x <= 11; x += 2) s.buy('chair', x, 0, 0);
+  for (let x = 0; x <= 11; x += 2) s.buy('lamp', x, 8, 0);
+  const rawSave = JSON.stringify({ v: VERSION, game: 'life-time', data: toSave(s.s) });
+  assert.ok(rawSave.length < 50000, `14x12 estate save too big: ${rawSave.length} bytes`);
+  const reloaded = sanitize(data, JSON.parse(rawSave).data);
+  assert.equal(reloaded.lotId, 'lot_mega');
+  assert.ok(reloaded.lot.floors['12,9'] === 'oak', 'outer tile (12,9) on 14x12 lot survives sanitize');
+  assert.ok(reloaded.lot.pool.includes('13,4'), 'outer pool tile (13,4) on 14x12 lot survives sanitize');
+
+  // Legacy v19 save on every original 11x10 lot survives sanitize without clipping outer tile (10,8)
+  for (const oldId of ['lot_empty', 'lot_cozy', 'lot_mega', 'lot_studio', 'lot_starter', 'lot_npc_manor', 'lot_npc_couple', 'lot_npc_family', 'lot_villa']) {
+    const legacy = sanitize(data, { ...toSave(freshState(data)), lotId: oldId, lot: { walls: ['h:0,0', 'v:10,8'], openings: {}, floors: { '10,8': 'oak' }, wallPaint: {}, wallExtPaint: {}, pool: [] } });
+    assert.equal(legacy.lot.floors['10,8'], 'oak', `legacy v19 tile preserved on ${oldId}`);
+  }
+
+  // Farthest corner (0,0) on largest 14x12 lot walks to gate (7,11) well inside 60-minute carpool window
+  const big = new Sim(data, freshState(data, undefined, 515, 'cozy', { lotId: 'lot_mega' }));
+  const p0 = big.person(0);
+  p0.x = 0; p0.y = 0; p0.cur = null; p0.queue = [];
+  const spBig = big.lotSpec();
+  const f = big.grid.flood(0, 0);
+  const steps = f.dist[big.grid.k(spBig.gate.x, spBig.gate.y)];
+  assert.ok(steps > 0 && steps <= 24, `expected walkable path <= 24 tiles, got ${steps}`);
+  const walkMin = steps / (data.balance.walk || 1.2);
+  assert.ok(walkMin < 30, `farthest walk to carpool takes ${walkMin.toFixed(1)} min (must be < 30 min)`);
 });

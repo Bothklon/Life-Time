@@ -213,20 +213,36 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .lot-badge.lock { background: #e7c5bd; color: #7d1e17; }
 .lot-price { margin-top: 3px; font-size: 14px; color: var(--ink); }
 .lot-price b { color: var(--teal); }
-/* v0.7.3 & v0.8.0 Interactive Paper-Cut Neighborhood Map (9 Lots · 4 States) */
-.nmap { position: relative; width: 100%; height: 266px; border-radius: 12px; overflow: hidden; margin: 8px 0 10px; border: 2px solid #fff8ee; box-shadow: 0 3px 10px #161b3326, inset 0 0 0 1px #3a335022; background: #cddbb8; }
-.nmap-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
-.map-pin { position: absolute; transform: translate(-50%, -50%); min-width: 64px; min-height: 48px; padding: 3px 6px; border-radius: 10px; background: #fffbf2ee; border: 2px solid #fff8ee; box-shadow: 0 3px 6px #161b3336; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; transition: transform .15s ease, box-shadow .15s ease; }
-.map-pin svg { display: block; pointer-events: none; }
-.map-pin .pin-pill { font-size: 14px; line-height: 1.4; font-weight: 700; color: var(--ink); white-space: nowrap; }
-.map-pin.is-empty .pin-pill { color: #20635b; }
-.map-pin.is-here { background: #fff3d1; box-shadow: 0 3px 8px #161b3336, 0 0 0 2px var(--teal); }
-.map-pin.is-here .pin-pill { color: #1f5c55; }
-.map-pin.is-npc { background: #fdf4ebee; }
-.map-pin.is-npc .pin-pill { color: #6d3d2e; }
-.map-pin.is-lock { background: #efe8deee; opacity: .86; }
-.map-pin.is-lock .pin-pill { color: #8e362c; }
-.map-pin[aria-pressed=true] { transform: translate(-50%, -54%) scale(1.06); background: #fffdf8; box-shadow: 0 6px 14px #161b3344, 0 0 0 3px var(--gold); z-index: 3; }
+/* v0.8.13 Organic 12-Lot Multi-Size Scrollable Paper-Cut Neighborhood Map */
+.nmap-wrap { position: relative; width: 100%; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-x; border-radius: 14px; border: 2px solid #fff8ee; box-shadow: 0 4px 12px #161b3328, inset 0 0 0 1px #3a335022; background: #cad9b5; margin: 8px 0 4px; scrollbar-width: thin; scrollbar-color: #9c8a6c #efe3cb; }
+.nmap-wrap::-webkit-scrollbar { height: 6px; }
+.nmap-wrap::-webkit-scrollbar-track { background: #efe3cb; border-radius: 99px; }
+.nmap-wrap::-webkit-scrollbar-thumb { background: #a89678; border-radius: 99px; }
+.nmap-hint { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 0 8px; font-size: 14px; line-height: 1.4; color: var(--soft); user-select: none; }
+.nmap-wrap .nmap { position: relative; width: 560px; height: 280px; margin: 0; border: 0; border-radius: 0; box-shadow: none; overflow: hidden; background: #cad9b5; contain: layout style paint; }
+.nmap-wrap .nmap-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.nmap-wrap .map-pin { position: absolute; transform: translate(-50%, -50%); min-width: 66px; min-height: 50px; padding: 4px 7px; border-radius: 11px; background: #fffbf2f2; border: 2px solid #fff8ee; box-shadow: 0 3px 7px #161b3336, inset 0 1px 0 #fff8ee; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease; z-index: 1; }
+.nmap-wrap .map-pin svg { display: block; pointer-events: none; flex: none; }
+.nmap-wrap .map-pin .pin-pill { font-size: 14px; line-height: 1.38; font-weight: 700; color: var(--ink); white-space: nowrap; }
+.nmap-wrap .map-pin.shape-compact { min-width: 56px; min-height: 48px; padding: 3px 6px; border-radius: 10px; }
+.nmap-wrap .map-pin.shape-std { min-width: 68px; min-height: 52px; padding: 4px 7px; border-radius: 11px; }
+.nmap-wrap .map-pin.shape-wide { min-width: 82px; min-height: 48px; padding: 3px 9px; border-radius: 10px; }
+.nmap-wrap .map-pin.shape-deep { min-width: 60px; min-height: 62px; padding: 4px 6px 5px; border-radius: 11px; }
+.nmap-wrap .map-pin.shape-estate { min-width: 86px; min-height: 58px; padding: 5px 9px; border-radius: 13px; box-shadow: 0 4px 9px #161b333d, inset 0 1px 0 #fff8ee, inset 0 0 0 1px #cfb98f88; }
+.nmap-wrap .map-pin.is-empty { background: #f6fbf0f4; }
+.nmap-wrap .map-pin.is-empty .pin-pill { color: #1f6058; }
+.nmap-wrap .map-pin.is-here { background: #fff3d1; box-shadow: 0 4px 9px #161b3338, 0 0 0 2px var(--teal); z-index: 2; }
+.nmap-wrap .map-pin.is-here .pin-pill { color: #1d5750; }
+.nmap-wrap .map-pin.is-npc { background: #fdf3eaf2; }
+.nmap-wrap .map-pin.is-npc .pin-pill { color: #6b3b2c; }
+.nmap-wrap .map-pin.is-lock { background: #efe8deeb; opacity: .88; }
+.nmap-wrap .map-pin.is-lock .pin-pill { color: #8c352b; }
+.nmap-wrap .map-pin[aria-pressed=true] { transform: translate(-50%, -53%) scale(1.06); background: #fffdf8; box-shadow: 0 6px 14px #161b3344, 0 0 0 3px var(--gold); z-index: 4; }
+.lot-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0; }
+.lot-size-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; line-height: 1.4; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: #ece2cc; color: var(--ink); border: 1px solid #cfb98f; white-space: nowrap; }
+.lot-size-chip.size-s { background: #e8efe1; color: #2b543b; border-color: #aac39b; }
+.lot-size-chip.size-m { background: #f2e8d2; color: #543e26; border-color: #d6bf96; }
+.lot-size-chip.size-l { background: #e3eff3; color: #235266; border-color: #9dc2cf; }
 .lot-detail { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-left: 5px solid var(--teal); border-radius: 10px; background: #fffbf2; box-shadow: 0 2px 6px #161b331a; font-size: 14px; line-height: 1.45; }
 .lot-detail small { display: block; font-size: 14px; color: var(--soft); }
 .lot-badge.npc { background: #f3d7c7; color: #6b3022; }

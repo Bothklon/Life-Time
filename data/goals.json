@@ -1,12 +1,19 @@
 {
   "tiers": [
-    { "name": "คนมาใหม่ในซอย" },
+    { "name": "คนมาใหม่ในย่าน" },
     { "name": "บ้านกระดาษตั้งหลัก", "pts": 60 },
     { "name": "ครอบครัวอบอุ่น", "pts": 160, "worth": 18000 },
     { "name": "คนดังประจำย่าน", "pts": 320, "worth": 28000 },
     { "name": "เศรษฐีบ้านกระดาษ", "pts": 520, "worth": 40000 },
-    { "name": "ตำนานซอยกระดาษ", "pts": 750, "orDay": 100, "orGoals": 20 }
+    { "name": "ตำนานเมืองกระดาษ", "pts": 750, "orDay": 100, "orGoals": 20 }
   ],
+  "epithets": {
+    "rich": "ตระกูลเศรษฐีแห่งย่าน",
+    "survivor": "ผู้รอดทุกวิกฤตประจำย่าน",
+    "loved": "ขวัญใจเพื่อนบ้านทั้งย่าน",
+    "skilled": "บ้านยอดฝีมือกระดาษตัด",
+    "warm": "ครอบครัวอบอุ่นประจำย่าน"
+  },
   "memoryPts": 5,
   "holdDays": 3,
   "party": { "minutes": 240, "mood": 70 },
@@ -16,7 +23,7 @@
       { "id": "basics", "title": "ของจำเป็นติดบ้าน", "hint": "วางเตียง ตู้เย็น และชักโครก อย่างละ 1 ชิ้น", "check": "basics", "cash": 150 },
       { "id": "light", "title": "เปิดไฟในบ้าน", "hint": "ติดโคมไฟหรือหน้าต่างในห้อง 1 ชิ้น", "check": "light", "cash": 100 },
       { "id": "income", "title": "ตั้งหลักหาเงิน", "hint": "สมัครงาน ไปทำงานจบ 1 กะ หรือขายผัก ขายภาพ 1 ครั้ง", "check": "income", "cash": 150 },
-      { "id": "talk", "title": "ผูกมิตรในซอย", "hint": "คุยกับเพื่อนบ้านจนจบ 1 ครั้ง", "check": "talk", "cash": 150 }
+      { "id": "talk", "title": "ผูกมิตรในย่าน", "hint": "คุยกับเพื่อนบ้านจนจบ 1 ครั้ง", "check": "talk", "cash": 150 }
     ] },
     "built": { "opensAfter": 4, "steps": [
       { "id": "meal", "title": "มื้อแรกในบ้านใหม่", "hint": "ทำอาหารหรือของว่างกินเอง 1 ครั้ง", "check": "meal", "cash": 100 },
@@ -28,7 +35,7 @@
   },
   "goals": [
     { "id": "car_first_promo", "cat": "work", "title": "เลื่อนขั้นครั้งแรก", "hint": "ใครก็ได้ในบ้านเลื่อนขั้น 1 ครั้ง", "metric": "promoted", "need": 1, "pts": 10, "cash": 300 },
-    { "id": "car_mid_tier", "cat": "work", "title": "มืออาชีพประจำซอย", "hint": "ใครก็ได้ในบ้านไปถึงอาชีพขั้น 5", "metric": "rank", "need": 5, "pts": 25, "cash": 800 },
+    { "id": "car_mid_tier", "cat": "work", "title": "มืออาชีพประจำย่าน", "hint": "ใครก็ได้ในบ้านไปถึงอาชีพขั้น 5", "metric": "rank", "need": 5, "pts": 25, "cash": 800 },
     { "id": "car_max_tier", "cat": "work", "title": "จุดสูงสุดของสายงาน", "hint": "ใครก็ได้ในบ้านไปถึงอาชีพขั้น 10", "metric": "rank", "need": 10, "pts": 60, "prize": { "item": "career_trophy_case", "name": "ตู้ถ้วยรางวัลสายอาชีพ" } },
     { "id": "car_hopper", "cat": "work", "title": "พลิกเส้นทางชีวิต", "hint": "ถูกทาบทามตอนอยู่ขั้นสูงสุด แล้วย้ายไปสายใหม่ 1 ครั้ง", "metric": "count", "key": "hops", "need": 1, "pts": 40, "cash": 1200 },
     { "id": "car_wealth_50k", "cat": "work", "title": "เศรษฐีเงินเก็บ", "hint": "หารายได้รวม 50,000 บ. (ไม่นับเงินขายของ)", "metric": "count", "key": "income", "need": 50000, "pts": 50, "cash": 1000, "prize": { "item": "gold_frames", "name": "วอลเปเปอร์กรอบภาพทอง" } },
@@ -39,14 +46,14 @@
     { "id": "hom_value_20k", "cat": "home", "title": "บ้านมั่นคง", "hint": "มูลค่าบ้านถึง 20,000 บ. ติดกัน 3 วัน", "metric": "value", "key": "v20", "need": 20000, "pts": 30, "cash": 600 },
     { "id": "hom_luxury_trio", "cat": "home", "title": "ชีวิตติดหรู", "hint": "มีอ่างน้ำวนสปา เปียโน โต๊ะพูล หรือทีวีจอใหญ่ 3 อย่าง ติดกัน 3 วัน", "metric": "luxury", "key": "lux", "need": 3, "pts": 45, "prize": { "item": "gold_frames", "name": "วอลเปเปอร์กรอบภาพทอง" } },
     { "id": "hom_move_up", "cat": "home", "title": "ขยับขยายทำเล", "hint": "ย้ายไปแปลงที่แพงกว่าเดิม", "metric": "count", "key": "moveUp", "need": 1, "pts": 40, "cash": 1000 },
-    { "id": "hom_villa_king", "cat": "home", "title": "เจ้าบ้านวิลล่าริมสระ", "hint": "ย้ายเข้าวิลล่า หรือบ้านมีมูลค่า 35,000 บ. ติดกัน 3 วัน", "metric": "villa", "key": "v35", "need": 35000, "pts": 70, "prize": { "item": "golden_flamingo", "name": "ฟลามิงโก้ทองคำ" } },
+    { "id": "hom_villa_king", "cat": "home", "title": "เจ้าบ้านวิลล่าหรู", "hint": "ย้ายเข้าวิลล่า หรือบ้านมีมูลค่า 35,000 บ. ติดกัน 3 วัน", "metric": "villa", "key": "v35", "need": 35000, "pts": 70, "prize": { "item": "golden_flamingo", "name": "ฟลามิงโก้ทองคำ" } },
 
-    { "id": "soc_close_2", "cat": "folk", "title": "เพื่อนแท้ในซอย", "hint": "มีเพื่อนบ้านสนิท 50 ขึ้นไปที่เคยคุยกันตัวต่อตัว 2 คน", "metric": "friends", "need": 2, "pts": 15, "cash": 200 },
+    { "id": "soc_close_2", "cat": "folk", "title": "เพื่อนแท้ในย่าน", "hint": "มีเพื่อนบ้านสนิท 50 ขึ้นไปที่เคยคุยกันตัวต่อตัว 2 คน", "metric": "friends", "need": 2, "pts": 15, "cash": 200 },
     { "id": "soc_party_hit", "cat": "folk", "title": "เจ้าภาพงานปาร์ตี้", "hint": "จัดปาร์ตี้ครบ 4 ชั่วโมง โดยอารมณ์เฉลี่ยคนในบ้านถึง 70", "metric": "party", "need": 1, "pts": 25, "prize": { "item": "paper_disco_ball", "name": "ลูกบอลดิสโก้กระดาษ" } },
     { "id": "soc_true_love", "cat": "folk", "title": "ใจตรงกัน", "hint": "จีบคนที่สนิทกัน 70 ขึ้นไปสำเร็จ 1 ครั้ง", "metric": "love", "need": 2, "pts": 20, "cash": 300 },
     { "id": "soc_married", "cat": "folk", "title": "สร้างเรือนหอ", "hint": "แต่งงานและชวนคู่ย้ายเข้าบ้าน (บ้านเต็ม 4 คน: ความสัมพันธ์ในบ้านถึง 80 แทนได้)", "metric": "married", "need": 1, "pts": 35, "prize": { "item": "gold_paper_stars", "name": "วอลเปเปอร์ดาวกระดาษทอง" } },
     { "id": "soc_raise_child", "cat": "folk", "title": "เติบโตอีกก้าว", "hint": "ดูแลทารกจนโตเป็นเด็ก (บ้านเต็ม 4 คน: ความสัมพันธ์ในบ้านถึง 80 แทนได้)", "metric": "child", "need": 3, "pts": 35, "prize": { "item": "toy_box_limited", "name": "กล่องของเล่นลายลิมิเต็ด" } },
-    { "id": "soc_grade_a", "cat": "folk", "title": "เด็กดีศรีซอย", "hint": "เด็กในบ้านได้เกรด A และทุนเรียนดี (บ้านเต็มที่ไม่มีเด็ก: ไหวพริบขั้น 8 แทนได้)", "metric": "honor", "need": 1, "pts": 40, "prize": { "item": "honor_certificate", "name": "กรอบใบประกาศเกียรตินิยม" } },
+    { "id": "soc_grade_a", "cat": "folk", "title": "เด็กดีประจำย่าน", "hint": "เด็กในบ้านได้เกรด A และทุนเรียนดี (บ้านเต็มที่ไม่มีเด็ก: ไหวพริบขั้น 8 แทนได้)", "metric": "honor", "need": 1, "pts": 40, "prize": { "item": "honor_certificate", "name": "กรอบใบประกาศเกียรตินิยม" } },
     { "id": "soc_popular_6", "cat": "folk", "title": "ขวัญใจทั้งย่าน", "hint": "มีเพื่อนบ้านสนิท 50 ขึ้นไปที่เคยคุยกันตัวต่อตัว 6 คน", "metric": "friends", "need": 6, "pts": 55, "prize": { "item": "dessert_cart", "name": "รถเข็นขนมหวานปาร์ตี้" } },
 
     { "id": "skl_any_5", "cat": "skill", "title": "จับทางได้แล้ว", "hint": "ฝึกทักษะใดก็ได้ถึงระดับ 5", "metric": "skill", "need": 5, "pts": 15, "cash": 250 },
