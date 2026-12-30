@@ -18,7 +18,7 @@ export function playedAt(at, now = Date.now()) {
 export const lotOf = (lots, id) => lots.find(l => l.id === (id || 'lot_starter')) || lots[0] || {};
 
 // list = slots.list(), last = slot to continue
-export function titleHtml({ list, last, lots, version }) {
+export function titleHtml({ list, last, lots, version, cloud = '' }) {
   const used = list.filter(x => x.state !== 'empty').length, s = last >= 0 ? list[last].data : null;
   const families = `<button data-act="families">${icon('folks')}ครอบครัว ${used}/${list.length}</button>`, settings = `<button data-act="settings">${gear}ตั้งค่า</button>`;
   const body = s
@@ -26,10 +26,10 @@ export function titleHtml({ list, last, lots, version }) {
     : used
       ? `<h2>ครอบครัวของฉัน</h2><p class="sub">มีเซฟที่ยังเปิดไม่ได้ แตะเพื่อดูรายละเอียด</p><button class="main ttl-go" data-act="families">เลือกครอบครัว</button><div class="ttl-two">${families}${settings}</div>`
       : `<h2>เริ่มจากคนแรกของบ้าน</h2><p class="sub">สร้างสมาชิก เลือกที่ดิน แล้วย้ายเข้าได้เลย</p><button class="main ttl-go" data-act="new">สร้างครอบครัว</button><div class="ttl-two"><button data-act="importSave">${icon('book')}นำเข้าเซฟ</button>${settings}</div>`;
-  return `<div class="ttl-logo"><h1 aria-label="Life Time"><i style="--c:#c23b2a;--y:-3px;--r:-4deg">L</i><i style="--c:#24406e;--y:2px;--r:3deg">i</i><i style="--c:#f2b632;--y:-1px;--r:-2deg;--t:#2b1d2e">f</i><i style="--c:#1f6f6a;--y:3px;--r:4deg">e</i><i class="sp"></i><i style="--c:#24406e;--y:1px;--r:3deg">T</i><i style="--c:#c23b2a;--y:-3px;--r:-3deg">i</i><i style="--c:#1f6f6a;--y:2px;--r:2deg">m</i><i style="--c:#f2b632;--y:-2px;--r:-5deg;--t:#2b1d2e">e</i></h1><p>ชีวิตเล็กๆ ในบ้านกระดาษ</p></div><div class="ttl-foot"><div class="ttl-cast" aria-hidden="true">${(s?.people || []).slice(0, CAST).map(() => '<canvas></canvas>').join('')}</div>${body}<div class="ttl-meta"><span>v${version}</span><button data-act="quickGuide">คู่มือ</button></div></div>`;
+  return `<div class="ttl-logo"><h1 aria-label="Life Time"><i style="--c:#c23b2a;--y:-3px;--r:-4deg">L</i><i style="--c:#24406e;--y:2px;--r:3deg">i</i><i style="--c:#f2b632;--y:-1px;--r:-2deg;--t:#2b1d2e">f</i><i style="--c:#1f6f6a;--y:3px;--r:4deg">e</i><i class="sp"></i><i style="--c:#24406e;--y:1px;--r:3deg">T</i><i style="--c:#c23b2a;--y:-3px;--r:-3deg">i</i><i style="--c:#1f6f6a;--y:2px;--r:2deg">m</i><i style="--c:#f2b632;--y:-2px;--r:-5deg;--t:#2b1d2e">e</i></h1><p>ชีวิตเล็กๆ ในบ้านกระดาษ</p></div><div class="ttl-foot"><div class="ttl-cast" aria-hidden="true">${(s?.people || []).slice(0, CAST).map(() => '<canvas></canvas>').join('')}</div>${body}${cloud}<div class="ttl-meta"><span>v${version}</span><button data-act="quickGuide">คู่มือ</button></div></div>`;
 }
 
-export function familiesHtml({ list, last, current, lots, note, townCounts = {} }) {
+export function familiesHtml({ list, last, current, lots, note, townCounts = {}, cloud = '' }) {
   const full = list.every(x => x.state !== 'empty');
   const card = x => {
     if (x.state === 'empty') return `<button class="sv-empty" data-act="new" data-slot="${x.slot}">${icon('plus')}สร้างครอบครัวใหม่</button>`;
@@ -38,7 +38,7 @@ export function familiesHtml({ list, last, current, lots, note, townCounts = {} 
     const s = x.data, lot = lotOf(lots, s.lotId), mark = x.slot === current ? 'กำลังเล่น' : current < 0 && x.slot === last ? 'เล่นล่าสุด' : '', tc = townCounts[x.slot] || 1;
     return `<div class="sv-card ${mark ? 'is-last' : ''}"><button class="sv-play" data-act="playSlot" data-slot="${x.slot}"><span class="sv-lot">${mapPinSvg({ kind: lot.kind, shape: lot.shape, color: lot.color })}</span><span><b>${esc(s.familyName)}${tc > 1 ? ` · ย่าน ${tc} บ้าน` : ''}</b><small>วันที่ ${s.day} · ${baht(s.money)} บ.</small><small>${esc(lot.name)}</small><small>${playedAt(x.at)}</small><span class="sv-heads" data-slot="${x.slot}">${s.people.slice(0, CAST).map(() => '<canvas></canvas>').join('')}</span></span></button>${more(`ครอบครัว${s.familyName}`)}${mark ? `<span class="sv-tag">${mark}</span>` : ''}</div>`;
   };
-  return `<p class="note${note?.bad ? ' bad' : ''} sv-note">${note?.text || (full ? 'ครบ 4 ครอบครัวแล้ว ถ้าอยากสร้างใหม่ เลือกลบหนึ่งครอบครัวก่อน' : 'แตะครอบครัวเพื่อเล่นต่อ แต่ละบ้านแยกเซฟกัน')}</p><div class="sv-list">${list.map(card).join('')}</div>${full ? '' : `<button class="sv-import" data-act="importSave">${icon('book')}นำเข้าเซฟลงช่องว่าง</button>`}`;
+  return `<p class="note${note?.bad ? ' bad' : ''} sv-note">${note?.text || (full ? 'ครบ 4 ครอบครัวแล้ว ถ้าอยากสร้างใหม่ เลือกลบหนึ่งครอบครัวก่อน' : 'แตะครอบครัวเพื่อเล่นต่อ แต่ละบ้านแยกเซฟกัน')}</p><div class="sv-list">${list.map(card).join('')}</div>${full ? '' : `<button class="sv-import" data-act="importSave">${icon('book')}นำเข้าเซฟลงช่องว่าง</button>`}${cloud}`;
 }
 
 export function slotMenuHtml(x) {

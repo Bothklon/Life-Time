@@ -1,4 +1,4 @@
-// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 28 สถานการณ์ ทีละ 4 ภาพหน้าจอเก็บใน shots/
+// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 30 สถานการณ์ ทีละ 4 ภาพหน้าจอเก็บใน shots/
 import { mkdirSync, readFileSync } from 'node:fs';
 import { serve } from './serve.mjs';
 import { open, sleep } from './browser.mjs';
@@ -462,6 +462,45 @@ async function sounds({ J, ok, press, hit }) {
 }
 
 // หน้าแรก เซฟ 4 ช่อง ตั้งค่า นำเข้า ลบ เซฟไม่ได้ สองแท็บ และย้ายเซฟเดิม
+// The online save, with a stand-in server inside the page: the real one is never called.
+const FAKE_CLOUD = `(() => { const real = window.fetch, KEY = '__srv', get = () => JSON.parse(localStorage.getItem(KEY) || '{"n":0,"calls":0}'), put = s => localStorage.setItem(KEY, JSON.stringify(s));
+  window.fetch = async (url, o = {}) => { const u = new URL(url, location.href); if (!/supabase/.test(u.host)) return real(url, o);
+    const s = get(), b = o.body ? JSON.parse(o.body) : null, r = (status, x) => new Response(status === 204 ? null : JSON.stringify(x), { status }); s.calls++; s.n++; put(s);
+    if (/signup|token/.test(u.pathname)) { if (/token/.test(u.pathname) && b.password === 'wrongpass') return r(400, { error_code: 'invalid_credentials' }); return r(200, { access_token: 'a', refresh_token: 'r', expires_in: 3600, user: { id: 'u1', email: b.email || 'player@example.com' } }); }
+    if (/logout/.test(u.pathname)) return r(204); if (!/game_id=eq.life-time/.test(u.search) && b?.game_id !== 'life-time') return r(400, {});
+    if (o.method === 'GET') return r(200, s.row ? [s.row] : []); if (o.method === 'DELETE') { delete s.row; put(s); return r(204); }
+    if (o.method === 'POST' && s.row) return r(409, {}); if (o.method === 'PATCH' && u.searchParams.get('updated_at') !== 'eq.' + s.row?.updated_at) return r(200, []);
+    s.row = { ...s.row, ...b, updated_at: '2026-12-30T05:00:00.' + String(s.n).padStart(6, '0') + '+00:00' }; put(s); return r(200, [{ updated_at: s.row.updated_at }]); }; })()`;
+async function cloudSave({ b, J, ok, press, audit, shot, movein }) {
+  const load = async () => { await b.send('Page.reload'); await sleep(500); await b.until('window.ready', 20000); await sleep(900); };
+  const srv = x => J(`(s=>${x})(JSON.parse(localStorage.getItem('__srv')||'{"calls":0}'))`), T = () => J('document.querySelector("dialog").textContent');
+  const fill = (e, p) => J(`(()=>{clEmail.value='${e}';clPass.value='${p}'})()`), phase = p => b.until(`life.cloud.get().phase==='${p}'&&!life.cloud.get().busy`, 4000);
+  await b.send('Page.addScriptToEvaluateOnNewDocument', { source: FAKE_CLOUD }); await load();
+  await audit('หน้าแรกมีปุ่มเซฟออนไลน์'); await shot('title'); ok('ยังไม่ล็อกอิน ไม่มีข้อมูลออกจากเครื่อง', await srv('s.calls') === 0);
+  await press('#title [data-act=cloud]'); await audit('ฟอร์มเข้าสู่ระบบ'); ok('ปุ่มหลักสีเขียว', await J('getComputedStyle(document.querySelector("[data-act=cloudSignIn]")).backgroundColor==="rgb(46, 111, 98)"')); await shot('form');
+  await fill('abc', '123456'); await press('[data-act=cloudSignIn]'); await sleep(200); ok('อีเมลผิดรูปแบบบอกในหน้าเดิม', /รูปแบบอีเมล/.test(await T()) && await J('clEmail.value') === 'abc');
+  await fill('player@example.com', 'wrongpass'); await press('[data-act=cloudSignIn]'); await sleep(400); ok('รหัสผิดบอกให้รู้', /ไม่ถูกต้อง/.test(await T())); await audit('รหัสผิด'); await shot('wrong');
+  await press('.foot [data-act=shut]'); await movein();
+  await press('[data-act=settings]'); await press('[data-act=setTab][data-id=save]'); await audit('แท็บเซฟ'); await shot('settings'); await press('dialog [data-act=cloud]');
+  await fill('player@example.com', 'goodpass1'); await press('[data-act=cloudSignUp]'); await phase('synced'); await sleep(200); await audit('เซฟตรงกัน'); await shot('synced');
+  ok('ครอบครัวขึ้นออนไลน์แล้ว', await srv("s.row.save_code.startsWith('LIFEV1.')")); ok('ไม่เก็บรหัสผ่าน', await J("!Object.entries(localStorage).join().includes('goodpass1')"));
+  await press('[data-act=cloudBack]'); ok('กลับมาแท็บเซฟ', await J('Boolean(document.querySelector("dialog [data-act=exportSave]"))')); await press('.foot [data-act=shut]');
+  await J('(()=>{life.sim.s.min=1439})()'); await b.until('life.sim.s.day===2', 15000); await sleep(300);
+  ok('ยังเล่นต่อได้ระหว่างใช้ออนไลน์', await J('life.slot===0&&life.cloud.get().phase==="synced"'));
+  // a new, empty device
+  const keep = await J('JSON.stringify({auth:localStorage.bothklon_auth_v1,srv:localStorage.__srv})');
+  await press('[data-act=settings]'); await press('.foot [data-act=goHome]'); await sleep(300);
+  await J(`(()=>{const k=${keep};localStorage.clear();localStorage.bothklon_auth_v1=k.auth;localStorage.__srv=k.srv})()`); await load(); await phase('conflict');
+  ok('เครื่องใหม่เจอเซฟออนไลน์', /เจอเซฟ/.test(await J('document.querySelector("#title [data-act=cloud]").textContent'))); await audit('หน้าแรกเจอเซฟออนไลน์'); await shot('title-found');
+  await press('#title [data-act=cloud]'); await audit('เครื่องว่าง'); await shot('found'); await press('[data-act=cloudTake]'); await sleep(500);
+  ok('ครอบครัวย้ายมาเครื่องนี้', await J('life.slots.list().filter(x=>x.state==="ok").length===1') && /ใช้เซฟออนไลน์แล้ว/.test(await T())); await audit('หลังรับเซฟ'); await shot('taken');
+  // both sides have something
+  await press('[data-act=playSlot][data-slot="0"]'); await b.until('life.slot===0', 5000); await sleep(1200); await J("(()=>{localStorage.removeItem('papercut:life-time:cloud');life.sim.s.money=99;life.save()})()"); await press('[data-act=settings]'); await press('.foot [data-act=goHome]'); await sleep(300); await load(); await phase('conflict');
+  await press('#title [data-act=cloud]'); await audit('เลือกเซฟ'); await shot('choose'); await press('[data-act=cloudTake]'); await audit('ยืนยันแทนเครื่อง'); await shot('confirm-take'); await press('[data-act=cloudNo]');
+  await press('[data-act=cloudKeep]'); await audit('ยืนยันแทนออนไลน์'); await press('[data-act=cloudKeepYes]'); await phase('synced'); ok('เซฟในเครื่องขึ้นไปแทน', await srv('s.row.cash') === 99);
+  await press('[data-act=cloudDelete]'); await audit('ยืนยันลบ'); ok('ปุ่มยืนยันลบสีแดง', await J('getComputedStyle(document.querySelector("[data-act=cloudDeleteYes]")).backgroundColor==="rgb(184, 59, 59)"')); await shot('delete'); await press('[data-act=cloudDeleteYes]'); await phase('empty'); ok('ลบออนไลน์แล้วบ้านในเครื่องยังอยู่', await srv('!s.row') && await J('life.slots.list()[0].state==="ok"'));
+  await press('[data-act=cloudSignOut]'); await phase('signed_out'); ok('ออกจากระบบแล้วกลับมาเป็นฟอร์ม', await J('Boolean(window.clEmail)&&!localStorage.bothklon_auth_v1'));
+}
 async function families({ openTab, b, J, ok, press, audit, shot, movein }) {
   const SET = '#title [data-act=settings]', key = i => `papercut:life-time:slot${i}`, raw = i => J(`localStorage.getItem('${key(i)}')`), text = () => J('document.querySelector("dialog").textContent');
   const load = async () => { await b.send('Page.reload'); await sleep(500); await b.until('window.ready', 20000); await sleep(300); };
@@ -810,6 +849,8 @@ const n = await Promise.all([
   run1('callers360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await callers(t); }),
   run1('polish390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await polish(t); }),
   run1('polish360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await polish(t); }),
+  run1('cloud390', { reduced: true }, u('&renderer=webgl'), cloudSave),
+  run1('cloud360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), cloudSave),
   run1('slots390', { reduced: true }, u('&renderer=webgl'), families),
   run1('slots360', { w: 360, h: 640 }, u('&renderer=webgl'), families),
   run1('paper390', {}, u('&renderer=webgl'), async t => { await t.movein(); await paper(t); }),

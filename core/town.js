@@ -242,6 +242,12 @@ export function createTownStore({
     drop(townKey(slot));
   }
 
+  // Every key one slot uses, to take a full copy before a big change.
+  function keys(slot) {
+    const ids = new Set([...Array.from({ length: 12 }, (_, k) => `h${k + 1}`), ...(readManifest(slot)?.families || []).map((f) => f.id)]);
+    return [townKey(slot), ...[...ids].map((id) => houseKey(slot, id))];
+  }
+
   function totalBytes(slotCount = 4) {
     let sum = 0;
     for (let slot = 0; slot < slotCount; slot++) {
@@ -271,6 +277,7 @@ export function createTownStore({
     exportBundle,
     importBundle,
     clearSlot,
+    keys,
     totalBytes,
   };
 }

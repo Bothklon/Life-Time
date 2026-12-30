@@ -26,6 +26,8 @@ export function createSlots({ backend, gameId, count = 4, maxBytes = DEFAULT_MAX
     count,
     maxBytes,
     maxTotalBytes,
+    // Every key this module writes, to take a full copy before a big change.
+    keys: () => [indexKey, ...Array.from({ length: count }, (_, i) => [keyOf(i), ...Array.from({ length: options.version }, (_, v) => `${keyOf(i)}:backup-v${v}`)]).flat()],
     raw: i => (valid(i) ? read(keyOf(i)) : null),
     totalBytes() {
       let sum = 0;

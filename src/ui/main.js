@@ -27,9 +27,13 @@ import { mapPinSvg, neighborhoodBgSvg } from './map-art.js';
 import { CAST, familiesHtml, lotOf, pictureSoundHtml, slotMenuHtml, sw, titleHtml, wipeHtml } from './title.js';
 import { createCoach } from './coach-ui.js';
 import { missingBasics } from '../logic/coach.js';
+import { createCloudSync } from '../../core/cloud.js';
+import { CLOUD_CONFIG } from '../cloud-config.js';
+import { applyFamilies, createFamilyCodec, familiesMeta, readFamilies } from '../logic/cloud-save.js';
+import { cloudButton, createCloudPanel } from './cloud-ui.js';
 import { albumDetailHtml, albumGalleryHtml } from './album-ui.js';
 
-const APP_VERSION = '0.8.26';
+const APP_VERSION = '0.8.27';
 
 const $ = id => document.getElementById(id), hud = $('hud'), dock = $('dock'), tray = $('tray'), sheet = $('sheet'), boot = $('boot'), titleEl = $('title'), saveFile = $('saveFile'), milestoneEl = $('milestone');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), baht = n => Math.round(n).toLocaleString('en-US');
@@ -151,9 +155,36 @@ async function main() {
     if (!playing) return true;
     const r = slots.save(cur, toSave(sim.s), token);
     if (r === 'taken') { playing = false; setTimeout(() => { leave(); open(`<h2>บ้านนี้เปิดอยู่ในอีกหน้าต่าง</h2><p>ครอบครัวนี้ถูกเปิดหรือลบจากอีกหน้าต่าง เกมเลยหยุดตรงนี้ให้ เซฟจะได้ไม่ทับกัน</p><div class="foot"><button class="main" data-act="shut">กลับหน้าแรก</button></div>`); }); return false; }
-    if (r) town.ensure(cur, sim.s);
+    if (r) { town.ensure(cur, sim.s); cloud.touch(); }
     saveBad = !r;
     return r;
+  }
+  // Online save, only when the player signs in. The device save always comes first.
+  const codec = createFamilyCodec(data);
+  const cloud = createCloudSync({ getLocal: () => readFamilies(slots, town), codec, saveMeta: familiesMeta, config: CLOUD_CONFIG, storage: backend, onChange: () => cloudChanged() });
+  let cloudPanel = null, cloudPhase = '';
+  function cloudChanged() {
+    if (!cloud) return;
+    const { phase } = cloud.get(), news = phase !== cloudPhase; cloudPhase = phase;
+    if (cloudPanel?.el.isConnected) return cloudPanel.update();
+    if (!news) return;
+    if (!titleEl.hidden && !playing) { const b = titleEl.querySelector('[data-act=cloud]'); if (b) b.outerHTML = cloudButton(cloud.get()); }
+    if (phase === 'conflict') toast(playing ? 'เซฟออนไลน์ไม่ตรงกับเครื่องนี้ เลือกได้ในตั้งค่า แท็บเซฟ' : 'เจอเซฟออนไลน์ของคุณแล้ว');
+  }
+  function cloudSheet() {
+    save();
+    open(`${head('เซฟออนไลน์')}<div id="cloudBox"></div><div class="foot"><button data-act="${playing ? 'cloudBack' : 'shut'}">${playing ? 'กลับหน้าตั้งค่า' : 'กลับหน้าแรก'}</button></div>`);
+    cloudPanel = createCloudPanel({ cloud, local: () => { const x = readFamilies(slots, town); return x.hasSave ? familiesMeta(x.state) : null; }, onTake: takeFamilies });
+    sheet.querySelector('#cloudBox').replaceWith(cloudPanel.el);
+  }
+  // The online families move in. The house on screen is left without saving, since it was just replaced.
+  function takeFamilies(state) {
+    const r = applyFamilies({ backend, slots, town, state });
+    if (!r.ok) return false;
+    for (const i of r.replaced) album.clearSlot(albumKey(i));
+    playing = false;
+    setTimeout(() => { leave(); families({ text: 'ใช้เซฟออนไลน์แล้ว แตะครอบครัวเพื่อเล่นต่อ' }); });
+    return true;
   }
   // Leaving a house that cannot be saved needs a yes first.
   const safely = go => {
@@ -770,7 +801,7 @@ async function main() {
     mapOpen = false; syncMusic();
     if (reload) { sim = new Sim(data, preview()); sel = 0; scene.reload(sim); }
     const list = slots.list(), last = slots.last(list);
-    titleEl.innerHTML = titleHtml({ list, last, lots: data.home.neighborhood || [], version: APP_VERSION });
+    titleEl.innerHTML = titleHtml({ list, last, lots: data.home.neighborhood || [], version: APP_VERSION, cloud: cloudButton(cloud.get()) });
     titleEl.hidden = false; hud.hidden = dock.hidden = tray.hidden = $('cam').hidden = true;
     faces(titleEl, sim.s.people.slice(0, CAST), true);
     pads(); scene.home();
@@ -793,7 +824,7 @@ async function main() {
     save();
     const list = slots.list();
     const townCounts = Object.fromEntries(list.map(x => [x.slot, x.state === 'ok' ? Math.max(1, town.list(x.slot).length) : 1]));
-    open(`${head('ครอบครัวของฉัน')}${familiesHtml({ list, last: slots.last(list), current: playing ? cur : -1, lots: data.home.neighborhood || [], note, townCounts })}`);
+    open(`${head('ครอบครัวของฉัน')}${familiesHtml({ list, last: slots.last(list), current: playing ? cur : -1, lots: data.home.neighborhood || [], note, townCounts, cloud: cloudButton(cloud.get()) })}`);
     for (const box of sheet.querySelectorAll('.sv-heads')) faces(box, list[+box.dataset.slot].data.people, false);
   }
   let draft = null, closet = null;
@@ -1314,11 +1345,11 @@ async function main() {
     const common = pictureSoundHtml({ quality: scene.quality.mode, calm: reduced(), systemCalm: calm.matches, sfx: audio.getLevel('sfx'), music: audio.getLevel('music') });
     if (!playing) { open(`${head('ตั้งค่า')}${common}`); return stay(); }
     const pm = sim.presetMode(), classic = Boolean(sim.s.classicJobMarket);
-    const TABS = [['look', 'ภาพ & เสียง'], ['rules', 'กติกาเกม'], ['save', 'เซฟ & ย้ายเครื่อง']];
+    const TABS = [['look', 'ภาพ & เสียง'], ['rules', 'กติกาเกม'], ['save', 'เซฟเกม']];
     const body = {
       look: () => `${common}${sw('autoSpeed', 'เร่งเวลา 16x อัตโนมัติ', 'ข้ามช่วงที่ทุกคนออกจากบ้านหรือหลับอยู่ หยุดเองเมื่อมีเรื่อง', opts.autoSpeed !== false)}<button class="wide" data-act="center">จัดกล้องกลางบ้าน</button>`,
       rules: () => `<h3 class="sub-h">โหมดการเล่น</h3>${modeCards('preset', pm)}<h3 class="sub-h">ปรับแต่งย่อย</h3>${sw('cozyMode', 'กู้ชีพอัตโนมัติ', sim.s.cozyMode ? 'หิวจัดมีหน่วยกู้ภัยพาไปดูแล ไม่ตายถาวร' : 'ปิดอยู่ หิวจัดยมทูตจะมา แต่ขอร้องได้', sim.s.cozyMode)}${sw('classicJobs', 'ตลาดงานสุ่มรายวัน', classic ? 'ตู้จดหมาย 1 งาน หรือคอมพ์ 3 งานต่อวัน' : 'ปิดอยู่ สมัครได้ครบ 10 สายทุกวัน', classic)}`,
-      save: () => `<p class="note">${persistent ? 'บันทึกในเครื่องนี้อัตโนมัติ ก่อนย้ายเครื่องหรือล้างแคชให้ดาวน์โหลดไฟล์เก็บไว้ (มีบ้านและย่านครบ ส่วนรูปในอัลบั้มดาวน์โหลดแยกจากหน้าอัลบั้ม)' : 'เบราว์เซอร์โหมดนี้เก็บเซฟถาวรไม่ได้ ดาวน์โหลดไฟล์เก็บไว้ก่อนปิดหน้านี้'}</p><div class="stack-list"><button class="wide" data-act="exportSave">${icon('download', 20)}<span>ดาวน์โหลดไฟล์สำรอง</span></button><button class="wide" data-act="importSave">${icon('plus', 20)}<span>นำเข้าเซฟลงช่องว่าง</span></button><button class="wide" data-act="families">${icon('folks', 20)}<span>จัดการครอบครัว</span></button><button class="wide danger" data-act="wipe" data-slot="${cur}">${icon('trash', 20)}<span>ลบครอบครัวนี้</span></button></div>`,
+      save: () => `<p class="note">${persistent ? 'บันทึกในเครื่องนี้อัตโนมัติ ก่อนย้ายเครื่องหรือล้างแคชให้ดาวน์โหลดไฟล์เก็บไว้ (มีบ้านและย่านครบ ส่วนรูปในอัลบั้มดาวน์โหลดแยกจากหน้าอัลบั้ม)' : 'เบราว์เซอร์โหมดนี้เก็บเซฟถาวรไม่ได้ ดาวน์โหลดไฟล์เก็บไว้ก่อนปิดหน้านี้'}</p><div class="stack-list">${cloudButton(cloud.get())}<button class="wide" data-act="exportSave">${icon('download', 20)}<span>ดาวน์โหลดไฟล์สำรอง</span></button><button class="wide" data-act="importSave">${icon('plus', 20)}<span>นำเข้าเซฟลงช่องว่าง</span></button><button class="wide" data-act="families">${icon('folks', 20)}<span>จัดการครอบครัว</span></button><button class="wide danger" data-act="wipe" data-slot="${cur}">${icon('trash', 20)}<span>ลบครอบครัวนี้</span></button></div>`,
     };
     open(`${head('ตั้งค่า')}<div class="ver-row"><span><b>Life Time</b> เวอร์ชัน v${APP_VERSION}</span><button data-act="quickGuide" aria-label="คู่มือฉบับย่อ">? คู่มือย่อ</button></div><div class="p-tabs" role="tablist">${TABS.map(([id, t]) => `<button role="tab" data-act="setTab" data-id="${id}" aria-selected="${setTab === id}">${t}</button>`).join('')}</div>${body[setTab]()}<div class="foot"><button data-act="goHome">กลับหน้าแรก</button><button class="main" data-act="shut">เล่นต่อ</button></div>`); stay();
   }
@@ -1585,10 +1616,12 @@ async function main() {
       const cleanState = new Sim(data, state).s;
       if (slots.save(slot, toSave(cleanState)) !== true) return families({ bad: true, text: 'เครื่องนี้ไม่มีที่ว่างพอเก็บเซฟ ยังไม่ได้นำเข้า' });
       if (imp?.town) town.importBundle(slot, cleanState, imp.town, toSave);
+      cloud.touch(); cloud.onChange();
       if (!playing) title();
       families({ text: `นำเข้าครอบครัว${esc(state.familyName)}${imp?.town?.families?.length > 1 ? ` (ย่าน ${imp.town.families.length} บ้าน)` : ''}แล้ว แตะการ์ดเพื่อเริ่มเล่น` });
     },
     families: () => families(),
+    cloud: cloudSheet, cloudBack: () => { setTab = 'save'; settings(); },
     playSlot: d => {
       const slot = +d.slot; if (playing && slot === cur) return sheet.close();
       safely(() => { const state = slots.load(slot); if (state) start(slot, state); else families({ bad: true, text: 'เปิดเซฟนี้ไม่ได้ ข้อมูลอาจถูกลบหรือเสียหาย' }); });
@@ -1862,6 +1895,7 @@ async function main() {
       slots.clear(slot);
       town.clearSlot(slot);
       album.clearSlot(albumKey(slot));
+      cloud.touch(); cloud.onChange();
       if (mine) leave(); else if (!playing) title();
       if (playing || slots.list().some(x => x.state !== 'empty')) families();
     },
@@ -2068,7 +2102,7 @@ async function main() {
         if (e.mateId !== undefined) scene.say(e.mateId, e.symbol, col);
       }
       else if (e.type === 'fail') toast(`${p.name}: ${e.why}`, true); else if (e.type === 'talk') { foley.emit('talk'); if (e.topic) scene.cue(e.pid, { kind: 'speech', icon: e.topic, duration: 1.8 }); } else if (e.type === 'done') foley.emit(`done.${e.action}`, 'action.done');
-      else if (e.type === 'day') { foley.emit('day'); toast(`วันที่ ${e.day} ${DAYS[e.day % 7]}`); save(); }
+      else if (e.type === 'day') { foley.emit('day'); toast(`วันที่ ${e.day} ${DAYS[e.day % 7]}`); if (save() === true) cloud.onDay(); }
       else if (e.type === 'bill') { foley.emit('bill.due'); toast(`${bark(data.narrative?.barks?.life?.billDue) || 'บิลค่าน้ำค่าไฟมาแล้ว'} ${baht(e.amount)} บ. (ซองขาว · จ่ายใน ${e.daysLeft} วัน)`); }
       else if (e.type === 'billWarn') { foley.emit('need.warn'); toast(`บิลค้างจ่าย ${baht(e.amount)} บ. (ซอง${e.stage === 'yellow' ? 'เหลือง' : 'แดง'} · เหลือ ${e.daysLeft} วัน!)`, true); }
       else if (e.type === 'billPaid') { foley.emit('bill.paid'); toast(`จ่ายบิลเรียบร้อย (${baht(e.amount)} บ.)`); }
@@ -2153,12 +2187,15 @@ async function main() {
     onResume: () => { hostPaused = false; scene.resume(); audio.handleVisibility(hostMuted); syncMusic(); checkUpdate(); },
     onMute: (muted) => { hostMuted = Boolean(muted); audio.handleVisibility(hostMuted || hostPaused); },
   });
-  addEventListener('pagehide', save); addEventListener('resize', pads);
+  addEventListener('pagehide', () => { save(); cloud.onHide(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); cloud.onHide(); } else cloud.onShow(); });
+  addEventListener('resize', pads);
   addEventListener('error', () => { try { save(); } catch {} });
   addEventListener('unhandledrejection', () => { try { save(); } catch {} });
   scene.quality.setMode(q.get('quality') || opts.quality || 'auto', performance.now());
   title(false);
-  if (q.has('debug')) window.life = { coach, get sim() { return sim; }, scene, slots, town, audio, music, album, get slot() { return cur; }, get speed() { return speed; }, get pace() { return pace(); }, get build() { return build; }, save, showMilestone, ghost: type => setGhost({ type, ...freeSpot(type) }) };
+  cloud.start();
+  if (q.has('debug')) window.life = { coach, cloud, get sim() { return sim; }, scene, slots, town, audio, music, album, get slot() { return cur; }, get speed() { return speed; }, get pace() { return pace(); }, get build() { return build; }, save, showMilestone, ghost: type => setGhost({ type, ...freeSpot(type) }) };
   reportLoading(100);
   window.ready = true;
 }
