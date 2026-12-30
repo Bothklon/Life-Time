@@ -32,6 +32,7 @@ import { ICONS } from './icons.js';
 import { chatty } from '../logic/callers.js';
 import { createTraffic } from '../logic/traffic.js';
 import { vehicleKey, vehicleModel } from './vehicles.js';
+import { MAILBOX_SIZE, mailboxKey, mailboxModel, mailboxPos } from './mailbox.js';
 import * as H from './house.js';
 import { bakeTown, LAWN, litPanes, townHalf } from './town.js';
 
@@ -67,6 +68,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   let spec = sim.lotSpec();
   let V = plotView(spec.cols, spec.rows); // which corner of the plot we look from; world tiles in, picture out
   const objs = new Map(), actors = new Map(), glows = new Map(), vehs = new Map();
+  let mb = null;
   const traffic = createTraffic(spec);
   let clock = 0, beat = -1, vehClock = 0, selected = 0, ghost = null, order = '', hidden = 0, building = false, alive = true, wallMode = 'cutaway', roomGlow = null;
 
@@ -209,6 +211,27 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       }
     }
     for (const [id, e] of objs) if (!seen.has(id)) { objs.delete(id); e.bad?.destroy({ children: true }); glows.get(id)?.destroy(); glows.delete(id); if (fireflies.has(id)) { for (const sp of fireflies.get(id)) sp.destroy(); fireflies.delete(id); } popup.fold(e.sp, () => e.sp.destroy()); e.sp.zIndex = 0; }
+  }
+  // ---- interactive front-sidewalk mailbox (newspaper job board + bill flag/envelope) ----
+  function syncMailbox() {
+    const st = sim.mailboxState ? sim.mailboxState() : { news: false, bill: sim.billStage?.() ?? null };
+    const rot = V.rot(0), key = mailboxKey(st, rot), pos = mailboxPos(spec);
+    if (!mb) {
+      const sp = tex.sprite(key, () => bakeModel(mailboxModel(st), rot, 53));
+      sorted.addChild(sp);
+      mb = { sp, key: '', st, pos, box: null, hitBox: null };
+    }
+    if (mb.key !== key) {
+      mb.key = key;
+      const m = mailboxModel(st), q = frame(m, rot), [w, d] = footprint(m.w, m.d, rot), [cx, cy] = iso(w / 2, d / 2);
+      mb.sp.anchor.set((-q.x + cx) / q.w, (-q.y + cy) / q.h);
+      tex.show(mb.sp, key, () => bakeModel(m, rot, 53));
+    }
+    mb.st = st; mb.pos = pos;
+    mb.sp.position.set(...V.iso(pos.x, pos.y, 0));
+    const hw = MAILBOX_SIZE.w / 2, hd = MAILBOX_SIZE.d / 2;
+    mb.box = V.box([pos.x - hw, pos.y - hd, 0, pos.x + hw, pos.y + hd, MAILBOX_SIZE.h]);
+    mb.hitBox = V.box([pos.x - .55, pos.y - .55, 0, pos.x + .55, pos.y + .55, 1.55]);
   }
   // ---- floor stains ----
   const spots = new Map();
@@ -376,6 +399,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   function sortAll() {
     const list = [...walls];
     for (const e of objs.values()) if (e.sp.parent === sorted) list.push({ node: e.sp, box: e.box, id: e.o.id, rot: V.rot(e.o.rot) });
+    if (mb?.box) list.push({ node: mb.sp, box: mb.box });
     for (const e of vehs.values()) if (e.box) list.push({ node: e.sp, box: e.box });
     if (ghost && ghost.sp.parent === sorted) list.push({ node: ghost.sp, box: boxOf(ghost, .1) });
     const riders = [];
@@ -408,6 +432,10 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     const cast = [...sim.s.people, ...sim.s.guests, ...(sim.s.npcs || []).filter(chatty)];
     if (!building) for (const p of [...cast].reverse()) { const a = actors.get(p.id); if (a && !p.away && Math.abs(wx - a.px) < 17 && wy < a.py + 8 && wy > a.py - (a.lying ? 44 : 92)) return { person: p.id }; }
     const hits = [...objs.values()].filter(e => e.sp.visible && inBox(wx, wy, e.box)).sort((a, b) => sorted.children.indexOf(b.sp) - sorted.children.indexOf(a.sp));
+    if (!building && mb?.sp?.visible && (inBox(wx, wy, mb.hitBox) || Math.hypot(wx - mb.sp.x, wy - (mb.sp.y - 24)) < 26)) {
+      const frontObj = hits[0] && sorted.children.indexOf(hits[0].sp) > sorted.children.indexOf(mb.sp);
+      if (!frontObj) return { mailbox: true };
+    }
     if (hits[0]) return { obj: hits[0].o.id };
     const [x, y] = V.unIso(wx, wy).map(Math.floor);
     return sim.grid.inside(x, y) ? { x, y } : null;
@@ -443,7 +471,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       tiles.moveTo(...p1).lineTo(...p2).stroke({ width: 5, color: m.bad ? 0xc84232 : 0x2f6b66 });
     }
   }
-  const onUp = e => { const had = down.delete(e.pointerId); if (had && gest && !gest.moved && !down.size && e.type === 'pointerup') { const hit = pick(gest.x, gest.y), c = cellUnder(gest.x, gest.y); if (hit?.obj) popup.press(objs.get(hit.obj).sp, .6); onPick?.(hit, [Math.floor(c[0]), Math.floor(c[1])], nearestEdge(c[0], c[1])); } if (!down.size) gest = null; };
+  const onUp = e => { const had = down.delete(e.pointerId); if (had && gest && !gest.moved && !down.size && e.type === 'pointerup') { const hit = pick(gest.x, gest.y), c = cellUnder(gest.x, gest.y); if (hit?.obj) popup.press(objs.get(hit.obj).sp, .6); else if (hit?.mailbox && mb?.sp) popup.press(mb.sp, .6); onPick?.(hit, [Math.floor(c[0]), Math.floor(c[1])], nearestEdge(c[0], c[1])); } if (!down.size) gest = null; };
   const pan = (dx, dy) => { view.tx -= dx / view.z; view.ty -= dy / view.z; clampView(); view.x = view.tx; view.y = view.ty; };
   function zoomAt(px, py, k) { const [wx, wy] = toWorld(px, py); view.tz *= k; clampView(); view.z = view.tz; view.tx = wx - (px - view.w / 2) / view.z; view.ty = wy - (py - mid()) / view.z; clampView(); view.x = view.tx; view.y = view.ty; }
   const onWheel = e => { e.preventDefault(); zoomAt(...at(e), Math.exp(-e.deltaY * .0012)); };
@@ -458,7 +486,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     [view.tx, view.ty] = V.iso(...at); clampView(); view.x = view.tx; view.y = view.ty;
     tex.show(lotBase, ...makeBase()); putIsland(); drawGrid(); drawPanes(); paintTown();
     routeFlash.clear(); flashT = 0; roomGlow.position.set(...V.iso((spec.cols - 1) * .45, (spec.rows - 1) * .44, .5));
-    order = ''; syncSurfaces(); syncObjects(); stepActors(beatAt(clock), 0, true); stepVehicles(0); beat = -1;
+    order = ''; syncSurfaces(); syncObjects(); syncMailbox(); stepActors(beatAt(clock), 0, true); stepVehicles(0); beat = -1;
     if (ghost) setGhost({ type: ghost.type, x: ghost.x, y: ghost.y, rot: ghost.rot, id: ghost.id, ok: ghost.ok, hostId: ghost.hostId }); else drawMark(mark);
     sortAll();
   }
@@ -484,7 +512,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       return bubbleSpot(ac, pid, ac.lying ? 28 : pp?.age === 'child' ? 56 : 68);
     });
     const b = beatAt(clock), stepped = b !== beat, step = stopMotion(); beat = b;
-    if (stepped) { syncSurfaces(); syncDoors(); syncObjects(); syncStains(); }
+    if (stepped) { syncSurfaces(); syncDoors(); syncObjects(); syncMailbox(); syncStains(); }
     stepActors(step ? b : clock, dt, !step || stepped, step);
     if (!step || stepped) { const vdt = Math.min(.2, Math.max(0, clock - vehClock)); vehClock = clock; stepVehicles(vdt); sortAll(); }
     if (stepped) {
@@ -515,13 +543,13 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   }
   stage.app.ticker.add(tick);
   stage.start();
-  syncDoors(); syncObjects(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll();
+  syncDoors(); syncObjects(); syncMailbox(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll();
   return {
     get kind() { return stage.kind; }, get stopMotion() { return stopMotion(); }, quality: stage.quality, view, ready: () => tex.ready(), stats: () => ({ kind: stage.kind, bytes: tex.bytes, count: tex.count, fps: stage.app.ticker.FPS }),
     select(i) { selected = i; }, focus(i) { const a = actors.get(i); if (a && !a.gone) { view.tx = a.px; view.ty = a.py - 20; clampView(); } },
     build(on) { building = on; grid.visible = on; if (!on) { setGhost(null); drawMark(null); } }, ghost: setGhost, mark: drawMark,
     wallMode(m) { if (m && m !== wallMode) { wallMode = m; syncSurfaces(); sortAll(); } return wallMode; },
-    syncNow() { syncSurfaces(); syncObjects(); sortAll(); },
+    syncNow() { syncSurfaces(); syncObjects(); syncMailbox(); sortAll(); },
     pads(top, bottom) { const m = mid(); view.pads = { top, bottom }; const dy = (mid() - m) / view.z; view.y += dy; view.ty += dy; clampView(); }, home: () => reset(false), zoom: k => { view.tz *= k; clampView(); }, limits, rotate, get turn() { return want; }, settled: () => turning ?? Promise.resolve(),
     center: () => V.unIso(...toWorld(view.w / 2, mid())).map(Math.floor),
     unfold(id) { syncObjects(); const e = objs.get(id); if (e) popup.unfold(e.sp); }, screen(x, y, z = 0) { const [a, b] = V.iso(x, y, z); return [(a - view.x) * view.z + view.w / 2, (b - view.y) * view.z + mid()]; },
@@ -537,6 +565,10 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     cue(pid, opts) { cues.show(pid, opts); },
     vehicle(kind) { traffic.pulse(kind); stepVehicles(0); sortAll(); },
     vehicles: () => traffic.vehicles().map(v => ({ id: v.id, body: v.body, phase: v.phase, x: v.x, y: v.y })),
+    mailbox() {
+      const pos = mb?.pos || mailboxPos(spec), [sx, sy] = V.iso(pos.x, pos.y, .7);
+      return { x: pos.x, y: pos.y, state: mb?.st ? { ...mb.st } : { news: false, bill: null }, screen: [(sx - view.x) * view.z + view.w / 2, (sy - view.y) * view.z + mid()] };
+    },
     flashTile(x, y) {
       if (!sim.grid.inside(x, y)) return;
       flashT = 1.25;
@@ -571,7 +603,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
         return null;
       }
     },
-    reload(next) { sim = next; cues.clear(); puffs.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const list of fireflies.values()) for (const sp of list) sp.destroy(); fireflies.clear(); for (const e of vehs.values()) { e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy(); } vehs.clear(); applyLotGeometry(true); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncSurfaces(); syncDoors(); syncObjects(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll(); tex.sweep(36e6, true); tex.ready().then(() => { if (alive) tex.sweep(36e6, true); }); },
+    reload(next) { sim = next; cues.clear(); puffs.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const list of fireflies.values()) for (const sp of list) sp.destroy(); fireflies.clear(); for (const e of vehs.values()) { e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy(); } vehs.clear(); applyLotGeometry(true); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncSurfaces(); syncDoors(); syncObjects(); syncMailbox(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll(); tex.sweep(36e6, true); tex.ready().then(() => { if (alive) tex.sweep(36e6, true); }); },
     destroy() { alive = false; stage.destroy(); },
   };
 }

@@ -125,11 +125,7 @@ export function bakeLotBase(V, home, theme = 'suburb') { // V: the corner the ca
       const [gx, gy] = P(gate.x + ox, R + oy);
       cut(g, oval(gx, gy, rx, ry, .06), '#f0e4ca', { depth: 1.2, seed: 7 });
     }
-    // Fixed Mailbox (left of gate) and Trash Can (right of gate) on the sidewalk
-    const [mx, my] = P(Math.max(1, gate.x - 1.2), R - .38);
-    line(g, `M${mx} ${my}v-16`, '#6f4b38', 3);
-    cut(g, rect(mx - 7, my - 24, 14, 9, 3, .3), '#5b82a8', { depth: 1.8, rim: .8 });
-    line(g, `M${mx + 5} ${my - 19}v-6h3`, '#c84232', 1.8);
+    // Fixed Trash Can (right of gate) on the sidewalk; interactive mailbox lives in scene.js sorted layer
     const [tx, ty] = P(Math.min(C - 1, gate.x + 1.4), R - .38);
     cut(g, rect(tx - 6, ty - 16, 12, 15, 4, .3), '#7b8a8e', { depth: 1.8, rim: .8 });
     cut(g, rect(tx - 7, ty - 19, 14, 4, 5, .3), '#98a6aa', { depth: 1.2, rim: .8 });

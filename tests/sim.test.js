@@ -28,7 +28,7 @@ test('cooking costs money, leaves a portion and feeds', () => {
   assert.equal(s.s.stats.cooked, 1); assert.ok(s.s.money - s.goalPaid <= m - 20 + 60); assert.ok(p.needs.hunger > 60);
 });
 test('two people talk and the bond grows', () => { const s = make(3); s.s.day = 6; const b = s.s.bond; s.order(0, 'chat', { person: 1 }); s.advance(50); assert.ok(s.s.bond > b); });
-test('work pays and brings them home', () => { const s = make(4); s.advance(300); assert.ok(!s.person(0).away, 'day 1 is free: the first shift is tomorrow'); s.advance(1440); assert.ok(s.person(0).away); const m = s.s.money; s.advance(240); assert.ok(!s.person(0).away); assert.ok(s.s.money > m); });
+test('work pays and brings them home', () => { const s = make(4); assert.equal(s.changeJob(0, 'military').ok, true); s.advance(300); assert.ok(!s.person(0).away, 'day 1 is free: the first shift is tomorrow'); s.advance(1440); assert.ok(s.person(0).away); const m = s.s.money; s.advance(240); assert.ok(!s.person(0).away); assert.ok(s.s.money > m); });
 test('buy, move, sell and refusals', () => {
   const s = make(5); s.s.money = 1000;
   assert.equal(s.buy('plot', 3, 6, 0).ok, false); assert.equal(s.buy('chair', 7, 5, 0).ok, false); assert.equal(s.buy('chair', 20, 5, 0).ok, false);
@@ -48,7 +48,7 @@ test('save round trip and broken saves', () => {
   assert.equal(bad.objects.length, 0); assert.equal(bad.bond, 100); assert.ok(Number.isFinite(bad.money)); new Sim(data, bad).advance(500);
 });
 test('30 days on their own stay finite and sane', () => {
-  for (const seed of [11, 12, 13]) { const s = make(seed); for (let i = 0; i < 30 * 48; i++) { s.advance(30); for (const p of s.s.people) { assert.ok(Object.values(p.needs).every(v => v >= 0 && v <= 100)); assert.ok(p.x >= 0 && p.x < 11 && p.y >= 0 && p.y < 10); } assert.ok(Number.isFinite(s.s.money)); } assert.ok(s.s.stats.worked > 20); }
+  for (const seed of [11, 12, 13]) { const s = make(seed); s.changeJob(0, 'military'); s.changeJob(1, 'science'); for (let i = 0; i < 30 * 48; i++) { s.advance(30); for (const p of s.s.people) { assert.ok(Object.values(p.needs).every(v => v >= 0 && v <= 100)); assert.ok(p.x >= 0 && p.x < 11 && p.y >= 0 && p.y < 10); } assert.ok(Number.isFinite(s.s.money)); } assert.ok(s.s.stats.worked > 20); }
 });
 test('wardrobe: buy, equip, outfit slots, and auto sleep/work switch', () => {
   const s = make(21), p = s.person(0);
@@ -190,6 +190,7 @@ test('career: promotion requirements, work tones, job switching, and missed work
   assert.ok(p.needs.fun > 40);
   // missed work warning then penalty
   const s2 = make(42), p2 = s2.person(0);
+  s2.changeJob(0, 'military');
   p2.job.from = 1; s2.s.day = 1; s2.s.min = 505; s2.advance(0.5); // queues work before reaching gate
   s2.cancel(0, -1); p2.queue = []; // skip work
   s2.s.min = 565; s2.advance(5);
@@ -242,6 +243,7 @@ test('classic career: mood check on promotion, 1-hour carpool, and fired after 2
   assert.equal(p.job.level, 2);
   // 2 consecutive missed workdays -> fired
   const s2 = make(52), p2 = s2.person(0);
+  s2.changeJob(0, 'military');
   p2.job.from = 1; s2.s.day = 1; s2.s.min = 505; s2.advance(0.5);
   assert.equal(s2.carpoolActive(p2), true);
   s2.cancel(0, -1); p2.queue = [];
@@ -253,7 +255,7 @@ test('classic career: mood check on promotion, 1-hour carpool, and fired after 2
   s2.cancel(0, -1); p2.queue = [];
   s2.s.min = 565; s2.advance(1);
   assert.equal(p2.job, null);
-  assert.equal(s2.jobTitle(p2), 'ว่างงาน');
+  assert.equal(s2.jobTitle(p2), 'ยังไม่สังกัดงาน');
   assert.ok(s2.drain().some(e => e.type === 'workMissed' && e.penalty === 'fired'));
   // can re-apply for a job
   assert.equal(s2.changeJob(0, 'medicine').ok, true);
@@ -1052,7 +1054,7 @@ test('phase F: Tragic Clown spawns on critically low mood, annoys residents, and
   assert.equal(sim.s.npcs.some(n => n.role === 'clown'), false, 'dismissed clown should walk out');
 });
 
-test('create-a-family: 1-4 members, adult>=1 guard, classic starts unemployed, familyName persists', () => {
+test('create-a-family: 1-4 members, adult>=1 guard, both modes start unemployed, familyName persists', () => {
   const onlyKids = freshState(data, [{ ...data.people.start[0], age: 'child' }], 201, 'classic', { familyName: 'สุขใจ', familyBio: 'บ้านอบอุ่น' });
   assert.equal(onlyKids.people.length, 1);
   assert.equal(onlyKids.people[0].age, 'adult');
@@ -1071,7 +1073,7 @@ test('create-a-family: 1-4 members, adult>=1 guard, classic starts unemployed, f
     { ...data.people.start[1], age: 'child', name: 'น้องสาม' },
   ], 202, 'cozy');
   assert.equal(bigFam.people.length, 4);
-  assert.equal(bigFam.people[0].job.id, 'science');
+  assert.equal(bigFam.people[0].job, null, 'cozy preset also starts unemployed');
   assert.equal(bigFam.people.filter(p => p.age === 'child').length, 3);
 });
 

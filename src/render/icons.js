@@ -71,5 +71,7 @@ export const ICONS = {
   camera: 'M3.5 8.5a2 2 0 0 1 2-2h2.2l1.4-2.2a1.2 1.2 0 0 1 1-.5h3.8a1.2 1.2 0 0 1 1 .5l1.4 2.2h2.2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM17.2 10.2h.01',
   album: 'M4.5 4h15A1.5 1.5 0 0 1 21 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-13A1.5 1.5 0 0 1 4.5 4zM3.5 15.5l4.8-4.5 3.7 3.4 2.6-2.4 5.9 5M9 8.8a1.2 1.2 0 1 0 0 .01',
   download: 'M12 4v11M8 11.5l4 4 4-4M4.5 18.5h15',
+  mailbox: 'M4 14V9.5A4.5 4.5 0 0 1 8.5 5h7A4.5 4.5 0 0 1 20 9.5V14H4zM12.5 14V9.5A4.5 4.5 0 0 0 8.5 5M6.8 10h3M16 9V3.5h3.2V6H16M12 14v6.5M8.5 20.5h7',
+  newspaper: 'M4 5h13v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zM17 9h3v10a2 2 0 0 1-2 2h-3M7 8.5h7v3.5H7zM7 15h7M7 17.5h5',
 };
 export const icon = (id, size = 22) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${ICONS[id] || ICONS.star}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

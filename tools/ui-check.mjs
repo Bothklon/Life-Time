@@ -30,17 +30,19 @@ async function run(name, opt, url, play) {
     ok('เริ่มแบบยังไม่มีสมาชิก และยังไปต่อไม่ได้', await J('!document.querySelector(".fam-card")&&document.querySelector("[data-act=cNextLot]").disabled')); await shot('family-empty');
     await press('[data-act=cAdd]'); ok('คนใหม่ยังไม่มีชื่อ', await J('document.querySelector("#nm").value===""')); await audit('แต่งหน้าตา'); await shot('member-new');
     await press('[data-act=cCancel]'); ok('ยกเลิกแล้วไม่มีคนค้าง', await J('!document.querySelector(".fam-card")'));
-    for (const [nm, job, sex] of [['เอวา', 'military', 'f'], ['เจมส์', 'science', 'm']]) {
+    for (const [nm, sex] of [['เอวา', 'f'], ['เจมส์', 'm']]) {
       await press('[data-act=cAdd]'); await press(`[data-act=cGender][data-k=${sex}]`); await press('[data-act=dice]');
       await J(`(()=>{const e=document.querySelector('#nm');e.value='${nm}';e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-      await press('[data-act=cTab][data-k=traits]'); await press(`[data-act=job][data-k=${job}]`); if (sex === 'f') await audit('นิสัย25แต้ม');
+      await press('[data-act=cTab][data-k=traits]');
+      ok('ไม่มีช่องเลือกงานตั้งต้นตอนสร้างตัวละคร', await J('!document.querySelector("[data-act=job]")'));
+      if (sex === 'f') await audit('นิสัย25แต้ม');
       await press('.foot [data-act=cBack]');
     }
     ok('ได้สมาชิกตามที่สร้าง', await J('[...document.querySelectorAll(".fam-card b")].map(e=>e.textContent).join()') === 'เอวา,เจมส์'); await audit('ครอบครัวที่สร้างเอง'); await shot('family-made');
     await press('[data-act=cDel][data-i="1"]'); await press('[data-act=cDel][data-i="0"]'); ok('ลบได้จนหมดบ้าน', await J('!document.querySelector(".fam-card")&&document.querySelector("[data-act=cNextLot]").disabled'));
-    for (const [nm, job] of [['เอวา', 'military'], ['เจมส์', 'science']]) {
+    for (const nm of ['เอวา', 'เจมส์']) {
       await press('[data-act=cAdd]'); await J(`(()=>{const e=document.querySelector('#nm');e.value='${nm}';e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-      await press('[data-act=cTab][data-k=traits]'); await press(`[data-act=job][data-k=${job}]`); await press('.foot [data-act=cBack]');
+      await press('[data-act=cTab][data-k=traits]'); await press('.foot [data-act=cBack]');
     }
     await press('[data-act=cNextLot]'); await sleep(200); await audit('เลือกที่ดินในย่าน'); await shot('lots');
     ok('ค่าเริ่มต้นเลือกที่ดินเปล่า', await J('document.querySelector("[data-act=cPickLot][data-id=lot_empty]")?.getAttribute("aria-pressed") === "true"'));
@@ -141,7 +143,7 @@ async function pages({ press, audit, shot }) { for (const p of ['settings', 'boo
 const night = async ({ J, shot, press }) => { await J('life.sim.advance((1300-life.sim.s.min+1440)%1440)'); await sleep(1500); await shot('night'); };
 
 // การ์ดอาชีพ ปุ่มจังหวะงาน ลาป่วย ข้อเสนอย้ายสาย ป้ายรถ และการเร่งเวลาบ้านว่าง
-async function career({ b, J, ok, press, audit, shot }) {
+async function career({ b, J, ok, press, hit, audit, shot }) {
   await press('[data-v="0"]');
   await J(`(()=>{const s=life.sim,p=s.person(0);s.s.objects.forEach(o=>{o.broken=false});p.queue.length=0;p.cur=null;p.job={id:'medicine',level:5,xp:-40,from:1,streak:0,top:0,hopAt:0};s.s.day=8;s.s.min=600;p.hopOffer=null})()`);
   await press('[data-act=who][aria-pressed=true]'); await sleep(300); await audit('การ์ดอาชีพ'); await shot('card-low');
@@ -150,7 +152,13 @@ async function career({ b, J, ok, press, audit, shot }) {
   await press('#tray [data-act=sick]'); ok('โทรลาป่วยได้ และกดซ้ำไม่ได้', await J('life.sim.person(0).sickLeaveDay===8&&document.querySelector("#tray [data-act=sick]").disabled'));
   await J(`(()=>{const p=life.sim.person(0);p.job.level=10;p.job.xp=80;p.hopOffer={id:'politics',level:4}})()`); await sleep(400); await J('document.querySelector("#tray").scrollTop=0'); await audit('ข้อเสนอย้ายสาย'); await shot('card-hop');
   await press('#tray [data-act=hopYes]'); ok('รับข้อเสนอแล้วย้ายสาย', await J('(j=>j.id==="politics"&&j.level===4)(life.sim.person(0).job)')); await sleep(300); await shot('hopped');
-  await press('#tray [data-act=jobs]'); await sleep(200); await audit('สมัครงาน'); await shot('jobs'); await press('[data-act=shut]'); await press('#tray [data-act=close]');
+  ok('หน้าข้อมูลคนไม่มีปุ่มลัดสมัครงาน', await J('!document.querySelector("#tray [data-act=jobs]")'));
+  await press('#tray [data-act=close]'); await sleep(200);
+  await J('life.scene.home()'); await sleep(700);
+  const mbPt = await J('life.scene.mailbox().screen'); await hit(...mbPt); await sleep(250);
+  ok('แตะตู้จดหมายหน้าบ้านเปิดถาดเมนูได้', await J('!document.querySelector("#tray").hidden && Boolean(document.querySelector("#tray [data-act=mailboxJobs]"))'));
+  await audit('ถาดตู้จดหมาย'); await shot('mailbox');
+  await press('#tray [data-act=mailboxJobs]'); await sleep(200); await audit('สมัครงานจากตู้จดหมาย'); await shot('jobs'); await press('[data-act=shut]');
   await J('(()=>{const s=life.sim;s.person(0).job.from=1;s.s.day=9;s.s.min=s.jobSchedule(s.person(0)).carStart+5;s.person(0).offDay=0})()'); await sleep(400); await audit('รถรับส่งรอ'); await shot('carpool');
   ok('ข้อความไม่บังปุ่มเตือน', await J('document.querySelector("#toast").getBoundingClientRect().top>=document.querySelector(".alert-strip").getBoundingClientRect().bottom'));
   ok('มีป้ายรถรับส่ง', await J('Boolean(document.querySelector("[data-act=goWork]"))'));
@@ -479,10 +487,56 @@ async function wave1({ b, J, ok, press, audit, shot, movein }) {
   ok('สลับบ้านแล้ว VRAM ยังต่ำกว่า 90 MB', await J('life.scene.stats().bytes < 90e6'));
 }
 
+// ตู้จดหมายโต้ตอบ 4 ทิศ (หางานจากหนังสือพิมพ์ + จ่ายบิล + ลาออกจากงาน)
+async function mailboxFlow({ J, ok, press, hit, audit, shot, movein }) {
+  await movein();
+  await press('[data-v="0"]');
+  ok('ย้ายเข้าบ้านใหม่เริ่มแบบยังไม่สังกัดงานทุกคน', await J('life.sim.s.people.every(p=>p.job===null) && life.scene.mailbox().state.news===true'));
+  await J('life.scene.home()'); await sleep(700);
+  await shot('day1-news');
+  // แตะตู้จดหมายครบ 4 มุมกล้อง
+  const miss = [];
+  for (let i = 0; i < 4; i++) {
+    if (i > 0) { await press('[data-act=camR]'); await J('life.scene.settled()'); await J('life.scene.home()'); await sleep(700); }
+    const pt = await J('life.scene.mailbox().screen');
+    await hit(...pt); await sleep(220);
+    if (!await J('!document.querySelector("#tray").hidden && Boolean(document.querySelector("#tray [data-act=mailboxJobs]"))')) miss.push(`มุม ${i}`);
+    if (i === 0) { await audit('ถาดตู้จดหมาย-หนังสือพิมพ์'); await shot('tray-news'); }
+    await press('#tray [data-act=close]').catch(() => 0); await sleep(150);
+  }
+  ok('แตะตู้จดหมายเปิดถาดได้ครบทั้ง 4 มุมกล้อง', !miss.length, miss.join(', '));
+  // หมุนกลับมุม 0 แล้วสมัครงานผ่านตู้จดหมาย
+  await press('[data-act=camR]'); await J('life.scene.settled()'); await J('life.scene.home()'); await sleep(700);
+  await hit(...await J('life.scene.mailbox().screen')); await sleep(220);
+  await press('#tray [data-act=mailboxJobs]'); await sleep(220);
+  await audit('กระดานสมัครงานจากตู้จดหมาย'); await shot('jobs-board');
+  await press('[data-act=pickJob][data-k=military]'); await sleep(250);
+  ok('สมัครงานผ่านตู้จดหมายสำเร็จ', await J('life.sim.person(0).job?.id==="military"'));
+  // เปิดโปรไฟล์ดูปุ่มลาออกจากงาน -> ยืนยันลาออก
+  await press('[data-act=who][aria-pressed=true]'); await sleep(250);
+  ok('โปรไฟล์แสดงปุ่มลาออกจากงานและไม่มีปุ่มลัดสมัครงาน', await J('Boolean(document.querySelector("#tray [data-act=quitJobAsk]")) && !document.querySelector("#tray [data-act=jobs]")'));
+  await audit('โปรไฟล์มีปุ่มลาออก');
+  await press('#tray [data-act=quitJobAsk]'); await sleep(220);
+  await audit('ยืนยันลาออกจากงาน'); await shot('quit-confirm');
+  await press('[data-act=quitJobYes]'); await sleep(250);
+  ok('ลาออกจากงานสำเร็จ กลับเป็นยังไม่สังกัดงาน', await J('life.sim.person(0).job===null && life.sim.jobTitle(life.sim.person(0))==="ยังไม่สังกัดงาน"'));
+  await press('#tray [data-act=close]'); await sleep(150);
+  // จำลองมีบิลซองแดง -> ตู้จดหมายยกธงแดงและจ่ายบิลจากตู้ได้
+  await J('(()=>{life.sim.s.bills={amount:650,daysLeft:1};life.sim.s.money=2000;life.scene.syncNow()})()'); await sleep(350);
+  ok('สถานะตู้จดหมายเปลี่ยนเป็นบิลซองแดง', await J('life.scene.mailbox().state.bill==="red"'));
+  await shot('bill-red');
+  await hit(...await J('life.scene.mailbox().screen')); await sleep(220);
+  await audit('ถาดตู้จดหมาย-จ่ายบิล'); await shot('tray-bill');
+  await press('#tray [data-act=mailboxPayBill]'); await sleep(250);
+  ok('จ่ายบิลผ่านตู้จดหมายสำเร็จและธงบิลลง', await J('life.sim.s.bills===null && life.sim.s.money===1350 && life.scene.mailbox().state.bill===null'));
+}
+
 mkdirSync('shots', { recursive: true });
 const s = await serve(0), u = x => `${s.url.replace(/\/$/, '')}/?debug${x}`;
 const only = process.argv.slice(2), run1 = (name, ...a) => (only.length && !only.includes(name) ? 0 : run(name, ...a)); // node tools/ui-check.mjs goals390 = เฉพาะสถานการณ์นั้น
 const n = await Promise.all([
+  run1('mailbox390', {}, u(''), mailboxFlow),
+  run1('mailbox360', { w: 360, h: 640 }, u('&renderer=webgl'), mailboxFlow),
   run1('wave1_390', {}, u(''), wave1),
   run1('wave1_360', { w: 360, h: 640 }, u('&renderer=webgl'), wave1),
   run1('gpu390', {}, u(''), async t => { await t.audit('หน้าแรก'); await t.shot('title'); await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await living(t); await camera(t); await pages(t); await night(t); }),

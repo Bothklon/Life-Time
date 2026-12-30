@@ -332,7 +332,7 @@ export function freshState(data, people = data.people.start, seed = 7, preset = 
       const age = (!hasAdult && i === 0) ? 'adult' : (p.age === 'child' ? 'child' : 'adult');
       const personality = normalizePersonality(data, p.personality, p.trait);
       const zodiac = p.zodiac && data.people.zodiacs?.[p.zodiac] ? p.zodiac : calcZodiac(data, personality);
-      const startJob = (age === 'child' || classic) ? null : (p.job ? newJob(p.job, 1, 2) : null);
+      const startJob = null;
       const xs = yardSpawn ? yardSpawns(spec) : [4, 6, 3, 5];
       return {
         id: i, name: p.name, trait: p.trait || nearestTrait(data, personality), gender: p.gender === 'm' || p.gender === 'f' ? p.gender : 'n', age, personality, zodiac, school: age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: startJob, workTone: 'normal', missedWork: 0, spouse: null, x: xs[i] ?? spec.gate.x, y: yardSpawn ? (spec.rows - 2) : Math.min(6, spec.rows - 2), dir: 1,
@@ -656,7 +656,7 @@ export function toSave(s) {
   return out;
 }
 
-export function exportSaveData(state, appVersion = '0.8.16', town = null) {
+export function exportSaveData(state, appVersion = '0.8.17', town = null) {
   const payload = { v: VERSION, game: 'life-time', appVersion, exportedAt: new Date().toISOString(), data: toSave(state) };
   if (town && Array.isArray(town.families) && town.families.length > 1) {
     const parked = {};
@@ -895,7 +895,7 @@ export class Sim {
   }
   moodName(p) { const m = Math.max(0, this.mood(p)); return this.data.balance.moods.find(x => m >= x.min).name; }
   bondName(val = this.s.bond) { return this.data.balance.bonds.find(x => val >= x.min).name; }
-  jobTitle(p) { if (p?.age === 'child') return `นักเรียน (เกรด ${this.schoolGrade(p)})`; if (!p?.job) return 'ว่างงาน'; const J = this.data.people.jobs[p.job.id]; return J?.ranks?.[p.job.level - 1]?.title || J?.name || ''; }
+  jobTitle(p) { if (p?.age === 'child') return `นักเรียน (เกรด ${this.schoolGrade(p)})`; if (!p?.job) return 'ยังไม่สังกัดงาน'; const J = this.data.people.jobs[p.job.id]; return J?.ranks?.[p.job.level - 1]?.title || J?.name || ''; }
   householdCount() { return this.s.people.length + this.s.objects.filter(o => o.baby).length; }
   schoolGrade(p) { const xp = p?.school?.gradeXp ?? 55, g = this.data.balance.school?.grades || []; return (g.find(x => xp >= x.min) || g[g.length - 1] || { id: 'C' }).id; }
   schoolBusActive(p) {
@@ -919,13 +919,20 @@ export class Sim {
   hasComputer() { return this.s.objects.some(o => this.item(o).computer && !o.broken); }
   // One shuffled list per paper day; the shop window just gets wider with a computer. A person never sees the career they already have,
   // unless they were hired today: swapping it out then would let them chain through extra offers.
-  dailyJobs(p = null) {
+  dailyJobs(p = null, source = null) {
     const pool = Object.keys(this.data.people.jobs || {}), jm = this.data.balance.jobMarket || {}, out = [];
     const day = this.s.min < (jm.paperMin ?? 480) ? this.s.day - 1 : this.s.day;
     let h = ((day * 2654435761) ^ 0x9e3779b9) >>> 0;
     while (pool.length) { h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x6d2b79f5) >>> 0; out.push(pool.splice(h % pool.length, 1)[0]); }
     const own = p?.job && p.job.from <= this.s.day ? p.job.id : null;
-    return out.filter(id => id !== own).slice(0, this.hasComputer() ? (jm.computer ?? 3) : (jm.newspaper ?? 1));
+    const usePc = source === 'newspaper' ? false : this.hasComputer();
+    return out.filter(id => id !== own).slice(0, usePc ? (jm.computer ?? 3) : (jm.newspaper ?? 1));
+  }
+  mailboxState() {
+    const paperMin = this.data.balance.jobMarket?.paperMin ?? 480;
+    const needsJob = this.s.people.some(p => p.age !== 'child' && !p.job);
+    const paperOut = Boolean(this.s.classicJobMarket && this.s.people.length && this.s.min >= paperMin);
+    return { news: needsJob || paperOut, bill: this.billStage() };
   }
   roomStyle(roomId) {
     const r = (this.data.home.rooms || []).find(x => x.id === roomId);
@@ -1288,13 +1295,15 @@ export class Sim {
     if (!p || !Object.hasOwn(tones, tone)) return { ok: false, reason: 'ไม่พบจังหวะงานนี้' };
     p.workTone = tone; return { ok: true };
   }
-  changeJob(pid, jobId) {
+  changeJob(pid, jobId, source = null) {
     const p = this.person(pid);
     if (!p || !Object.hasOwn(this.data.people.jobs, jobId)) return { ok: false, reason: 'ไม่พบอาชีพนี้' };
+    if (p.age === 'child') return { ok: false, reason: 'สำหรับผู้ใหญ่เท่านั้น (วัยเด็กไปโรงเรียนทุกวันธรรมดา)' };
     if (p.away) return { ok: false, reason: 'ออกไปทำงานอยู่ เปลี่ยนงานหลังกลับบ้านนะ' };
     if (p.job?.id === jobId) return { ok: false, reason: 'ทำอาชีพนี้อยู่แล้ว' };
-    if (this.s.classicJobMarket && !this.dailyJobs(p).includes(jobId)) {
-      return { ok: false, reason: this.hasComputer() ? 'วันนี้ตำแหน่งนี้ไม่เปิดรับในตลาดงาน' : 'หนังสือพิมพ์วันนี้ไม่มีตำแหน่งนี้ (ซื้อคอมพิวเตอร์เพื่อดูวันละ 3 งาน)' };
+    if (this.s.classicJobMarket && !this.dailyJobs(p, source).includes(jobId)) {
+      const pc = source === 'newspaper' ? false : this.hasComputer();
+      return { ok: false, reason: pc ? 'วันนี้ตำแหน่งนี้ไม่เปิดรับในตลาดงาน' : 'หนังสือพิมพ์วันนี้ไม่มีตำแหน่งนี้ (ซื้อคอมพิวเตอร์เพื่อดูวันละ 3 งาน)' };
     }
     // the old job ends now and the first shift is tomorrow, so two cars never honk on the same day
     if (p.cur?.action === 'work') this.stop(p);
@@ -1302,6 +1311,17 @@ export class Sim {
     p.job = newJob(jobId, 1, this.s.day + 1); p.missedWork = 0; p.workTone = 'normal'; p.hopOffer = null; p.paidDayOff = 0;
     this.emit('jobChanged', { pid: p.id, job: jobId, title: this.jobTitle(p) });
     return { ok: true };
+  }
+  quitJob(pid) {
+    const p = this.person(pid);
+    if (!p || !p.job) return { ok: false, reason: 'ยังไม่มีงานให้ลาออก' };
+    if (p.away) return { ok: false, reason: 'ออกไปทำงานอยู่ กลับบ้านก่อนค่อยลาออกนะ' };
+    const jobId = p.job.id, title = this.jobTitle(p), level = p.job.level;
+    if (p.cur?.action === 'work') this.stop(p);
+    p.queue = p.queue.filter(q => q.action !== 'work');
+    p.job = null; p.missedWork = 0; p.workTone = 'normal'; p.hopOffer = null; p.paidDayOff = 0;
+    this.emit('jobQuit', { pid: p.id, job: jobId, title, level });
+    return { ok: true, job: jobId, title, level };
   }
   inviteVisitor(vid) {
     const list = this.data.people.visitors || [], idx = list.findIndex(v => v.id === vid);
@@ -2519,10 +2539,9 @@ export class Sim {
         const cap = this.data.balance.householdMax ?? 4;
         if (nb.bond >= 100 && goodMood && s.people.length < cap && (p.spouse === null || p.spouse === undefined)) {
           const b = this.data.balance, newId = s.people.length;
-          const jobId = TRAIT_JOB[v.trait] || 'military';
           const spouse = {
             id: newId, name: v.name, trait: v.trait, gender: v.gender || 'n', age: 'adult', personality: normalizePersonality(this.data, v.personality, v.trait), zodiac: v.zodiac || calcZodiac(this.data, normalizePersonality(this.data, v.personality, v.trait)), look: { ...v.look }, outfitSlot: 'everyday', outfits: defaultOutfits(v.look),
-            job: this.s.classicJobMarket ? null : newJob(jobId, 1, this.s.day + 1), workTone: 'normal', missedWork: 0, spouse: p.id,
+            job: null, workTone: 'normal', missedWork: 0, spouse: p.id,
             x: Math.round(v.x), y: Math.round(v.y), dir: v.dir,
             needs: v.needs ? { ...v.needs } : Object.fromEntries(b.needs.map(n => [n.id, 75])),
             skills: Object.fromEntries(Object.keys(b.skills).map(k => [k, 0])),
