@@ -812,6 +812,21 @@ async function plans({ J, ok, press, hit, at, audit, shot }) {
   for (let i = 0; i < 12 && await J('life.build.undo.length>0'); i++) await press('[data-act=bUndo]'); ok('ย้อนกลับครบเหมือนเดิม', JSON.stringify(JSON.parse(await now())[1].walls.slice().sort()) === JSON.stringify(first[1].walls.slice().sort()));
   await press('[data-act=endBuild]'); await sleep(300); await J('life.sim.person(1).age="child"'); await sleep(200); await J('(()=>{const s=life.sim;for(const [i,x] of [[0,5.4],[1,4.3]]){const p=s.person(i);p.queue.length=0;s.stop(p);p.path=[];p.x=x;p.y=i?6.6:6}document.querySelector("[data-v=\\"0\\"]").click();life.scene.zoom(1.8)})()'); await sleep(1200); await shot('kid-home');
 }
+// ห้องไม่มีประตู: บอกว่าขาดอะไร ใส่ประตูให้ดู แล้วกลับมาวางของชิ้นเดิมต่อ
+async function shutRoom(t) {
+  const { J, ok, press, hit, at, audit, shot } = t;
+  await t.movein('lot_empty'); await sleep(300); if (await J('Boolean(document.querySelector("#cam .spot"))')) await press('.tip [data-act=camOk]');
+  await J('(life.sim.s.money=9000,life.sim.buildRoom(0,0,6,5,"rose_leaves"),life.scene.syncNow(),1)');
+  await press('[data-act=bMode][data-k=buy]'); await press('[data-act=group][data-id=seating]'); await press('[data-act=item][data-id=bed_double_basic]'); await sleep(400);
+  ok('เลือกเตียงแล้วขึ้นในห้องที่ปิดอยู่', await J('life.build.g.fix') === 'door', await J('JSON.stringify(life.build.g)'));
+  ok('บอกว่าต้องมีประตู', /ประตู/.test(await J('document.querySelector("#tray .note.bad").textContent'))); await audit('ห้องปิด'); await shot('blocked');
+  const spot = () => J('JSON.stringify([life.build.g?.x,life.build.g?.y,life.build.g?.rot])'), g = await spot();
+  await press('[data-act=fixDoor]'); await sleep(400); ok('เห็นประตูก่อนยืนยัน', await J('Boolean(life.build.plan?.ok)&&life.build.tool==="door"')); await audit('ใส่ประตู'); await shot('door');
+  await press('[data-act=planDrop]'); await sleep(200); ok('ยกเลิกแล้วบอกให้แตะผนัง', /แตะผนัง/.test(await J('document.querySelector("#tray").textContent'))); await audit('เลือกผนังเอง'); await shot('pick');
+  const e = await J('life.sim.doorSpot(1,1)'); await hit(...await at(e.dir === 'h' ? e.x + .5 : e.x, e.dir === 'h' ? e.y : e.y + .5)); await sleep(300); await press('[data-act=planOk]'); await sleep(400);
+  ok('กลับมาที่เตียงเดิม วางได้แล้ว', await J('Boolean(life.build.g?.ok)') && await spot() === g, await spot()); await audit('วางได้'); await shot('ready');
+  await press('[data-act=place]'); await sleep(400); ok('ซื้อเตียงสำเร็จ', await J('life.sim.s.objects.some(o=>o.type==="bed_double_basic")')); await shot('done');
+}
 const teacher = t => {
   const { b, J, ok, audit, shot, hit } = t;
   const box = () => J('(()=>{const r=e=>{const q=document.querySelector(e);if(!q||q.hidden)return null;const b=q.getBoundingClientRect();return {x:b.left,y:b.top,w:b.width,h:b.height}};return {ring:r(".spot-ring"),card:r(".spot-card"),text:document.querySelector(".spot-card p")?.textContent,step:life.coach.step}})()');
@@ -915,6 +930,8 @@ const n = await Promise.all([
   run1('alive390', {}, u('&renderer=webgl'), async t => { await t.movein(); await alive(t); }),
   run1('choose390', {}, u('&renderer=webgl'), choose),
   run1('choose360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), choose),
+  run1('shut390', {}, u(''), shutRoom),
+  run1('shut360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), shutRoom),
   run1('plan390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await plans(t); }),
   run1('plan360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await plans(t); }),
   run1('desk', { w: 1280, h: 800, dpr: 1 }, u(''), async t => { await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await resume(t); }),

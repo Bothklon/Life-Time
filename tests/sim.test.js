@@ -32,7 +32,7 @@ test('work pays and brings them home', () => { const s = make(4); assert.equal(s
 test('buy, move, sell and refusals', () => {
   const s = make(5); s.s.money = 1000;
   assert.equal(s.buy('plot', 3, 6, 0).ok, false); assert.equal(s.buy('chair', 7, 5, 0).ok, false); assert.equal(s.buy('chair', 20, 5, 0).ok, false);
-  const r = s.buy('chair', 5, 7, 0); assert.equal(r.reason, 'ทางเดินตัน'); // seals the front door
+  const r = s.buy('chair', 5, 7, 0); assert.match(r.reason, /ทางเดินตัน/); // seals the front door
   const ok = s.buy('chair', 8, 7, 1); assert.ok(ok.ok); assert.equal(s.s.money, 920); assert.ok(s.move(ok.id, 8, 7, 2).ok); s.sell(ok.id); assert.equal(s.s.money, 1000);
 });
 test('a hungry person eats before going to bed', () => { const s = make(9), p = s.person(0); s.s.day = 6; Object.assign(p.needs, { hunger: 12, energy: 15 }); s.advance(40); assert.notEqual(p.cur?.action, 'sleep'); s.advance(60); assert.ok(p.needs.hunger > 12); });

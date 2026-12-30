@@ -1979,10 +1979,46 @@ export class Sim {
     const keep = this.s.objects, grid = this.grid, gate = this.lotSpec().gate;
     this.s.objects = [...keep.filter(o => o.id !== ignore), { id: -1, type, x, y, rot }];
     this.rebuild();
-    const reach = this.grid.flood(gate.x, gate.y).dist, ok = c => reach[this.grid.k(c.x, c.y)] >= 0;
-    const bad = this.s.objects.some(o => this.item(o).slots && this.item(o).actions.length && !this.access(o).some(ok)) || this.s.people.some(p => !p.away && !ok({ x: Math.round(p.x), y: Math.round(p.y) }));
+    // what cannot be walked to from the gate right now: "me" is the new piece, the rest are ids
+    const cut = () => {
+      const reach = this.grid.flood(gate.x, gate.y).dist, ok = c => reach[this.grid.k(c.x, c.y)] >= 0;
+      return new Set([...this.s.objects.filter(o => this.item(o).slots && this.item(o).actions.length && !this.access(o).some(ok)).map(o => (o.id === -1 ? 'me' : `o${o.id}`)),
+        ...this.s.people.filter(p => !p.away && !ok({ x: Math.round(p.x), y: Math.round(p.y) })).map(p => `p${p.id}`)]);
+    };
+    const now = cut(), me = this.s.objects[this.s.objects.length - 1], spots = now.has('me') ? this.access(me) : [];
+    let no = null;
+    if (now.size) { // only what this piece itself cuts off counts: a room shut in earlier must not stop building elsewhere
+      this.s.objects = keep.filter(o => o.id !== ignore); this.rebuild();
+      const before = cut(), reach = this.grid.flood(gate.x, gate.y).dist;
+      if (now.has('me') && !this.walledOff(x, y)) no = !spots.length ? 'ไม่มีช่องให้ยืนใช้ ลองขยับหรือหมุน' : spots.some(c => reach[this.grid.k(c.x, c.y)] >= 0) ? 'วางตรงนี้แล้วทางเดินตัน ลองขยับหรือหมุน' : 'มีของขวางทางเข้ามาตรงนี้ ย้ายของที่ขวางออกก่อน';
+      else if (now.has('me')) no = 'door';
+      else if ([...now].some(k => !before.has(k))) no = 'วางตรงนี้แล้วทางเดินตัน ลองขยับหรือหมุน';
+    }
     this.s.objects = keep; this.grid = grid;
-    return bad ? { ok: false, reason: 'ทางเดินตัน' } : f;
+    return !no ? f : no === 'door' ? { ok: false, reason: 'ห้องนี้ยังเข้าไม่ได้ ต้องมีประตูที่เดินไปถึงหน้าบ้าน', fix: 'door' } : { ok: false, reason: no };
+  }
+  /** walls alone (furniture and pools aside) keep this cell from the gate: only a door can help */
+  walledOff(x, y) {
+    const gate = this.lotSpec().gate, bare = Object.create(this.grid);
+    bare.solid = new Uint8Array(this.grid.solid.length);
+    return bare.flood(gate.x, gate.y).dist[bare.k(x, y)] < 0;
+  }
+  /** the wall where a door would open the closed room around this cell, nearest to the gate */
+  doorSpot(x, y) {
+    const g = this.grid, gate = this.lotSpec().gate, bare = Object.create(g);
+    bare.solid = new Uint8Array(g.solid.length);
+    const room = bare.flood(x, y).dist, out = g.flood(gate.x, gate.y).dist;
+    let best = null;
+    for (const key of this.wallSet) {
+      const e = parseEdge(key); if (!e) continue;
+      const a = [e.x, e.y], b = e.dir === 'h' ? [e.x, e.y - 1] : [e.x - 1, e.y];
+      if (!g.inside(...a) || !g.inside(...b)) continue;
+      const [ka, kb] = [g.k(...a), g.k(...b)];
+      if (g.solid[ka] || g.solid[kb] || !((room[ka] >= 0 && out[kb] >= 0) || (room[kb] >= 0 && out[ka] >= 0))) continue;
+      const d = Math.min(...[ka, kb].map(k => out[k]).filter(v => v >= 0)) + (this.s.lot.openings?.[key] ? 100 : 0);
+      if (!best || d < best.d) best = { dir: e.dir, x: e.x, y: e.y, d };
+    }
+    return best && { dir: best.dir, x: best.x, y: best.y };
   }
   hasAlarm() { return this.s.objects.some(o => this.item(o).alarm); }
   hasFireAlarm() { return this.s.objects.some(o => this.item(o).fireAlarm); }

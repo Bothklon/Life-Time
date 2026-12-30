@@ -43,6 +43,7 @@ export function createCoach(g) {
     const sim = g.sim(), at = (act, k) => $(`[data-act=${act}][data-${/item|group/.test(act) ? 'id' : 'k'}=${k}]`, g.tray);
     if (document.querySelector('#cam .spot') || b.door) return null; // the camera tip has its turn
     if (b.plan) return el(b.plan.ok ? 'confirm' : 'planBad', b.plan.ok ? $('[data-act=planOk]', g.tray) : null);
+    if (b.g?.fix === 'door') return el('doorTool', $('[data-act=fixDoor]', g.tray));
     if (b.g) return el(b.g.ok ? 'place' : 'placeBad', b.g.ok ? $('[data-act=place]', g.tray) : null);
     if (step === 'room' || step === 'door') {
       const say = step === 'room' ? 'roomTool' : 'doorTool', tab = step === 'room' ? 'wall' : 'open';
