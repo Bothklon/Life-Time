@@ -176,11 +176,17 @@ export function mapPinSvg(lot = {}, occ = null) {
   const dh = isDeep ? 28 : 23;
 
   const npcDot = occ
-    ? `<g>
-         <circle cx="${vw - 6}" cy="6.5" r="5.2" fill="#d47d6a" stroke="#fff8ee" stroke-width="1.4"/>
-         <circle cx="${vw - 6}" cy="5.2" r="1.6" fill="#fff8ee"/>
-         <path d="M${vw - 8.5},9.2 C${vw - 8.2},7.5 ${vw - 3.8},7.5 ${vw - 3.5},9.2" fill="#fff8ee"/>
-       </g>`
+    ? (occ.playerFamily
+      ? `<g>
+           <circle cx="${vw - 6}" cy="6.5" r="5.5" fill="#2f6b66" stroke="#f0c25c" stroke-width="1.6"/>
+           <circle cx="${vw - 6}" cy="5.2" r="1.6" fill="#fff8ee"/>
+           <path d="M${vw - 8.5},9.2 C${vw - 8.2},7.5 ${vw - 3.8},7.5 ${vw - 3.5},9.2" fill="#fff8ee"/>
+         </g>`
+      : `<g>
+           <circle cx="${vw - 6}" cy="6.5" r="5.2" fill="#d47d6a" stroke="#fff8ee" stroke-width="1.4"/>
+           <circle cx="${vw - 6}" cy="5.2" r="1.6" fill="#fff8ee"/>
+           <path d="M${vw - 8.5},9.2 C${vw - 8.2},7.5 ${vw - 3.8},7.5 ${vw - 3.5},9.2" fill="#fff8ee"/>
+         </g>`)
     : '';
 
   // 1) EMPTY PLOTS (visually distinct for compact S, std M, wide M+, estate L)
@@ -194,6 +200,7 @@ export function mapPinSvg(lot = {}, occ = null) {
         <line x1="17" y1="13" x2="17" y2="21" stroke="#6c4d2d" stroke-width="2"/>
         <circle cx="8" cy="19" r="2.2" fill="#528258"/>
         <circle cx="25" cy="19" r="1.9" fill="#f5d98a"/>
+        ${npcDot}
       </svg>`;
     }
     if (shape === 'wide') {
@@ -204,6 +211,7 @@ export function mapPinSvg(lot = {}, occ = null) {
         <line x1="24" y1="13" x2="24" y2="21" stroke="#6c4d2d" stroke-width="2"/>
         <circle cx="10" cy="19" r="2.1" fill="#58875a"/>
         <circle cx="38" cy="18.5" r="2.1" fill="#f5d98a"/>
+        ${npcDot}
       </svg>`;
     }
     if (shape === 'compact') {
@@ -212,6 +220,7 @@ export function mapPinSvg(lot = {}, occ = null) {
         <rect x="10" y="4.5" width="14" height="8.5" rx="2" fill="#e6c28b" stroke="#6c4d2d" stroke-width="1.3"/>
         <line x1="17" y1="13" x2="17" y2="20.5" stroke="#6c4d2d" stroke-width="1.9"/>
         <circle cx="9" cy="18.5" r="1.9" fill="#f5d98a"/>
+        ${npcDot}
       </svg>`;
     }
     return `<svg viewBox="0 0 ${vw} ${vh}" width="${dw}" height="${dh}" aria-hidden="true">
@@ -220,6 +229,7 @@ export function mapPinSvg(lot = {}, occ = null) {
       <line x1="20" y1="13.5" x2="20" y2="21" stroke="#6c4d2d" stroke-width="2"/>
       <circle cx="8" cy="18" r="2.2" fill="#5e8d52"/>
       <circle cx="32" cy="17.5" r="2" fill="#f6d98a"/>
+      ${npcDot}
     </svg>`;
   }
 

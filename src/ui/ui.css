@@ -14,7 +14,7 @@ h1, h2, h3, p { margin: 0; } h1, h2 { font-family: var(--head); font-weight: 700
 .ic { flex: none; vertical-align: middle; }
 #app { position: relative; height: 100dvh; overflow: hidden; }
 #scene, #scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
-#boot { position: fixed; inset: 0; display: grid; place-items: center; background: var(--navy); color: #fff3d1; font: 700 20px/1.7 var(--head); z-index: 20; text-align: center; padding: 24px; }
+#boot { position: fixed; inset: 0; display: grid; place-items: center; background: var(--navy); color: #fff3d1; font: 700 20px/1.7 var(--head); z-index: 20; text-align: center; padding: 24px; } #boot button { color: var(--ink); margin-top: 12px; font-size: 16px; }
 #hud, #dock, #tray { position: absolute; left: 50%; transform: translateX(-50%); width: min(100%, 520px); z-index: 3; contain: layout style; }
 #hud { top: 0; padding: calc(12px + env(safe-area-inset-top)) 14px 0; pointer-events: none; } #hud > * { pointer-events: auto; }
 #cam { position: absolute; left: 50%; bottom: calc(var(--foot, 150px) + 8px); transform: translateX(-50%); z-index: 3; display: flex; justify-content: center; gap: 8px; width: min(100%, 520px); pointer-events: none; }
@@ -24,8 +24,9 @@ h1, h2, h3, p { margin: 0; } h1, h2 { font-family: var(--head); font-weight: 700
 #cam .pill button { background: none; box-shadow: none; color: #fff3d1; } #cam .pill button:disabled { opacity: .35; }
 #cam .tip { position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%); width: 280px; padding: 10px 12px; background: #fffaf0 var(--grain); color: var(--ink); border-radius: 6px 9px 5px 8px; box-shadow: var(--lift); font-size: 15px; line-height: 1.55; }
 #cam .tip p { margin: 0 0 4px; } #cam .tip b { color: var(--teal); } #cam .tip button { width: 100%; margin-top: 6px; }
+#cam .cam-right { display: flex; align-items: center; gap: 8px; }
 #cam.new .pill button { animation: camGlow 1.2s ease-in-out infinite alternate; } @keyframes camGlow { to { background: #f0c25c66; } }
-@media (max-height: 700px) { #cam { justify-content: space-between; padding: 0 8px; } #cam .pill { flex-direction: column; padding: 0; } #cam .tip { bottom: 0; width: min(280px, calc(100% - 124px)); } }
+@media (max-height: 700px) { #cam { justify-content: space-between; align-items: flex-end; padding: 0 8px; } #cam .pill { flex-direction: column; padding: 0; } #cam .cam-right { flex-direction: column; align-items: center; gap: 6px; } #cam .tip { bottom: 0; width: min(280px, calc(100% - 124px)); } }
 .bar { display: flex; gap: 6px; align-items: stretch; }
 .tag { flex: 1 0 auto; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 11px; background: var(--paper) var(--grain); box-shadow: var(--lift); border-radius: 5px 8px 4px 7px; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tag b { font-size: 17px; } .tag.cash { justify-content: center; } .tag .neg { color: var(--bad); }
@@ -235,6 +236,8 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .nmap-wrap .map-pin.is-here .pin-pill { color: #1d5750; }
 .nmap-wrap .map-pin.is-npc { background: #fdf3eaf2; }
 .nmap-wrap .map-pin.is-npc .pin-pill { color: #6b3b2c; }
+.nmap-wrap .map-pin.is-player { background: #e3f2ee; box-shadow: 0 4px 9px #161b3338, 0 0 0 2px #f0c25c; z-index: 2; }
+.nmap-wrap .map-pin.is-player .pin-pill { color: #1d5750; }
 .nmap-wrap .map-pin.is-lock { background: #efe8deeb; opacity: .88; }
 .nmap-wrap .map-pin.is-lock .pin-pill { color: #8c352b; }
 .nmap-wrap .map-pin[aria-pressed=true] { transform: translate(-50%, -53%) scale(1.06); background: #fffdf8; box-shadow: 0 6px 14px #161b3344, 0 0 0 3px var(--gold); z-index: 4; }
@@ -246,6 +249,7 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .lot-detail { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-left: 5px solid var(--teal); border-radius: 10px; background: #fffbf2; box-shadow: 0 2px 6px #161b331a; font-size: 14px; line-height: 1.45; }
 .lot-detail small { display: block; font-size: 14px; color: var(--soft); }
 .lot-badge.npc { background: #f3d7c7; color: #6b3022; }
+.lot-badge.player { background: #d6ece6; color: #1c554e; border: 1px solid #7eb3a6; }
 .lot-badge.home { background: var(--teal); color: #fff; }
 .npc-roster { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
 .npc-chip { font-size: 14px; line-height: 1.4; padding: 2px 8px; border-radius: 7px; background: #f4ead6; color: var(--ink); border: 1px solid #d9c7a6; }

@@ -68,5 +68,8 @@ export const ICONS = {
   sprout: 'M12 20v-9M12 11C12 6 8.500 4 4 4c0 5 3 7 8 7zM12 14c0-4 3-6 8-6 0 4-3 6-8 6z',
   tick: 'M5 12.500l4.500 4.500L19 7',
   hide: 'M3 3l18 18M6.500 7C4 8.800 2.500 12 2.500 12s3.500 6 9.500 6c1.700 0 3.200-.5 4.500-1.200M10 6.200c.6-.1 1.300-.2 2-.2 6 0 9.500 6 9.500 6s-.8 1.500-2.300 3',
+  camera: 'M3.5 8.5a2 2 0 0 1 2-2h2.2l1.4-2.2a1.2 1.2 0 0 1 1-.5h3.8a1.2 1.2 0 0 1 1 .5l1.4 2.2h2.2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM17.2 10.2h.01',
+  album: 'M4.5 4h15A1.5 1.5 0 0 1 21 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-13A1.5 1.5 0 0 1 4.5 4zM3.5 15.5l4.8-4.5 3.7 3.4 2.6-2.4 5.9 5M9 8.8a1.2 1.2 0 1 0 0 .01',
+  download: 'M12 4v11M8 11.5l4 4 4-4M4.5 18.5h15',
 };
 export const icon = (id, size = 22) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${ICONS[id] || ICONS.star}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

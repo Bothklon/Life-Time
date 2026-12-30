@@ -1,9 +1,10 @@
 // Life Time rules. Pure logic: no Pixi, no DOM. All numbers and content come from data/*.json.
 import { IsoGrid } from '../../core/iso/grid.js';
 import { footprint, turn } from '../../core/iso/project.js';
+import { byteLength, DEFAULT_MAX_SAVE_BYTES } from '../../core/storage.js';
 import { evaluate, hasReward, newGoals, sanitizeGoals, tick, track } from './goals.js';
 import { CAUSES, addStain, burned, chatBlocked, chatted, callEmergency, chatty, fireReport, grimSpares, grimTakes, isNpcId, neglected, newStaff, npcById, npcOf, pleadOdds, realTick, repoHere, REPO_LOCK, sanitizeStaff, sanitizeStains, schoolFailed, spreadFire, stainAt, stepNpcs, stepYard, wipeStain } from './callers.js';
-import { canInvite, guestBlocked, guestById, guestOffers, hasTag, installVisitor, insideGuests, instant, invite, isGuestId, movedHome, newLife, sanitizeLife, sanitizeTags, startParty, stepGuests, talked, upset, visiting } from './guests.js';
+import { canInvite, guestBlocked, guestById, guestOffers, hasTag, installVisitor, insideGuests, instant, invite, isGuestId, movedHome, newLife, pruneMemoryTags, sanitizeLife, sanitizeTags, startParty, stepGuests, talked, upset, visiting } from './guests.js';
 import { breakDuo, heard, lands, memoryBlocks, partnerSees, rebuffed, turnsDown } from './street.js';
 
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -11,6 +12,8 @@ const num = (v, d, a = -Infinity, b = Infinity) => (Number.isFinite(v) ? clamp(v
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const FRONT = [1, 2, 3, 0]; // object rot -> direction index of its front
 export const VERSION = 19;
+export const MAX_SAVE_BYTES = DEFAULT_MAX_SAVE_BYTES;
+export const MAX_IMPORT_BYTES = DEFAULT_MAX_SAVE_BYTES;
 export const OPENING_KINDS = new Set(['door', 'archway', 'window']);
 export const edgeKey = (dir, x, y) => `${dir}:${x},${y}`;
 export const parseEdge = k => {
@@ -412,7 +415,14 @@ export function sanitize(data, raw) {
   s.nextVisitDay = Math.floor(num(raw.nextVisitDay, s.day + 1, 1, 1e6));
   for (const v of P.visitors || []) {
     const rn = raw.neighbors?.[v.id];
-    s.neighbors[v.id] = { bond: num(rn?.bond, 10, -100, 100), visited: Math.floor(num(rn?.visited, 0, 0, 1e6)), married: Boolean(rn?.married), lastContactDay: Math.floor(num(rn?.lastContactDay, s.day, 0, s.day)), tags: sanitizeTags(rn?.tags, s.day) };
+    const rawTags = [...(Array.isArray(rn?.tags) ? rn.tags : []), ...(Array.isArray(rn?.memoryTags) ? rn.memoryTags : [])];
+    s.neighbors[v.id] = { bond: num(rn?.bond, 10, -100, 100), visited: Math.floor(num(rn?.visited, 0, 0, 1e6)), married: Boolean(rn?.married), lastContactDay: Math.floor(num(rn?.lastContactDay, s.day, 0, s.day)), tags: sanitizeTags(rawTags, s.day) };
+  }
+  for (const [k, rn] of Object.entries(raw.neighbors || {})) {
+    if (typeof k === 'string' && k.startsWith('pf_') && k.length <= 24) {
+      const rawTags = [...(Array.isArray(rn?.tags) ? rn.tags : []), ...(Array.isArray(rn?.memoryTags) ? rn.memoryTags : [])];
+      s.neighbors[k] = { bond: num(rn?.bond, 10, -100, 100), visited: Math.floor(num(rn?.visited, 0, 0, 1e6)), married: false, lastContactDay: Math.floor(num(rn?.lastContactDay, s.day, 0, s.day)), tags: sanitizeTags(rawTags, s.day) };
+    }
   }
   s.life = sanitizeLife(raw.life, s.day, new Set((P.visitors || []).map(v => v.id)));
   for (const m of data.memories) if (raw.memories?.[m.id]) s.memories[m.id] = Math.floor(num(raw.memories[m.id], 1, 1));
@@ -424,7 +434,7 @@ export function sanitize(data, raw) {
     s.objects = [];
     const probe = new Sim(data, { ...s, people: [] });
     const idMap = new Map(); idOf = id => idMap.get(id) ?? null;
-    const rawObjs = raw.objects.slice(0, 120);
+    const rawObjs = raw.objects.slice(0, 240);
     // Place base/floor/flat items first, then surface-mounted children so hostId remaps cleanly
     const ordered = [...rawObjs.filter(o => !o?.hostId), ...rawObjs.filter(o => o?.hostId)];
     for (const o of ordered) {
@@ -516,14 +526,154 @@ export function sanitize(data, raw) {
   s.goals = sanitizeGoals(data, raw.goals, idOf);
   return s;
 }
-export const toSave = s => ({ ...s, goals: structuredClone(s.goals), visitor: null, guests: [], life: structuredClone(s.life ?? null), npcs: [], staff: structuredClone(s.staff ?? null), stains: structuredClone(s.stains || []), cozyMode: Boolean(s.cozyMode ?? true), classicJobMarket: Boolean(s.classicJobMarket), partyDay: s.partyDay || 0, familyName: s.familyName || '', familyBio: s.familyBio || '', lotId: s.lotId || 'lot_starter', evictedFamilies: [...(s.evictedFamilies || [])], memorials: structuredClone(s.memorials || []), doors: { ...(s.doors || {}) }, rooms: structuredClone(s.rooms || {}), lot: s.lot ? { walls: [...(s.lot.walls || [])], openings: { ...(s.lot.openings || {}) }, floors: { ...(s.lot.floors || {}) }, wallPaint: { ...(s.lot.wallPaint || {}) }, wallExtPaint: { ...(s.lot.wallExtPaint || {}) }, pool: [...(s.lot.pool || [])] } : null, bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, gender, age, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({ ...Object.fromEntries(DAY_KEYS.map(k => [k, rest[k] || 0])), boardMood: boardMood ?? null, freelance: freelance ? { ...freelance } : null, hopOffer: hopOffer ? { ...hopOffer } : null, id, name, trait, gender: gender || 'n', age: age || 'adult', personality: personality ? { ...personality } : undefined, zodiac: zodiac || undefined, school: school ? { ...school } : null, crisisMin: crisisMin || 0, inPool: Boolean(inPool), look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
-
-export function exportSaveData(state, appVersion = '0.8.15') {
-  return JSON.stringify({ v: VERSION, game: 'life-time', appVersion, exportedAt: new Date().toISOString(), data: toSave(state) }, null, 2);
+const SAVE_DAY_FIELDS = ['maidDay', 'gardenerDay', 'burglarDay', 'ghostDay', 'prankDay', 'clownDay', 'theftDay'];
+function serializeObject(o) {
+  const c = { id: o.id, type: o.type, x: o.x, y: o.y, rot: o.rot, boughtDay: o.boughtDay };
+  if (o.hostId != null) c.hostId = o.hostId;
+  if (o.own) c.own = true;
+  if (o.freeReward) c.freeReward = true;
+  if (o.on) c.on = true;
+  if (Number.isFinite(o.servings)) c.servings = o.servings;
+  if (Number.isFinite(o.grow) || o.sown !== undefined) { c.grow = o.grow || 0; c.wet = o.wet || 0; c.sown = Boolean(o.sown); }
+  if (o.baby && typeof o.baby === 'object') {
+    c.baby = { name: o.baby.name, days: o.baby.days || 0, hunger: o.baby.hunger, mood: o.baby.mood, crying: Boolean(o.baby.crying), neglect: o.baby.neglect || 0 };
+  }
+  if (o.broken) c.broken = true;
+  if (o.dirty) c.dirty = true;
+  if (o.fire) { c.fire = true; c.fireMin = o.fireMin || 0; }
+  if (o.serving && typeof o.serving === 'object') {
+    c.serving = { kind: o.serving.kind, portions: o.serving.portions, age: o.serving.age || 0, ...(o.serving.spoiled ? { spoiled: true } : {}) };
+  }
+  if (o.burnt) c.burnt = true;
+  if (o.messy) c.messy = true;
+  if (o.down) c.down = true;
+  if (o.memorialCause !== undefined) c.memorialCause = o.memorialCause;
+  if (o.memorialName !== undefined) c.memorialName = o.memorialName;
+  if (o.memorialDay !== undefined) c.memorialDay = o.memorialDay;
+  return c;
 }
-export function parseImportSave(data, text) {
+function serializeNeighbors(rawNeighbors, day) {
+  const out = {};
+  for (const [k, nb] of Object.entries(rawNeighbors || {})) {
+    if (!nb || typeof nb !== 'object') continue;
+    const rawTags = [...(Array.isArray(nb.tags) ? nb.tags : []), ...(Array.isArray(nb.memoryTags) ? nb.memoryTags : [])];
+    out[k] = {
+      bond: nb.bond ?? 10,
+      visited: nb.visited || 0,
+      married: Boolean(nb.married),
+      lastContactDay: nb.lastContactDay ?? day,
+      tags: sanitizeTags(rawTags, day),
+    };
+  }
+  return out;
+}
+function serializeLife(l, day) {
+  if (!l || typeof l !== 'object') return null;
+  const minAt = day * 1440, maxAt = (day + 3) * 1440;
+  return {
+    wagon: l.wagon === 'here' ? 'pending' : (l.wagon || 'done'),
+    wagonDay: l.wagonDay ?? day,
+    day: l.day ?? 0,
+    walks: Array.isArray(l.walks) ? l.walks.filter(Number.isFinite).slice(0, 6) : [],
+    seed: (l.seed ?? 0) >>> 0,
+    calls: Array.isArray(l.calls) ? l.calls.filter(c => c && Number.isFinite(c.at) && c.at >= minAt && c.at < maxAt).slice(0, 4).map(c => ({ vid: c.vid, kind: c.kind, at: c.at })) : [],
+    callDay: l.callDay || 0,
+    gossip: Array.isArray(l.gossip) ? l.gossip.filter(g => g && Number.isFinite(g.day) && g.day >= day).slice(0, 4).map(g => ({ vid: g.vid, day: g.day })) : [],
+    drop: l.drop && Number.isFinite(l.drop.at) && l.drop.at >= minAt && l.drop.at < maxAt ? { vid: l.drop.vid, at: l.drop.at } : null,
+    dropDay: l.dropDay || 0,
+  };
+}
+// Allowlist serializer: never saves undo stacks, UI/build state, active guests/NPCs, or expired memory tags.
+export function toSave(s) {
+  const day = Math.floor(num(s?.day, 1, 1, 1e6));
+  const out = {
+    seed: s.seed,
+    day,
+    min: s.min,
+    money: s.money,
+    bond: s.bond,
+    leftovers: s.leftovers || 0,
+    bills: s.bills ? { ...s.bills } : null,
+    services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) },
+    staff: structuredClone(s.staff ?? null),
+    stains: structuredClone(s.stains || []),
+    fireLoss: s.fireLoss || 0,
+    cozyMode: Boolean(s.cozyMode ?? true),
+    classicJobMarket: Boolean(s.classicJobMarket),
+    partyDay: s.partyDay || 0,
+    paperDay: s.paperDay || 0,
+    familyName: s.familyName || '',
+    familyBio: s.familyBio || '',
+    lotId: s.lotId || 'lot_starter',
+    evictedFamilies: [...(s.evictedFamilies || [])],
+    memorials: structuredClone(s.memorials || []),
+    doors: { ...(s.doors || {}) },
+    rooms: structuredClone(s.rooms || {}),
+    lot: s.lot ? { walls: [...(s.lot.walls || [])], openings: { ...(s.lot.openings || {}) }, floors: { ...(s.lot.floors || {}) }, wallPaint: { ...(s.lot.wallPaint || {}) }, wallExtPaint: { ...(s.lot.wallExtPaint || {}) }, pool: [...(s.lot.pool || [])] } : null,
+    memories: { ...(s.memories || {}) },
+    stats: { ...(s.stats || {}) },
+    wardrobe: [...(s.wardrobe || [])],
+    neighbors: serializeNeighbors(s.neighbors, day),
+    visitor: null,
+    guests: [],
+    npcs: [],
+    life: serializeLife(s.life, day),
+    nextVisitDay: s.nextVisitDay ?? (day + 1),
+    nextId: s.nextId ?? ((s.objects?.length || 0) + 1),
+    goals: structuredClone(s.goals ?? null),
+    objects: (s.objects || []).map(serializeObject),
+    people: (s.people || []).map(({ id, name, trait, gender, age, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({
+      ...Object.fromEntries(DAY_KEYS.map(k => [k, rest[k] || 0])),
+      boardMood: boardMood ?? null,
+      freelance: freelance ? { ...freelance } : null,
+      hopOffer: hopOffer ? { ...hopOffer } : null,
+      id,
+      name,
+      trait,
+      gender: gender || 'n',
+      age: age || 'adult',
+      personality: personality ? { ...personality } : undefined,
+      zodiac: zodiac || undefined,
+      school: school ? { ...school } : null,
+      crisisMin: crisisMin || 0,
+      inPool: Boolean(inPool),
+      look: look ? { ...look } : undefined,
+      outfitSlot,
+      outfits: outfits ? structuredClone(outfits) : undefined,
+      job: job ? { ...job } : null,
+      workTone: workTone || 'normal',
+      missedWork: missedWork || 0,
+      spouse: spouse ?? null,
+      x,
+      y,
+      needs: needs ? { ...needs } : undefined,
+      skills: skills ? { ...skills } : undefined,
+      away: Boolean(away),
+      shift: shift || 0,
+    })),
+  };
+  for (const k of SAVE_DAY_FIELDS) if (Number.isFinite(s[k]) && s[k] > 0) out[k] = s[k];
+  return out;
+}
+
+export function exportSaveData(state, appVersion = '0.8.16', town = null) {
+  const payload = { v: VERSION, game: 'life-time', appVersion, exportedAt: new Date().toISOString(), data: toSave(state) };
+  if (town && Array.isArray(town.families) && town.families.length > 1) {
+    const parked = {};
+    for (const [hid, st] of Object.entries(town.parked || {})) if (st && typeof st === 'object') parked[hid] = toSave(st);
+    payload.town = { ...town, parked };
+  }
+  return JSON.stringify(payload);
+}
+export function parseImportSave(data, text, maxBytes = MAX_IMPORT_BYTES) {
+  const rawText = String(text || '');
+  const bytes = byteLength(rawText);
+  if (bytes > maxBytes) {
+    const limitKb = Math.round(maxBytes / 1024);
+    return { ok: false, reason: `ไฟล์เซฟใหญ่เกินกำหนด (${(bytes / 1024).toFixed(1)} KB / สูงสุด ${limitKb} KB)` };
+  }
   let box;
-  try { box = JSON.parse(String(text || '')); } catch { return { ok: false, reason: 'ไฟล์ไม่ใช่รูปแบบ JSON ที่ถูกต้อง' }; }
+  try { box = JSON.parse(rawText); } catch { return { ok: false, reason: 'ไฟล์ไม่ใช่รูปแบบ JSON ที่ถูกต้อง' }; }
   if (!box || typeof box !== 'object' || box.game !== 'life-time' || typeof box.v !== 'number' || !box.data || typeof box.data !== 'object') {
     return { ok: false, reason: 'ไฟล์นี้ไม่ใช่เซฟของเกม Life Time' };
   }
@@ -533,7 +683,8 @@ export function parseImportSave(data, text) {
     for (let v = box.v; v < VERSION; v++) if (MIGRATIONS[v]) raw = MIGRATIONS[v](raw);
     const clean = sanitize(data, raw);
     if (!clean || !clean.people?.length) return { ok: false, reason: 'ไม่พบข้อมูลสมาชิกในไฟล์เซฟนี้' };
-    return { ok: true, state: clean, summary: { familyName: clean.familyName, day: clean.day || 1, money: clean.money || 0, peopleCount: clean.people.length } };
+    const town = box.town && typeof box.town === 'object' && Array.isArray(box.town.families) ? box.town : null;
+    return { ok: true, state: clean, town, summary: { familyName: clean.familyName, day: clean.day || 1, money: clean.money || 0, peopleCount: clean.people.length, townCount: town ? town.families.length : 1, bytes } };
   } catch {
     return { ok: false, reason: 'อ่านไฟล์เซฟไม่สำเร็จ ข้อมูลอาจเสียหาย' };
   }
@@ -1161,6 +1312,13 @@ export class Sim {
     if (!invite(this, list[idx])) return { ok: false, reason: 'หน้าบ้านคนเยอะแล้ว รอสักครู่นะ' };
     return { ok: true };
   }
+  inviteCustomVisitor(tpl) {
+    if (!tpl?.id || !tpl?.name) return { ok: false, reason: 'ไม่พบข้อมูลสมาชิกบ้านนี้' };
+    this.s.neighbors[tpl.id] ??= { bond: 25, visited: 0, married: false, lastContactDay: this.s.day, tags: [] };
+    const why = canInvite(this, tpl); if (why) return { ok: false, reason: why };
+    if (!invite(this, tpl)) return { ok: false, reason: 'หน้าบ้านคนเยอะแล้ว รอสักครู่นะ' };
+    return { ok: true };
+  }
   workday(day = this.s.day) { return !this.data.balance.work.daysOff.includes(day % 7); }
   stat(k, n = 1) { this.s.stats[k] = (this.s.stats[k] || 0) + n; }
   earn(n, why) { this.s.money += Math.round(n); this.emit('money', { amount: Math.round(n), why }); }
@@ -1643,11 +1801,12 @@ export class Sim {
     this.emit('npcEvicted', { lotId, familyId: occ.family.id, familyName: occ.family.name });
     return { ok: true, lotId, familyId: occ.family.id, familyName: occ.family.name };
   }
-  moveToLot(lotId) {
+  moveToLot(lotId, extraBlockedLots = null) {
     const list = this.data.home.neighborhood || [];
     const target = list.find(l => l.id === lotId);
     if (!target) return { ok: false, reason: 'ไม่พบแปลงที่ดินนี้' };
     if (this.repoLock) return { ok: false, reason: this.repoLock };
+    if (extraBlockedLots?.has?.(lotId)) return { ok: false, reason: 'แปลงนี้มีครอบครัวอื่นของเราอาศัยอยู่แล้ว' };
     if (this.lotOccupants(lotId)) return { ok: false, reason: 'บ้านนี้มีเพื่อนบ้านอาศัยอยู่ (กดย้ายครอบครัวนี้ไปกล่องครอบครัวก่อนนะ)' };
     if (this.s.objects.some(o => o.baby)) return { ok: false, reason: 'รอให้น้องในเปลโตเป็นวัยเด็กก่อนค่อยย้ายบ้านนะ' };
     const up = (target.price || 0) > (list.find(l => l.id === this.s.lotId)?.price || 0);
@@ -2000,6 +2159,7 @@ export class Sim {
     if (a.minBond !== undefined && bondVal < a.minBond) return `ต้องสนิทกัน ${a.minBond}`;
     if (a.maxBond !== undefined && bondVal > a.maxBond) return `ต้องเป็นศัตรู (${a.maxBond})`;
     if (a.propose) {
+      if (guest?.vid?.startsWith('pf_')) return 'สมาชิกครอบครัวอื่นในย่านเดียวกัน ขอแต่งงานข้ามบ้านยังไม่ได้นะ';
       if (p.spouse !== null && p.spouse !== undefined) return 'แต่งงานแล้ว';
       if (s.people.length >= (this.data.balance.householdMax ?? 4)) return 'บ้านเต็มแล้ว (สูงสุด 4 คน)';
     }
@@ -2499,6 +2659,7 @@ export class Sim {
   newDay() {
     const s = this.s, b = this.data.balance;
     s.bond = clamp(s.bond - b.bondDecay);
+    pruneMemoryTags(s.neighbors, s.day);
     this.emit('day', { day: s.day });
     this.decayFriends();
     for (const o of s.objects) if (o.baby) {

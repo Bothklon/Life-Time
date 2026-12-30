@@ -22,7 +22,7 @@ export function pinBar(g) {
 // The dock book button: same size, only a dot is added.
 export const bookButton = waiting => `<button class="sq g-book" data-act="book" aria-label="สมุดเป้าหมายและความทรงจำ${waiting ? ` มีรางวัลรอ ${waiting} ข้อ` : ''}">${icon('book')}${waiting ? '<i class="g-dot"></i>' : ''}</button>`;
 
-export const tabs = (on, waiting) => `<div class="g-tabs" role="tablist">${[['goals', 'เป้าหมาย'], ['memories', 'ความทรงจำ']].map(([id, t]) => `<button role="tab" data-act="bookTab" data-id="${id}" aria-selected="${id === on}">${t}${id === 'goals' && waiting ? `<i class="g-dot"></i><span class="g-sr">มีรางวัลรอ ${waiting} ข้อ</span>` : ''}</button>`).join('')}</div>`;
+export const tabs = (on, waiting) => `<div class="g-tabs" role="tablist">${[['goals', 'เป้าหมาย'], ['memories', 'ความทรงจำ'], ['album', 'อัลบั้ม']].map(([id, t]) => `<button role="tab" data-act="bookTab" data-id="${id}" aria-selected="${id === on}">${t}${id === 'goals' && waiting ? `<i class="g-dot"></i><span class="g-sr">มีรางวัลรอ ${waiting} ข้อ</span>` : ''}</button>`).join('')}</div>`;
 
 // Six paper badges: the same little house grows one layer per tier, so rank reads by shape and not by colour alone.
 export function tierBadge(t, size = 56) {

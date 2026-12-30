@@ -365,9 +365,9 @@ async function families({ b, J, ok, press, audit, shot, movein }) {
   ok('หน้าแรกครั้งแรกไม่มีคนตัวอย่าง ไม่มีกรอบโฟกัส', await J('life.sim.s.people.length===0&&document.activeElement===document.body&&!document.querySelector("dialog").open&&document.querySelector("#title").textContent.includes("เริ่มจากคนแรกของบ้าน")'));
   ok('หน้าแรกมีเลขเวอร์ชัน', await J('document.querySelector(".ttl-meta").textContent.includes("v'+VER+'")')); await audit('หน้าแรกครั้งแรก'); await sleep(600); await shot('title-new');
   await press(SET); await audit('ตั้งค่าหน้าแรก'); await shot('title-settings');
-  ok('ตั้งค่าหน้าแรกมี 3 เรื่อง ไม่มี FPS และโหมดเกม', await J('document.querySelectorAll("dialog .set-row").length===3&&!/FPS|โหมด|Stop/i.test(document.querySelector("dialog").textContent)'));
-  await press('[data-act=quality][data-k=smooth]'); await press('[data-act=mute]'); ok('เลือกภาพและเสียงได้', await J('life.scene.quality.mode==="smooth"&&document.querySelector("[data-act=quality][data-k=smooth]").ariaPressed==="true"&&document.querySelector("dialog [data-act=mute]").getAttribute("aria-checked")==="false"'));
-  await press('[data-act=mute]'); await press('[data-act=shut]');
+  ok('ตั้งค่าหน้าแรกมี 4 เรื่อง (ภาพ ลดการเคลื่อนไหว เสียงเอฟเฟกต์ เพลงประกอบ) ไม่มี FPS และโหมดเกม', await J('document.querySelectorAll("dialog .set-row").length===4&&!/FPS|โหมด|Stop/i.test(document.querySelector("dialog").textContent)'));
+  await press('[data-act=quality][data-k=smooth]'); await press('[data-act=muteSfx]'); await press('[data-act=muteMusic]'); ok('เลือกภาพและแยกปิดเสียงเอฟเฟกต์กับเพลงได้', await J('life.scene.quality.mode==="smooth"&&document.querySelector("[data-act=quality][data-k=smooth]").ariaPressed==="true"&&document.querySelector("dialog [data-act=muteSfx]").getAttribute("aria-checked")==="false"&&document.querySelector("dialog [data-act=muteMusic]").getAttribute("aria-checked")==="false"'));
+  await press('[data-act=muteSfx]'); await press('[data-act=muteMusic]'); await press('[data-act=shut]');
   await press('[data-act=quickGuide]'); await audit('คู่มือจากหน้าแรก'); await press('.foot [data-act=shut]'); ok('ปิดคู่มือแล้วอยู่หน้าแรก', await J('!document.querySelector("dialog").open&&!document.querySelector("#title").hidden'));
   await press('[data-act=new]'); await press('[data-act=cAdd]'); await press('.foot [data-act=cBack]'); await press('[data-act=shut]'); await press('[data-act=new]'); ok('ปิดหน้าสร้างแล้วเปิดใหม่ คนที่สร้างไว้ยังอยู่', await J('document.querySelectorAll(".fam-card").length===1'));
   await press('[data-act=cDel]'); await press('[data-act=shut]');
@@ -417,10 +417,74 @@ async function families({ b, J, ok, press, audit, shot, movein }) {
   await press('[data-act=resume]'); await sleep(300); await J('life.save()'); ok('เล่นต่อจากเซฟเดิมแล้วต้นฉบับไม่เปลี่ยน', await J('localStorage.getItem("papercut:life-time")') === old);
 }
 
+// เพลงสร้างบ้าน/แผนที่ + แยกสวิตช์, อัลบั้มภาพครอบครัว และสลับเล่นหลายครอบครัวในย่านเดียวกัน
+async function wave1({ b, J, ok, press, audit, shot, movein }) {
+  ok('ไม่มี manifest PWA ค้างในหน้าเว็บ', await J('!document.querySelector("link[rel=manifest]")'));
+  await movein();
+  // เพลงโหมดสร้างบ้านและแผนที่
+  await press('[data-act=build]'); await sleep(350);
+  if (await J('Boolean(document.querySelector("#cam .tip"))')) await press('[data-act=camOk]');
+  ok('เข้าโหมดแต่งบ้านเลือกแทร็ก build', await J('life.music.wantedTrack()==="build"'));
+  await press('[data-act=map]'); await sleep(300);
+  ok('เปิดแผนที่ย่านสลับเป็นแทร็ก map', await J('life.music.wantedTrack()==="map"'));
+  await press('[data-act=shut]'); await sleep(200);
+  ok('ปิดแผนที่กลับมาเป็นแทร็ก build', await J('life.music.wantedTrack()==="build"'));
+  await press('[data-act=endBuild]'); await sleep(250);
+  ok('ออกโหมดแต่งบ้านหยุดเพลง', await J('life.music.wantedTrack()===null'));
+  // ถ่ายภาพและตรวจอัลบั้มครอบครัว
+  await press('[data-act=snapPhoto]'); await sleep(450);
+  await press('[data-act=book]'); await sleep(200);
+  await press('[data-act=bookTab][data-id=album]'); await sleep(350);
+  ok('อัลบั้มมีภาพที่เพิ่งถ่าย 1 รูป', await J('document.querySelectorAll(".alb-card").length===1'));
+  await audit('อัลบั้มภาพครอบครัว'); await shot('album-gallery');
+  await press('.alb-card'); await sleep(250);
+  await J('(()=>{const e=document.querySelector("#albCaption");e.value="วันแรกในบ้านกระดาษแสนอบอุ่น";e.dispatchEvent(new Event("input",{bubbles:true}))})()');
+  await audit('หน้ารายละเอียดรูปภาพ'); await shot('album-detail');
+  await press('[data-act=albumSaveCap]'); await sleep(350);
+  ok('บันทึกแคปชันภาษาไทยแล้วขึ้นบนการ์ด', await J('document.querySelector(".alb-cap")?.textContent.includes("วันแรกในบ้านกระดาษแสนอบอุ่น")'));
+  // ลบรูปแล้วกลับมาหน้าว่าง
+  await press('.alb-card'); await sleep(200);
+  await press('[data-act=albumDelete]'); await sleep(350);
+  ok('ลบรูปแล้วกลับมาหน้าว่าง', await J('Boolean(document.querySelector(".alb-empty"))'));
+  await audit('อัลบั้มว่าง'); await shot('album-empty');
+  await press('[data-act=shut]');
+  // สลับเล่นหลายครอบครัวในย่านเดียวกัน (Rotational Play)
+  await J('life.sim.s.day=7;life.sim.s.money=6120;life.save()');
+  await press('[data-act=build]'); await sleep(350);
+  if (await J('Boolean(document.querySelector("#cam .tip"))')) await press('[data-act=camOk]');
+  await press('[data-act=map]'); await sleep(300);
+  await press('[data-act=mPickLot][data-id=lot_cozy]'); await sleep(250);
+  await audit('เลือกแปลงว่างสร้างบ้านเพิ่มในย่าน');
+  await press('[data-act=newTownFam]'); await sleep(250);
+  await J(`(()=>{const e=document.querySelector('#famName');e.value='เบเกอร์';e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  await press('[data-act=cAdd]');
+  await J(`(()=>{const e=document.querySelector('#nm');e.value='ลูนา';e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  await press('.foot [data-act=cBack]'); await sleep(150);
+  await press('[data-act=moveinTown]'); await b.until('!document.querySelector("dialog").open', 4000); await sleep(600);
+  ok('สร้างครอบครัวที่ 2 ลงย่านเดียวกันสำเร็จ', await J('life.sim.s.familyName==="เบเกอร์"&&life.sim.s.lotId==="lot_cozy"&&life.town.list(life.slot).length===2'));
+  // เปิดรายชื่อเพื่อนบ้านและชวนสมาชิกบ้านแรกมาเยี่ยม
+  await press('[data-act=neighbors]'); await sleep(250);
+  await audit('เพื่อนบ้านรวมครอบครัวของเราในย่าน'); await shot('town-neighbors');
+  await press('[data-act=inviteTownMember]'); await b.until('!document.querySelector("dialog").open', 4000); await sleep(300);
+  ok('ชวนสมาชิกจากบ้านแรกมาเยี่ยมข้ามบ้านได้', await J('life.sim.s.guests.some(g=>g.vid.startsWith("pf_"))'));
+  // เปิดแผนที่ย่านเห็นบ้านแรกเป็นครอบครัวของเรา แล้วสลับกลับไปเล่นบ้านแรก
+  await press('[data-act=build]'); await sleep(350);
+  if (await J('Boolean(document.querySelector("#cam .tip"))')) await press('[data-act=camOk]');
+  await press('[data-act=map]'); await sleep(300);
+  await press('[data-act=mPickLot][data-id=lot_starter]'); await sleep(250);
+  ok('แผนที่แสดงป้ายครอบครัวของเราและปุ่มสลับบ้าน', await J('Boolean(document.querySelector(".lot-badge.player")&&document.querySelector("[data-act=switchTownFam]"))'));
+  await audit('แผนที่ย่านหลายครอบครัว'); await shot('town-map');
+  await press('[data-act=switchTownFam]'); await b.until('!document.querySelector("dialog").open', 4000); await sleep(600);
+  ok('สลับกลับบ้านแรกได้วันและเงินเดิม (ความต้องการแช่แข็ง)', await J('life.sim.s.day===7&&life.sim.s.money===6120&&life.sim.s.lotId==="lot_starter"'));
+  ok('สลับบ้านแล้ว VRAM ยังต่ำกว่า 90 MB', await J('life.scene.stats().bytes < 90e6'));
+}
+
 mkdirSync('shots', { recursive: true });
 const s = await serve(0), u = x => `${s.url.replace(/\/$/, '')}/?debug${x}`;
 const only = process.argv.slice(2), run1 = (name, ...a) => (only.length && !only.includes(name) ? 0 : run(name, ...a)); // node tools/ui-check.mjs goals390 = เฉพาะสถานการณ์นั้น
 const n = await Promise.all([
+  run1('wave1_390', {}, u(''), wave1),
+  run1('wave1_360', { w: 360, h: 640 }, u('&renderer=webgl'), wave1),
   run1('gpu390', {}, u(''), async t => { await t.audit('หน้าแรก'); await t.shot('title'); await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await living(t); await camera(t); await pages(t); await night(t); }),
   run1('gl360', { w: 360, h: 640 }, u('&renderer=webgl'), async t => { await t.movein(); t.ok('ใช้ WebGL', await t.J('life.scene.kind') === 'webgl', await t.J('life.scene.kind')); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await living(t); await resume(t); }),
   run1('calm390', { h: 700, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await build(t); await resume(t); await night(t); }),

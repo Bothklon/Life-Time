@@ -502,6 +502,19 @@
         { "kind": "tone", "wave": "triangle", "freq": 659.25, "dur": 0.085, "delay": 0.07, "gain": 0.42 },
         { "kind": "tone", "wave": "sine", "freq": 880, "dur": 0.14, "delay": 0.14, "gain": 0.46 }
       ]
+    },
+    "camera_shutter": {
+      "channel": "foley",
+      "gain": 0.3,
+      "cooldown": 320,
+      "jitter": 0.06,
+      "layers": [
+        { "kind": "noise", "color": "white", "filter": "bandpass", "freq": 2900, "freqEnd": 1400, "q": 2.6, "dur": 0.026, "gain": 0.82 },
+        { "kind": "tone", "wave": "triangle", "freq": 260, "freqEnd": 92, "dur": 0.042, "delay": 0.008, "gain": 0.56 },
+        { "kind": "noise", "color": "white", "filter": "highpass", "freq": 2400, "q": 1.8, "dur": 0.022, "delay": 0.048, "gain": 0.58 },
+        { "kind": "tone", "wave": "triangle", "freq": 195, "freqEnd": 245, "dur": 0.17, "delay": 0.09, "gain": 0.22 },
+        { "kind": "noise", "color": "pink", "filter": "bandpass", "freq": 920, "freqEnd": 2350, "q": 1.5, "dur": 0.19, "delay": 0.095, "gain": 0.72 }
+      ]
     }
   }
 }

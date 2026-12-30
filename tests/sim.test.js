@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from '../tools/load.mjs';
-import { Sim, freshState, sanitize, toSave, MIGRATIONS, VERSION, calcZodiac, normalizePersonality, PERSONALITY_AXES, zodiacCompat } from '../src/logic/sim.js';
+import { Sim, freshState, sanitize, toSave, exportSaveData, parseImportSave, MAX_SAVE_BYTES, MAX_IMPORT_BYTES, MIGRATIONS, VERSION, calcZodiac, normalizePersonality, PERSONALITY_AXES, zodiacCompat } from '../src/logic/sim.js';
+import { createSlots } from '../core/slots.js';
+import { createTownStore } from '../core/town.js';
+import { byteLength } from '../core/storage.js';
 import { createStorage } from '../core/storage.js';
 import { isoOrder } from '../core/iso/order.js';
 import { iso, unIso, turn, inBox } from '../core/iso/project.js';
@@ -1791,4 +1794,380 @@ test('v0.8.15 player-made members: neutral template, trait follows personality, 
   for (let i = 0; i < 1440; i++) s.advance(1);
   assert.ok(Object.values(s.person(0).needs).every(Number.isFinite));
   assert.equal(sanitize(data, JSON.parse(JSON.stringify(toSave(s.s)))).people[0].name, 'เอวา');
+});
+
+test('save hygiene: strips undo stack & transient state, prunes expired memoryTags automatically, and matches 500 KB import cap', () => {
+  assert.equal(MAX_SAVE_BYTES, 500 * 1024);
+  assert.equal(MAX_IMPORT_BYTES, 500 * 1024);
+
+  const s = make(701);
+  s.s.day = 25;
+  // Inject undo stack & transient runtime properties directly onto state, person, and baby
+  s.s.undo = [{ lot: s.s.lot, money: 999 }];
+  s.s.undoStack = [{ step: 1 }, { step: 2 }];
+  s.s.build = { mode: 'build', undo: [{ x: 1 }] };
+  s.s.ring = { vid: 'mali', left: 30 };
+  s.s.tempGhost = { type: 'sofa', x: 1, y: 1 };
+  const p0 = s.person(0);
+  p0.queue = [{ action: 'read', auto: false }];
+  p0.cur = { action: 'sleep', phase: 'do', t: 10 };
+  p0.caffeineUntil = 99999;
+  p0.inCrisis = true;
+  p0.poolTrapped = true;
+  s.s.objects.push({ id: 999, type: 'crib', x: 1, y: 1, rot: 0, boughtDay: 20, baby: { name: 'มะลิ', days: 1, hunger: 50, mood: 60, crying: true, neglect: 400, warned: true } });
+  s.s.neighbors.mali.tags = [
+    { tag: 'bad_host', until: 20 },        // expired
+    { tag: 'got_gift', until: 24 },        // expired
+    { tag: 'great_visit', until: 25 },     // still valid today
+    { tag: 'party_legend', until: 30 },    // still valid
+  ];
+  s.s.neighbors.pim.tags = [{ tag: 'heard_scandal', until: 10 }]; // expired
+  s.s.neighbors.pim.memoryTags = [{ tag: 'got_gift', until: 12 }, { tag: 'great_visit', until: 29 }];
+
+  const saved = toSave(s.s);
+  assert.equal('undo' in saved, false, 'undo must never be serialized');
+  assert.equal('undoStack' in saved, false, 'undoStack must never be serialized');
+  assert.equal('build' in saved, false, 'build UI state must never be serialized');
+  assert.equal('ring' in saved, false, 'active phone ring must never be serialized');
+  assert.equal('tempGhost' in saved, false, 'unknown transient props must never be serialized');
+  assert.deepEqual(saved.guests, []);
+  assert.deepEqual(saved.npcs, []);
+  assert.equal(saved.visitor, null);
+  assert.equal('queue' in saved.people[0], false);
+  assert.equal('cur' in saved.people[0], false);
+  assert.equal('caffeineUntil' in saved.people[0], false);
+  assert.equal('inCrisis' in saved.people[0], false);
+  assert.equal('poolTrapped' in saved.people[0], false);
+  const savedCrib = saved.objects.find(o => o.type === 'crib');
+  assert.equal('warned' in savedCrib.baby, false, 'transient baby warned flag stripped');
+  assert.deepEqual(saved.neighbors.mali.tags.map(t => t.tag), ['great_visit', 'party_legend'], 'expired tags pruned on toSave');
+  assert.deepEqual(saved.neighbors.pim.tags.map(t => t.tag), ['great_visit'], 'legacy memoryTags merged & expired pruned');
+  assert.equal('memoryTags' in saved.neighbors.pim, false);
+
+  // Automatic pruning on newDay()
+  s.s.day = 26;
+  s.newDay();
+  assert.deepEqual(s.s.neighbors.mali.tags.map(t => t.tag), ['party_legend'], 'great_visit expired on day 26 and auto-pruned');
+  assert.deepEqual(s.s.neighbors.pim.tags.map(t => t.tag), ['great_visit']);
+  assert.equal('memoryTags' in s.s.neighbors.pim, false);
+
+  // Import validator matches 500 KB cap (accepts > 50 KB, rejects > 500 KB)
+  const paddedOk = JSON.stringify({ v: VERSION, game: 'life-time', note: 'x'.repeat(120 * 1024), data: saved });
+  assert.ok(byteLength(paddedOk) > 100 * 1024 && byteLength(paddedOk) < MAX_IMPORT_BYTES);
+  assert.equal(parseImportSave(data, paddedOk).ok, true, '120 KB valid save imports cleanly');
+
+  const paddedTooBig = JSON.stringify({ v: VERSION, game: 'life-time', note: 'x'.repeat(505 * 1024), data: saved });
+  const rej = parseImportSave(data, paddedTooBig);
+  assert.equal(rej.ok, false, '> 500 KB import rejected');
+  assert.match(rej.reason, /500 KB/);
+});
+
+test('heavy-save stress test: 14x12 full estate, 100+ objects, 4 people, day 100 with full stats & neighbor history', (t) => {
+  const mkBackend = () => {
+    const m = new Map();
+    return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) };
+  };
+
+  function buildHeavyEstate(seed, familyName) {
+    const peopleTemplates = [
+      { ...structuredClone(data.people.start[0]), name: 'อาทิตย์', age: 'adult', job: 'business' },
+      { ...structuredClone(data.people.start[1]), name: 'จันทร์เจ้า', age: 'adult', job: 'science' },
+      { ...structuredClone(data.people.newMember), name: 'อังคาร', age: 'adult', job: 'entertainment' },
+      { ...structuredClone(data.people.newMember), name: 'น้องพุธ', age: 'child', job: null },
+    ];
+    const st = freshState(data, peopleTemplates, seed, 'cozy', {
+      familyName,
+      familyBio: 'บ้านคฤหาสน์ใหญ่ริมน้ำพุ สมาชิกครบ 4 คน ผ่านเรื่องราวมาครบ 100 วันเต็มพร้อมประวัติครบทุกด้าน',
+      lotId: 'lot_mega',
+    });
+    const sim = new Sim(data, st);
+    sim.s.day = 100;
+    sim.s.min = 1140;
+    sim.s.money = 185420;
+    sim.s.bond = 98;
+    sim.s.leftovers = 18;
+    sim.s.bills = { amount: 2450, daysLeft: 2, next: 900 };
+    sim.s.services = { maid: true, gardener: true };
+    sim.s.partyDay = 99;
+    sim.s.paperDay = 100;
+    sim.s.fireLoss = 450;
+    sim.s.maidDay = 100;
+    sim.s.gardenerDay = 99;
+    sim.s.burglarDay = 85;
+    sim.s.ghostDay = 94;
+    sim.s.prankDay = 97;
+    sim.s.clownDay = 72;
+    sim.s.theftDay = 0;
+
+    // Build full 14x12 estate: 12x9 main house divided into 6 rooms + 3x3 swimming pool + decorated yard
+    assert.equal(sim.buildRoom(0, 0, 11, 8).ok, true);
+    for (let y = 0; y <= 8; y++) { sim.buildWall('v', 4, y); sim.buildWall('v', 8, y); }
+    for (let x = 0; x <= 11; x++) { sim.buildWall('h', x, 4); }
+    // Openings: exterior doors, interior doorways/archways, windows all around
+    sim.setOpening('h', 6, 9, 'door');
+    sim.setOpening('h', 2, 4, 'door');
+    sim.setOpening('h', 6, 4, 'archway');
+    sim.setOpening('h', 10, 4, 'door');
+    sim.setOpening('v', 4, 2, 'door');
+    sim.setOpening('v', 8, 2, 'door');
+    sim.setOpening('v', 4, 6, 'archway');
+    sim.setOpening('v', 8, 6, 'archway');
+    for (const wx of [1, 3, 5, 7, 9, 10]) sim.setOpening('h', wx, 0, 'window');
+    for (const wy of [1, 3, 5, 7]) { sim.setOpening('v', 0, wy, 'window'); sim.setOpening('v', 12, wy, 'window'); }
+    // Paint every floor tile, interior wall, and exterior wall
+    const floorStyles = ['walnut', 'oak', 'slate_tile', 'terracotta', 'birch', 'cream_tile'];
+    const wallStyles = ['gold_leaves', 'navy_stars', 'gold_paper_stars', 'gold_frames', 'sage_leaves', 'ivory_stripes'];
+    for (let y = 0; y <= 8; y++) {
+      for (let x = 0; x <= 11; x++) {
+        sim.s.lot.floors[`${x},${y}`] = floorStyles[(Math.floor(x / 4) + Math.floor(y / 4) * 3) % floorStyles.length];
+      }
+    }
+    sim.s.lot.walls.forEach((wk, idx) => {
+      sim.s.lot.wallPaint[wk] = wallStyles[idx % wallStyles.length];
+      sim.s.lot.wallExtPaint[wk] = idx % 2 ? 'brick' : 'stucco';
+    });
+    // Swimming pool on east yard (cols 12..13, rows 1..4) with open deck at rows 5..6
+    for (let y = 1; y <= 4; y++) {
+      sim.digPool(12, y);
+      sim.digPool(13, y);
+    }
+
+    // Unlock all goals & rewards first so every reward item can be placed
+    for (const g of data.goals.goals) {
+      sim.s.goals.done[g.id] = 10 + (sim.s.goals.done ? Object.keys(sim.s.goals.done).length : 0);
+      sim.s.goals.claimed[g.id] = sim.s.goals.done[g.id];
+    }
+    sim.s.goals.tier = data.goals.tiers.length;
+    sim.s.goals.acts = Object.keys(data.actions);
+    sim.s.goals.talked = data.people.visitors.map(v => v.id);
+    sim.s.goals.legacyShown = true;
+    for (const k of Object.keys(sim.s.goals.n)) sim.s.goals.n[k] = 42;
+    for (const k of Object.keys(sim.s.goals.hold)) sim.s.goals.hold[k] = 100;
+
+    // Place 100+ real valid catalog objects across rooms, tabletops, and yard
+    const tryPlace = (type, x, y, rot = 0) => {
+      sim.s.money = 500000;
+      return sim.buy(type, x, y, rot).ok;
+    };
+    const coreFurniture = [
+      ['bed_double_deluxe', 0, 0, 0], ['bed_deluxe', 3, 0, 0], ['crib', 0, 3, 0],
+      ['wardrobe_deluxe', 2, 0, 0], ['mirror', 3, 2, 0], ['end_table', 2, 2, 0], ['lamp_table', 2, 2, 0],
+      ['bathtub_deluxe', 4, 0, 0], ['shower_deluxe', 6, 0, 0], ['toilet_deluxe', 7, 0, 0], ['sink', 7, 1, 0],
+      ['fridge_deluxe', 8, 0, 0], ['stove_deluxe', 9, 0, 0], ['dishwasher', 10, 0, 0], ['kitchen_sink', 11, 0, 0],
+      ['counter_marble', 8, 1, 0], ['microwave', 8, 1, 0],
+      ['counter_marble', 9, 1, 0], ['espresso', 9, 1, 0],
+      ['counter_marble', 10, 1, 0], ['food_processor', 10, 1, 0],
+      ['counter_marble', 11, 1, 0], ['coffee_maker', 11, 1, 0],
+      ['table_deluxe', 8, 3, 0], ['chair_dining', 10, 3, 0], ['chair_dining', 11, 3, 0],
+      ['sofa_3', 0, 5, 0], ['tv_home', 0, 8, 0], ['fireplace', 2, 8, 0], ['piano', 4, 5, 0],
+      ['pool_table', 9, 5, 0], ['bar', 4, 7, 0], ['stereo', 7, 8, 0], ['bookshelf_deluxe', 4, 8, 0],
+      ['desk', 1, 6, 0], ['computer_pro', 1, 6, 0],
+      ['desk', 3, 5, 0], ['phone', 3, 5, 0],
+      ['end_table', 3, 6, 0], ['aquarium', 3, 6, 0],
+      ['end_table', 3, 7, 0], ['fate_hourglass', 3, 7, 0],
+      ['career_trophy_case', 5, 2, 0], ['paper_disco_ball', 7, 5, 0], ['origami_sage', 7, 6, 0],
+      ['honor_certificate', 5, 3, 0], ['dessert_cart', 6, 3, 0], ['toy_box_limited', 1, 2, 0],
+      ['secret_plaque', 3, 3, 0], ['smoke_alarm', 11, 2, 0], ['alarm', 7, 7, 0],
+      ['clock_antique', 4, 3, 0], ['easel', 8, 7, 0], ['chess', 8, 8, 0], ['dollhouse', 11, 8, 0],
+      // Outdoor yard & pool (open deck at y=5..6)
+      ['pool_ladder', 12, 5, 0], ['diving_board', 13, 5, 0], ['hottub', 12, 7, 0],
+      ['golden_flamingo', 12, 0, 0], ['firefly_lantern', 13, 0, 0], ['bbq', 10, 9, 0],
+      ['bench', 0, 9, 0], ['bench', 2, 9, 0], ['basketball', 13, 9, 0],
+    ];
+    for (const [type, x, y, rot] of coreFurniture) tryPlace(type, x, y, rot);
+
+    // Flat rugs across all 6 rooms (2x2 walkable, never block pathing or cross interior walls)
+    for (const ry of [0, 2, 4, 6]) {
+      for (const rx of [0, 2, 4, 6, 8, 10]) tryPlace('rug', rx, ry, 0);
+    }
+
+    // Place surface + tabletop pairs along walls & room grids while keeping 1-tile hallways walkable (2 items per tile!)
+    const surfacePairs = [
+      ['end_table', 'lamp_table'],
+      ['end_table', 'hourglass'],
+      ['end_table', 'phone'],
+      ['end_table', 'aquarium'],
+      ['end_table', 'radio'],
+      ['end_table', 'tv_small'],
+    ];
+    const indoorFiller = ['lamp_deluxe', 'lamp', 'wall_lamp', 'chandelier', 'plant', 'painting_oil', 'painting_water', 'sculpture', 'chair', 'armchair', 'poster'];
+    let fi = 0;
+    // Pass 1: put surface + tabletop pairs on non-corridor tiles (y=0,1,3,4,5,8; skip doorway tiles)
+    for (let y = 0; y <= 8 && sim.s.objects.length < 120; y++) {
+      if (y === 2 || y === 6) continue;
+      for (let x = 0; x <= 11 && sim.s.objects.length < 120; x++) {
+        if (x === 2 || x === 6 || x === 10) continue;
+        const [baseType, topType] = surfacePairs[fi % surfacePairs.length];
+        if (tryPlace(baseType, x, y, 0)) {
+          tryPlace(topType, x, y, 0);
+          fi++;
+        }
+      }
+    }
+    // Pass 2: add tabletop toppers onto any existing free surface + remaining indoor spots
+    for (let y = 0; y <= 8 && sim.s.objects.length < 125; y++) {
+      for (let x = 0; x <= 11 && sim.s.objects.length < 125; x++) {
+        for (const topType of ['lamp_table', 'phone', 'radio', 'hourglass', 'aquarium', 'coffee_maker']) {
+          if (tryPlace(topType, x, y, 0)) { fi++; break; }
+        }
+        if (x === 6 && y === 8) continue;
+        if (tryPlace('end_table', x, y, 0)) { tryPlace('lamp_table', x, y, 0); fi++; }
+      }
+    }
+    // Pass 3: add remaining 1x1 indoor decor on any free tiles
+    for (let y = 0; y <= 8 && sim.s.objects.length < 130; y++) {
+      for (let x = 0; x <= 11 && sim.s.objects.length < 130; x++) {
+        if (x === 6 && y === 8) continue;
+        for (let k = 0; k < indoorFiller.length; k++) {
+          const tName = indoorFiller[(fi + k) % indoorFiller.length];
+          if (tryPlace(tName, x, y, (fi + k) % 4)) { fi++; break; }
+        }
+      }
+    }
+    // Move residents onto the open front foyer tile (6,8) so all yard tiles stay available for outdoor decor
+    sim.s.people.forEach((p) => { p.x = 6; p.y = 8; });
+    // Pass 4: fill outdoor yard — slots:0 garden_lamp on front border (y=11), interactive garden items along y=9 & y=10 sides
+    const outdoorSmart = ['plot', 'tree', 'bush', 'flamingo', 'plant', 'garden_lamp'];
+    for (let x = 0; x <= 13 && sim.s.objects.length < 130; x++) {
+      if (x === 7) continue;
+      tryPlace('garden_lamp', x, 11, 0);
+    }
+    for (const y of [9, 10]) {
+      for (let x = 0; x <= 13 && sim.s.objects.length < 130; x++) {
+        if ((y === 9 && x === 6) || (y === 10 && x >= 4 && x <= 9)) continue;
+        for (let k = 0; k < outdoorSmart.length; k++) {
+          const tName = outdoorSmart[(fi + k) % outdoorSmart.length];
+          if (tryPlace(tName, x, y, 0)) { fi++; break; }
+        }
+      }
+    }
+    // Enrich special object states (baby, growing plots, serving, disco ball)
+    const cribObj = sim.s.objects.find(o => o.type === 'crib');
+    if (cribObj) cribObj.baby = { name: 'น้องดาว', days: 2, hunger: 75, mood: 85, crying: false, neglect: 0, warned: true };
+    for (const o of sim.s.objects) {
+      o.boughtDay = 1 + (o.id % 95);
+      if (o.type === 'plot') { o.sown = true; o.grow = 0.85; o.wet = 0.6; }
+      if (o.type === 'paper_disco_ball') o.on = true;
+      if (o.type === 'table_deluxe') o.serving = { kind: 'feast', portions: 6, age: 45, spoiled: false };
+    }
+    sim.s.money = 185420;
+
+    // Full wardrobe + 4-mode outfits + max skills + high career ranks for all 4 members
+    sim.s.wardrobe = Object.keys(data.people.wardrobe.prices);
+    sim.s.people.forEach((p, idx) => {
+      for (const sk of Object.keys(p.skills)) p.skills[sk] = 10;
+      for (const nk of Object.keys(p.needs)) p.needs[nk] = 75 + idx * 5;
+      p.outfitSlot = ['everyday', 'party', 'swim', 'sleep'][idx % 4];
+      p.freelance = { day: 100, earned: 320 };
+      if (p.age === 'adult' && p.job) {
+        p.job = { id: p.job.id, level: 10, xp: 65, from: 12, streak: 18, top: 45, hopAt: 60 };
+        p.hopOffer = { id: 'medicine', level: 8 };
+        p.boardMood = 92;
+      } else if (p.school) {
+        p.school = { gradeXp: 98, homeworkDone: true, missedSchool: 0, fStreak: 0 };
+      }
+    });
+    sim.s.people[0].spouse = 1;
+    sim.s.people[1].spouse = 0;
+
+    // Full Day-100 stats (60 keys), all memories, 20 memorials, 12 stains, staff bonds
+    for (const m of data.memories) sim.s.memories[m.id] = 1 + (Object.keys(sim.s.memories).length % 99);
+    for (let i = 0; i < 60; i++) sim.s.stats[`stat_metric_${String(i).padStart(2, '0')}`] = 1000 + i * 37;
+    sim.s.memorials = Array.from({ length: 20 }, (_, i) => ({ name: `คุณทวดรุ่น${i + 1}`, day: i * 4 + 1, cause: i % 2 ? 'fire' : 'starve' }));
+    sim.s.stains = Array.from({ length: 12 }, (_, i) => ({ x: i % 12, y: 1 + (i % 7), kind: i % 2 ? 'puddle' : 'ash' }));
+    sim.s.staff = { maid: { bond: 88 }, gardener: { bond: 76 }, repairman: { bond: 91 }, pizza: { bond: 95 } };
+
+    // Neighbor history: all 10 NPCs + 4 rotational player-family neighbors, each with 4 active tags + expired tags to verify pruning
+    const activeTagIds = ['great_visit', 'party_legend', 'got_gift', 'heard_promotion'];
+    for (const v of data.people.visitors) {
+      sim.s.neighbors[v.id] = {
+        bond: 85,
+        visited: 34,
+        married: false,
+        lastContactDay: 99,
+        tags: [
+          { tag: 'bad_host', until: 50 }, // expired
+          { tag: 'slapped_or_fought', until: 80 }, // expired
+          ...activeTagIds.map((tag, k) => ({ tag, until: 100 + k + 1 })),
+        ],
+      };
+    }
+    for (let k = 0; k < 4; k++) {
+      sim.s.neighbors[`pf_h2_${k}`] = {
+        bond: 90,
+        visited: 22,
+        married: false,
+        lastContactDay: 100,
+        tags: activeTagIds.map((tag, j) => ({ tag, until: 102 + j })),
+      };
+    }
+    sim.s.life.calls = [
+      { vid: 'mali', kind: 'promo', at: 100 * 1440 + 1200 },
+      { vid: 'mek', kind: 'miss', at: 101 * 1440 + 600 },
+    ];
+    sim.s.life.gossip = [{ vid: 'pim', day: 101 }];
+    // Inject transient undo stack to ensure it never bloats the save
+    sim.s.undo = Array.from({ length: 20 }, () => ({ lot: structuredClone(sim.s.lot), objects: structuredClone(sim.s.objects) }));
+
+    return sim;
+  }
+
+  const heavy = buildHeavyEstate(1001, 'สเตอร์ลิงแกรนด์');
+  assert.ok(heavy.s.objects.length >= 100, `expected >= 100 objects, got ${heavy.s.objects.length}`);
+  assert.equal(heavy.s.people.length, 4);
+  assert.equal(heavy.s.day, 100);
+
+  // Measure storage payload (1 slot) & 4 slots total
+  const backend = mkBackend();
+  const slots = createSlots({ backend, count: 4, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const savedObj = toSave(heavy.s);
+  assert.equal('undo' in savedObj, false);
+  for (const nb of Object.values(savedObj.neighbors)) {
+    assert.ok(nb.tags.every(tag => tag.until >= 100), 'no expired memoryTags left in saved neighbors');
+  }
+  assert.equal(slots.save(0, savedObj, slots.claim(0)), true, 'heavy estate saves cleanly inside 500 KB cap');
+  const slotBytes = byteLength(slots.raw(0));
+  assert.ok(slotBytes < MAX_SAVE_BYTES, `single heavy slot ${slotBytes} bytes must be < ${MAX_SAVE_BYTES}`);
+
+  // Save across all 4 slots and verify <= 2 MB total
+  for (let i = 1; i < 4; i++) assert.equal(slots.save(i, savedObj, slots.claim(i)), true);
+  const fourSlotBytes = slots.totalBytes();
+  assert.ok(fourSlotBytes <= 2 * 1024 * 1024, `4 heavy slots ${fourSlotBytes} bytes must be <= 2 MB`);
+
+  // Export (.json) and Import back -> verify 100% fidelity and exact byte size
+  const exportedJson = exportSaveData(heavy.s, '0.8.16');
+  const exportBytes = byteLength(exportedJson);
+  assert.ok(exportBytes <= MAX_IMPORT_BYTES, `exported .json (${exportBytes} B) must fit inside 500 KB import cap`);
+  const imp = parseImportSave(data, exportedJson);
+  assert.equal(imp.ok, true, `import failed: ${imp.reason || ''}`);
+  assert.equal(imp.state.lotId, 'lot_mega');
+  assert.equal(imp.state.day, 100);
+  assert.equal(imp.state.people.length, 4);
+  assert.equal(imp.state.objects.length, heavy.s.objects.length, 'all 100+ objects survive export/import round-trip');
+  assert.equal(Object.keys(imp.state.stats).length, 60);
+  assert.equal(Object.keys(imp.state.neighbors).length, data.people.visitors.length + 4);
+  assert.equal(imp.state.neighbors.mali.tags.length, 4);
+
+  // Also test worst-case 4-family Rotational Play heavy bundle in 1 slot
+  const townBackend = mkBackend();
+  const town = createTownStore({ backend: townBackend, gameId: 'life-time', version: VERSION, migrations: MIGRATIONS, sanitize: raw => sanitize(data, raw) });
+  const famLots = ['lot_mega', 'lot_npc_manor', 'lot_villa', 'lot_terrace'];
+  let active = heavy.s;
+  town.ensure(0, active);
+  for (let i = 1; i < 4; i++) {
+    const other = buildHeavyEstate(1010 + i, `ครอบครัวใหญ่${i + 1}`);
+    other.s.lotId = famLots[i];
+    const r = town.addFamily(0, active, other.s, toSave);
+    assert.equal(r.ok, true, `add rotational heavy family ${i + 1}: ${r.reason || ''}`);
+    active = r.state;
+  }
+  const bundle = town.exportBundle(0, active);
+  const bundleJson = exportSaveData(active, '0.8.16', bundle);
+  const bundleBytes = byteLength(bundleJson);
+  assert.ok(bundleBytes <= MAX_IMPORT_BYTES, `4-family heavy rotational bundle (${bundleBytes} B) fits inside 500 KB import cap`);
+  const bundleImp = parseImportSave(data, bundleJson);
+  assert.equal(bundleImp.ok, true, `rotational bundle import failed: ${bundleImp.reason || ''}`);
+  assert.equal(bundleImp.summary.townCount, 4);
+
+  t.diagnostic(`HEAVY_SAVE_METRICS objects=${heavy.s.objects.length} slotBytes=${slotBytes} (${(slotBytes / 1024).toFixed(2)} KB) exportBytes=${exportBytes} (${(exportBytes / 1024).toFixed(2)} KB) fourSlotsBytes=${fourSlotBytes} (${(fourSlotBytes / 1024).toFixed(2)} KB) rotational4FamBytes=${bundleBytes} (${(bundleBytes / 1024).toFixed(2)} KB)`);
 });

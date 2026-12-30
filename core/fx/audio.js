@@ -2,7 +2,7 @@
 // Listens to "papercut:sfx" (and optional "papercut:time"), unlocks safely on first mobile gesture,
 // limits polyphony + gain staging, and suspends cleanly when the tab is hidden.
 
-const DEFAULT_CHANNELS = { sfx: 0.85, foley: 0.9, ui: 0.75, ambient: 0.22 };
+const DEFAULT_CHANNELS = { sfx: 0.85, foley: 0.9, ui: 0.75, ambient: 0.22, music: 0.55 };
 const DEFAULT_AMBIENT = {
   morning: { freq: 520, q: 0.9, gain: 0.14 },
   day: { freq: 680, q: 0.8, gain: 0.16 },
@@ -58,8 +58,11 @@ export function createPaperAudio({
     try { return storage ? JSON.parse(storage.getItem(storageKey)) || {} : {}; } catch { return {}; }
   })();
 
+  const legacyMuted = Boolean(saved.muted);
   const state = {
-    muted: Boolean(saved.muted),
+    muted: legacyMuted,
+    sfxMuted: saved.sfxMuted !== undefined ? Boolean(saved.sfxMuted) : legacyMuted,
+    musicMuted: saved.musicMuted !== undefined ? Boolean(saved.musicMuted) : legacyMuted,
     channels: { ...DEFAULT_CHANNELS, ...(config.channels || {}), ...(saved.channels || {}) },
     period: 'day',
     speed: 1,
@@ -72,11 +75,23 @@ export function createPaperAudio({
   const lastPlayed = new Map();
   let ambientNode = null;
   let detachFns = [];
+  const listeners = new Set();
+
+  const emitState = (ev) => {
+    for (const fn of listeners) {
+      try { fn(ev); } catch { /* ignore listener errors */ }
+    }
+  };
 
   const persist = () => {
     if (!storage) return;
     try {
-      storage.setItem(storageKey, JSON.stringify({ muted: state.muted, channels: state.channels }));
+      storage.setItem(storageKey, JSON.stringify({
+        muted: state.sfxMuted && state.musicMuted,
+        sfxMuted: state.sfxMuted,
+        musicMuted: state.musicMuted,
+        channels: state.channels,
+      }));
     } catch { /* ignore private-mode quota */ }
   };
 
@@ -86,14 +101,17 @@ export function createPaperAudio({
     return null;
   };
 
+  const allMuted = () => state.sfxMuted && state.musicMuted;
+
   const applyGains = () => {
     if (!ctx || !master) return;
     const t = ctx.currentTime || 0;
-    const targetMaster = (state.muted || state.hidden) ? 0.0001 : masterLevel;
+    const targetMaster = (allMuted() || state.hidden) ? 0.0001 : masterLevel;
     if (master.gain.setTargetAtTime) master.gain.setTargetAtTime(targetMaster, t, 0.02);
     else master.gain.value = targetMaster;
     for (const [k, bus] of Object.entries(buses)) {
-      const v = clamp(state.channels[k] ?? 0.8, 0, 1);
+      const busMuted = k === 'music' ? state.musicMuted : state.sfxMuted;
+      const v = (busMuted || state.hidden) ? 0.0001 : clamp(state.channels[k] ?? 0.8, 0, 1);
       if (bus.gain.setTargetAtTime) bus.gain.setTargetAtTime(v, t, 0.02);
       else bus.gain.value = v;
     }
@@ -106,7 +124,7 @@ export function createPaperAudio({
     const speedScale = state.speed === 0 ? 0.25 : state.speed >= 6 ? 0.55 : 1;
     const freqScale = state.speed >= 6 ? 1.15 : 1;
     const t = ctx.currentTime || 0;
-    const g = (state.muted || state.hidden) ? 0.0001 : clamp(preset.gain * speedScale, 0.0001, 0.4);
+    const g = (state.sfxMuted || state.hidden) ? 0.0001 : clamp(preset.gain * speedScale, 0.0001, 0.4);
     const f = clamp(preset.freq * freqScale, 120, 4000);
     if (ambientNode.filter.frequency.setTargetAtTime) {
       ambientNode.filter.frequency.setTargetAtTime(f, t, 0.35);
@@ -170,6 +188,7 @@ export function createPaperAudio({
       ctx.resume().catch(() => {});
     }
     applyGains();
+    emitState({ type: 'unlock' });
     return true;
   };
 
@@ -246,7 +265,7 @@ export function createPaperAudio({
 
   const play = (soundName, { velocity = 0.7, gainScale = 1 } = {}) => {
     if (!soundName || !Object.hasOwn(cues, soundName)) return false;
-    if (state.muted || state.hidden || !ctx) return false;
+    if (state.sfxMuted || state.hidden || !ctx) return false;
     const cue = cues[soundName];
     const isUi = cue.channel === 'ui';
     const speedCooldownScale = isUi ? 1 : (state.speed >= 6 ? 2.5 : state.speed >= 3 ? 1.6 : 1);
@@ -270,9 +289,28 @@ export function createPaperAudio({
   };
 
   const setMuted = (muted) => {
-    state.muted = Boolean(muted);
+    const v = Boolean(muted);
+    state.muted = v;
+    state.sfxMuted = v;
+    state.musicMuted = v;
     persist();
     applyGains();
+    emitState({ type: 'musicMute', muted: state.musicMuted });
+  };
+
+  const setSfxMuted = (muted) => {
+    state.sfxMuted = Boolean(muted);
+    state.muted = allMuted();
+    persist();
+    applyGains();
+  };
+
+  const setMusicMuted = (muted) => {
+    state.musicMuted = Boolean(muted);
+    state.muted = allMuted();
+    persist();
+    applyGains();
+    emitState({ type: 'musicMute', muted: state.musicMuted });
   };
 
   const setChannelVolume = (channel, value) => {
@@ -302,10 +340,11 @@ export function createPaperAudio({
     if (!ctx) return;
     if (state.hidden) {
       if (typeof ctx.suspend === 'function') ctx.suspend().catch(() => {});
-    } else if (!state.muted) {
+    } else if (!allMuted()) {
       if (typeof ctx.resume === 'function') ctx.resume().catch(() => {});
     }
     applyGains();
+    emitState({ type: 'visibility', hidden: state.hidden });
   };
 
   const attachWindow = (win = typeof window !== 'undefined' ? window : null, doc = typeof document !== 'undefined' ? document : null) => {
@@ -359,14 +398,20 @@ export function createPaperAudio({
     unlock,
     play,
     setMuted,
-    isMuted: () => state.muted,
+    isMuted: () => allMuted(),
+    setSfxMuted,
+    isSfxMuted: () => state.sfxMuted,
+    setMusicMuted,
+    isMusicMuted: () => state.musicMuted,
+    getMusicBus: () => (ctx && buses.music ? { ctx, bus: buses.music, buffers } : null),
+    onStateChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
     setChannelVolume,
     setTimeOfDay,
     setSpeed,
     handleVisibility,
     attachWindow,
     destroy,
-    getSettings: () => ({ muted: state.muted, channels: { ...state.channels }, period: state.period, speed: state.speed }),
+    getSettings: () => ({ muted: allMuted(), sfxMuted: state.sfxMuted, musicMuted: state.musicMuted, channels: { ...state.channels }, period: state.period, speed: state.speed }),
     getActiveVoiceCount: () => activeVoices.length,
     hasCue: (name) => Object.hasOwn(cues, name),
   };

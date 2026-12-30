@@ -1,0 +1,388 @@
+/* Life Time · Polaroid Scrapbook Family Photo Album UI
+   Load after src/ui/ui.css. Uses shared tokens (--ink, --paper, --cream, --coral, --teal, --navy, --gold, --grain, --lift).
+   Mobile-first (360-390px), Thai text >= 14px, touch targets >= 44x44px, zero CSS blur/filter, CSS containment enabled. */
+
+/* === Header Counter Badge & Top Snap CTA === */
+.alb-page { contain: layout style; }
+.alb-head { margin-bottom: 10px; }
+.alb-head h2 { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.alb-count-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--cream) var(--grain);
+  color: var(--navy);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: inset 1px 1px 0 #fff8ee, 0 2px 4px #161b3322;
+  border: 1px solid #cfb98f88;
+}
+.alb-count-pill.is-full { background-color: #f8e4b4; color: #5c3a04; border-color: var(--gold); }
+
+.alb-bar {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.alb-snap-btn {
+  width: 100%;
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 16px;
+  line-height: 1.5;
+  border-radius: 8px 11px 7px 10px;
+}
+.alb-sub {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--soft);
+  text-align: center;
+}
+
+/* === State 1: 2-Column Polaroid Gallery === */
+.alb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+  padding: 10px 5px 8px;
+  contain: layout style;
+}
+
+.alb-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 7px 7px 10px;
+  text-align: left;
+  font-weight: 400;
+  background: #fffdf7 var(--grain);
+  color: var(--ink);
+  border-radius: 4px 5px 4px 5px;
+  border: 1px solid #e7d8bc;
+  box-shadow:
+    inset 1px 1.5px 0 #ffffff,
+    0 5px 11px #161b3336,
+    0 1px 2px #161b3326;
+  transform: rotate(-1.5deg);
+  transition: transform .16s ease, box-shadow .16s ease;
+  contain: layout style;
+}
+.alb-card:nth-child(even) { transform: rotate(1.4deg); }
+.alb-card:nth-child(3n) { transform: rotate(0.9deg); }
+.alb-card:nth-child(4n) { transform: rotate(-1.1deg); }
+.alb-card:active { transform: scale(.985); box-shadow: inset 1px 1px 0 #ffffff, 0 2px 5px #161b3330; }
+
+/* Pastel Washi Tape Strips Across Polaroid Top */
+.alb-card::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 50px;
+  height: 14px;
+  margin-left: -25px;
+  border-radius: 2px;
+  background: #f0c25c;
+  opacity: .84;
+  box-shadow: 0 1px 3px #161b3326;
+  transform: rotate(-2.5deg);
+  pointer-events: none;
+}
+.alb-card:nth-child(4n+2)::before { background: #8bb8a7; transform: rotate(2.2deg); }
+.alb-card:nth-child(4n+3)::before { background: #e3a28f; transform: rotate(-1.6deg); }
+.alb-card:nth-child(4n+4)::before { background: #9db8d4; transform: rotate(2.8deg); }
+
+.alb-shot {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #d7e0d4;
+  box-shadow: inset 0 0 0 1px #161b3324;
+}
+.alb-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.alb-meta {
+  display: grid;
+  gap: 2px;
+  padding: 2px 2px 0;
+  min-width: 0;
+}
+.alb-date {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--teal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.alb-cap {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink);
+  padding: 0;
+  margin-bottom: 2px;
+  overflow-wrap: anywhere;
+}
+.alb-cap.is-empty { color: var(--soft); }
+
+/* === State 2: Full Polaroid Detail + Caption Editor === */
+.alb-detail {
+  display: grid;
+  gap: 12px;
+  contain: layout style;
+}
+
+.alb-hero {
+  position: relative;
+  margin-top: 6px;
+  padding: 10px 10px 12px;
+  background: #fffdf7 var(--grain);
+  border-radius: 5px 6px 5px 6px;
+  border: 1px solid #e5d5b6;
+  box-shadow:
+    inset 1px 1.5px 0 #ffffff,
+    0 7px 16px #161b3338;
+}
+.alb-hero::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 78px;
+  height: 16px;
+  margin-left: -39px;
+  border-radius: 2px;
+  background: var(--gold);
+  opacity: .86;
+  box-shadow: 0 2px 4px #161b3328;
+  transform: rotate(-1.5deg);
+  pointer-events: none;
+}
+
+.alb-hero-shot {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #d7e0d4;
+  box-shadow: inset 0 0 0 1px #161b3324;
+}
+.alb-hero-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.alb-stamps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.alb-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  border: 1px solid #d5c19a;
+}
+.alb-stamp.is-day { background: #e3f0ec; color: #1f554f; border-color: #aac9c1; }
+.alb-stamp.is-lot { background: #f8ecd2; color: #5c3f1c; border-color: #d9c293; }
+
+.alb-editor {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #f5ead2 var(--grain);
+  border-radius: 8px 10px 7px 9px;
+  box-shadow: inset 1px 1px 0 #fff8ee;
+}
+.alb-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.alb-label-row label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.alb-char-count {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.alb-char-count.is-near { color: var(--coral); font-weight: 600; }
+
+.alb-input {
+  width: 100%;
+  min-height: 68px;
+  resize: none;
+  border: 1.5px solid #cfb98f;
+  border-bottom: 2.5px solid var(--teal);
+  border-radius: 6px;
+  background: #fffdf7;
+  color: var(--ink);
+  padding: 8px 11px;
+  font: 400 16px/1.65 "IBM Plex Sans Thai Looped", "Leelawadee UI", Thonburi, "Sukhumvit Set", sans-serif;
+}
+.alb-input::placeholder { color: #877a96; }
+.alb-input:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 2px #2f6b6633; }
+
+.alb-actions {
+  display: grid;
+  gap: 8px;
+}
+.alb-actions button {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 15px;
+  line-height: 1.5;
+  padding: 6px 10px;
+}
+.alb-actions-sub {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.alb-actions-sub button {
+  font-size: 14px;
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+
+/* === State 3: Empty Scrapbook State === */
+.alb-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 22px 16px 20px;
+  background: #f5ead2 var(--grain);
+  border: 2px dashed var(--line);
+  border-radius: 10px 13px 9px 12px;
+  box-shadow: inset 1px 1.5px 0 #fff8ee;
+  contain: layout style;
+}
+.alb-empty-art {
+  width: 118px;
+  height: 98px;
+  display: grid;
+  place-items: center;
+}
+.alb-empty h3 {
+  font-family: var(--head);
+  font-size: 18px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.alb-empty p {
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--soft);
+  max-width: 28ch;
+}
+.alb-empty .alb-snap-btn { margin-top: 4px; }
+
+/* === HUD Camera Shutter Button === */
+.alb-hud-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: var(--paper) var(--grain);
+  color: var(--navy);
+  box-shadow: var(--lift);
+  border-radius: 7px 5px 8px 4px;
+}
+.alb-hud-btn .ic { width: 22px; height: 22px; }
+.alb-hud-btn.is-flash { background-color: #fff8df; box-shadow: 0 0 0 3px var(--gold), var(--lift); }
+
+/* === Reduced Motion: Disable All Polaroid Tilts & Transitions === */
+@media (prefers-reduced-motion: reduce) {
+  .alb-card,
+  .alb-card:nth-child(even),
+  .alb-card:nth-child(3n),
+  .alb-card:nth-child(4n),
+  .alb-card:active {
+    transform: none !important;
+    transition: none !important;
+  }
+  .alb-card::before,
+  .alb-hero::before {
+    transform: none !important;
+  }
+}
+
+.is-still .alb-card,
+[data-reduced-motion="true"] .alb-card,
+.reduced-motion .alb-card,
+.is-still .alb-card:active,
+[data-reduced-motion="true"] .alb-card:active,
+.reduced-motion .alb-card:active {
+  transform: none !important;
+  transition: none !important;
+}
+.is-still .alb-card::before,
+[data-reduced-motion="true"] .alb-card::before,
+.reduced-motion .alb-card::before,
+.is-still .alb-hero::before,
+[data-reduced-motion="true"] .alb-hero::before,
+.reduced-motion .alb-hero::before {
+  transform: none !important;
+}
+
+/* === Compact Mobile Tuning (<= 370px) === */
+@media (max-width: 370px) {
+  .alb-grid { gap: 14px 9px; padding: 9px 3px 6px; }
+  .alb-card { padding: 6px 6px 9px; }
+  .alb-actions-sub { gap: 6px; }
+  .alb-actions-sub button { padding: 6px 6px; }
+}

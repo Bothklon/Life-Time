@@ -543,6 +543,34 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       routeFlash.clear().poly(rectOf(x, y, x + 1, y + 1))
         .fill({ color: 0xe05242, alpha: .42 }).stroke({ width: 2.5, color: 0xfff8ee });
     },
+    snapshot({ width = 320, height = 240, quality = 0.78 } = {}) {
+      try {
+        // Render one fresh frame synchronously and copy the exact visible viewport from the canvas (safe on both WebGPU & WebGL2).
+        stage.app.render();
+        const src = stage.app.canvas;
+        if (!src || !src.width || !src.height) return null;
+        const out = document.createElement('canvas');
+        out.width = width;
+        out.height = height;
+        const ctx = out.getContext('2d');
+        const targetRatio = width / height;
+        const srcRatio = src.width / src.height;
+        let sx = 0, sy = 0, sw = src.width, sh = src.height;
+        if (srcRatio > targetRatio) {
+          sw = Math.round(src.height * targetRatio);
+          sx = Math.round((src.width - sw) / 2);
+        } else {
+          sh = Math.round(src.width / targetRatio);
+          sy = Math.round((src.height - sh) * 0.44);
+        }
+        ctx.fillStyle = '#31456a';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(src, sx, sy, sw, sh, 0, 0, width, height);
+        return out.toDataURL('image/jpeg', quality);
+      } catch {
+        return null;
+      }
+    },
     reload(next) { sim = next; cues.clear(); puffs.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const list of fireflies.values()) for (const sp of list) sp.destroy(); fireflies.clear(); for (const e of vehs.values()) { e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy(); } vehs.clear(); applyLotGeometry(true); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncSurfaces(); syncDoors(); syncObjects(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll(); tex.sweep(36e6, true); tex.ready().then(() => { if (alive) tex.sweep(36e6, true); }); },
     destroy() { alive = false; stage.destroy(); },
   };

@@ -77,3 +77,24 @@ test('failed saves say so: storage full, too big, or blocked', () => {
   const none = make(null);
   assert.equal(none.claim(0), null); assert.equal(none.save(0, { name: 'a' }), false); assert.equal(none.free(), 0); assert.equal(none.last(), -1); none.clear(0);
 });
+test('default 500 KB per-slot cap and 2 MB total cap across 4 slots', () => {
+  const b = mem(), s = make(b);
+  assert.equal(s.maxBytes, 500 * 1024);
+  assert.equal(s.maxTotalBytes, 4 * 500 * 1024);
+  assert.ok(s.maxTotalBytes <= 2 * 1024 * 1024);
+  // 120 KB save (exceeds old 50 KB cap) succeeds now
+  const medium = { name: 'm', pad: 'a'.repeat(120 * 1024) };
+  assert.equal(s.save(0, medium, s.claim(0)), true);
+  assert.equal(s.load(0).name, 'm');
+  // Over 500 KB fails
+  const huge = { name: 'h', pad: 'b'.repeat(501 * 1024) };
+  assert.equal(s.save(1, huge, s.claim(1)), false);
+  // 4 slots filled near 450 KB each stay within 2 MB total
+  const nearCap = { name: 'n', pad: 'c'.repeat(450 * 1024) };
+  for (let i = 0; i < 4; i++) assert.equal(s.save(i, nearCap, s.claim(i)), true);
+  assert.ok(s.totalBytes() <= 2 * 1024 * 1024, `4 slots total ${s.totalBytes()} bytes must be <= 2 MB`);
+  // Custom total cap enforcement
+  const tight = make(mem(), { maxBytes: 200, maxTotalBytes: 300 });
+  assert.equal(tight.save(0, { name: 'a'.repeat(120) }, tight.claim(0)), true);
+  assert.equal(tight.save(1, { name: 'b'.repeat(120) }, tight.claim(1)), false, 'rejects save that pushes total past maxTotalBytes');
+});

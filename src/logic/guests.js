@@ -34,6 +34,22 @@ export function sanitizeLife(raw, day, vids = new Set()) {
   return Object.assign(l, sanitizeStreet(raw, day, vids));
 }
 export const sanitizeTags = (raw, day) => (Array.isArray(raw) ? raw.filter(t => typeof t?.tag === 'string' && Number.isFinite(t.until) && t.until >= day).slice(-TAG_MAX).map(t => ({ tag: t.tag.slice(0, 24), until: Math.min(Math.floor(t.until), day + 60) })) : []);
+export function pruneMemoryTags(neighbors, day) {
+  if (!neighbors || typeof neighbors !== 'object') return 0;
+  let removed = 0;
+  for (const nb of Object.values(neighbors)) {
+    if (!nb || typeof nb !== 'object') continue;
+    const raw = [
+      ...(Array.isArray(nb.tags) ? nb.tags : []),
+      ...(Array.isArray(nb.memoryTags) ? nb.memoryTags : []),
+    ];
+    const active = sanitizeTags(raw, day);
+    removed += Math.max(0, raw.length - active.length);
+    nb.tags = active;
+    if ('memoryTags' in nb) delete nb.memoryTags;
+  }
+  return removed;
+}
 export const hasTag = (sim, vid, tag) => Boolean(sim.s.neighbors?.[vid]?.tags?.some(t => t.tag === tag && t.until >= sim.s.day));
 export function addTag(sim, vid, tag, days) {
   const nb = sim.s.neighbors?.[vid]; if (!nb) return;

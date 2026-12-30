@@ -2,9 +2,9 @@
 // - Each slot has its own key, so one save can never be written over another.
 // - A single save from before slots existed is copied into the first free slot once. The original key is never changed.
 // - Every open slot has a token. When a second tab opens or deletes it, the first tab gets 'taken' and must stop saving.
-import { createStorage } from './storage.js';
+import { createStorage, DEFAULT_MAX_SAVE_BYTES, byteLength } from './storage.js';
 
-export function createSlots({ backend, gameId, count = 4, now = () => Date.now(), ...options }) {
+export function createSlots({ backend, gameId, count = 4, maxBytes = DEFAULT_MAX_SAVE_BYTES, maxTotalBytes = maxBytes * count, now = () => Date.now(), ...options }) {
   const base = `papercut:${gameId}`, indexKey = `${base}:slots`;
   let seen = 0, inPlace = -1; // inPlace: the storage had no room for the copy, so that slot uses the old key directly
   const keyOf = i => (i === inPlace ? base : `${base}:slot${i + 1}`);
@@ -12,7 +12,7 @@ export function createSlots({ backend, gameId, count = 4, now = () => Date.now()
   const read = key => { try { return backend.getItem(key); } catch { return null; } };
   const write = (key, text) => { try { backend.setItem(key, text); return true; } catch { return false; } };
   const drop = key => { try { backend.removeItem(key); } catch { /* storage blocked */ } };
-  const store = i => createStorage({ backend, gameId, ...options, key: keyOf(i) });
+  const store = i => createStorage({ backend, gameId, maxBytes, ...options, key: keyOf(i) });
   const token = () => `${now().toString(36)}-${(seen += 1)}-${Math.random().toString(36).slice(2, 8)}`;
   const index = () => {
     let box = null;
@@ -24,7 +24,17 @@ export function createSlots({ backend, gameId, count = 4, now = () => Date.now()
 
   const api = {
     count,
+    maxBytes,
+    maxTotalBytes,
     raw: i => (valid(i) ? read(keyOf(i)) : null),
+    totalBytes() {
+      let sum = 0;
+      for (let i = 0; i < count; i++) {
+        const text = api.raw(i);
+        if (text) sum += byteLength(text);
+      }
+      return sum;
+    },
     // 'empty' | 'ok' | 'damaged' | 'newer'. A save that cannot be read is never reported as empty, so nothing is written over it.
     peek(i) {
       const text = api.raw(i);
@@ -54,6 +64,13 @@ export function createSlots({ backend, gameId, count = 4, now = () => Date.now()
       if (!valid(i)) return false;
       const box = index(), known = box.slots[i]?.id;
       if (id && known && known !== id) return 'taken';
+      try {
+        const nextBytes = byteLength(JSON.stringify({ v: options.version, game: gameId, data }));
+        if (nextBytes > maxBytes) return false;
+        let others = 0;
+        for (let j = 0; j < count; j++) if (j !== i) { const raw = api.raw(j); if (raw) others += byteLength(raw); }
+        if (others + nextBytes > maxTotalBytes) return false;
+      } catch { return false; }
       if (!store(i).save(data)) return false;
       box.slots[i] = { ...box.slots[i], at: now() };
       setIndex(box);
