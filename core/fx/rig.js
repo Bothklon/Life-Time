@@ -1,5 +1,5 @@
 // PaperCut Core fx: jointed paper doll. Pure pose maths plus one small Pixi node per doll. Limbs turn on paper pins, stepped at 12 fps.
-import { Container } from '../../vendor/pixi.min.mjs';
+import { Container, Sprite, Texture } from '../../vendor/pixi.min.mjs';
 
 const { sin, abs } = Math;
 // Angles in radians. la/ra arms, ll/rl legs, head tilt, y lift, lean body turn. `props`: what to hold.
@@ -22,21 +22,27 @@ export const POSES = {
 };
 
 // make(part) returns a sprite whose anchor is already on its pin.
-export function createRig(make, joints) {
+export function createRig(make, joints, { hair = false } = {}) { // hair: a layer behind the body that follows the head
   const node = new Container(), flip = new Container(), upper = new Container(), p = {};
   for (const k of ['legL', 'legR']) flip.addChild(p[k] = make('leg'));
   flip.addChild(upper);
   p.armL = make('arm'); p.body = make('body'); p.head = make('head'); p.armR = make('arm');
+  p.prop = new Sprite(Texture.EMPTY); p.prop.anchor.set(.5, .5); p.prop.position.set(0, 14); p.prop.visible = false;
+  p.armR.addChild(p.prop);
+  if (hair) upper.addChild(p.hair = make('hairBack'));
   upper.addChild(p.armL, p.body, p.armR, p.head);
   node.addChild(flip);
   p.legL.position.set(-joints.hip.x, joints.hip.y); p.legR.position.set(joints.hip.x, joints.hip.y);
   upper.position.set(0, joints.hip.y);
   p.armL.position.set(-joints.arm.x, joints.arm.y - joints.hip.y); p.armR.position.set(joints.arm.x, joints.arm.y - joints.hip.y); p.head.position.set(0, joints.head.y - joints.hip.y);
+  p.hair?.position.copyFrom(p.head.position);
   return {
     node, parts: p,
-    set(q, mirrored) {
+    set(q, mirrored, { headScale = 1, wade = false } = {}) {
       flip.scale.x = mirrored ? -1 : 1; flip.y = q.y || 0;
       p.legL.rotation = q.ll || 0; p.legR.rotation = q.rl || 0; p.armL.rotation = q.la || 0; p.armR.rotation = q.ra || 0; p.head.rotation = q.head || 0;
+      p.head.scale.set(headScale); if (p.hair) { p.hair.rotation = p.head.rotation; p.hair.scale.set(headScale); } p.legL.visible = p.legR.visible = !wade; // waist-deep in water
+      p.prop.rotation = -(q.ra || 0) * .55;
       upper.rotation = q.lean || 0; upper.scale.y = 1 + (q.sq || 0); upper.y = joints.hip.y + (q.legs || 0);
       p.legL.y = p.legR.y = joints.hip.y + (q.legs || 0);
     },

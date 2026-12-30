@@ -10,6 +10,15 @@ const posts = (w, d, h, c, t = .09, i = .05) => [[i, i], [w - i - t, i], [i, d -
 const leafBlob = (g, x, y, r, c, seed, n = 9) => { const q = rng(seed), pts = []; for (let i = 0; i < n * 2; i++) { const a = i / n * Math.PI, k = r * (i % 2 ? .82 + q() * .1 : 1 + q() * .14); pts.push([x + Math.cos(a) * k, y + Math.sin(a) * k * .86]); } cut(g, cutPoly(pts, seed, .5, 6), c, { depth: 2.4, rim: .8, seed }); };
 const leafCut = (g, x, y, len, ang, c, wide = .32) => { g.save(); g.translate(x, y); g.rotate(ang); cut(g, path(`M0 0Q${len * wide} ${-len * .5} 0 ${-len}Q${-len * wide} ${-len * .5} 0 0Z`, -len * wide, -len, len * wide * 2, len), c, { depth: 1.4, rim: .7 }); line(g, `M0 -2V${-len * .8}`, '#fff8ee', .7, .5); g.restore(); };
 
+// Where a sleeping head lies in each bed, one [x, y, z] per place. The scene puts the mood flower and the Zzz above the same point.
+const BED_HEADS = {
+  bed: [[.5, .42, .6]], bed_iron: [[.5, .42, .6]], bed_deluxe: [[.5, .42, .66]],
+  bed_double_basic: [[.55, .42, .6], [1.45, .42, .6]], bed_double_mod: [[.55, .42, .62], [1.45, .42, .62]], bed_double_deluxe: [[.55, .42, .66], [1.45, .42, .66]],
+};
+export const bedHead = (type, slot = 0) => { const h = BED_HEADS[type] || BED_HEADS.bed; return h[slot] || h[0]; };
+// sleeper = one look per place in the bed, empty places are null
+const sleepers = (type, looks) => (looks || []).flatMap((look, i) => { if (!look) return []; const [hx, hy, hz] = bedHead(type, i); return [{ b: [hx - .2, .24, hz - .1, hx + .2, .56, hz + .02], free: (g, P) => { g.save(); g.translate(...P(hx, hy, hz)); g.scale(.86, .86); drawHead(g, look, { asleep: true }); g.restore(); } }]; });
+
 const M = {
   bed: ({ sleeper }) => ({ w: 1, d: 2, parts: [
     { b: [.06, .02, 0, .94, .14, .74], c: WOOD, front: (g, W, H) => cut(g, round(4, 4, W - 8, H - 8, 7), '#c08a60', flat) },
@@ -17,7 +26,7 @@ const M = {
     { b: [.1, .15, .3, .9, 1.9, .42], c: CREAM },
     { b: [.2, .2, .42, .8, .56, .5], c: '#fbf3e2' },
     { b: [.08, .72, .42, .92, 1.93, sleeper ? .6 : .47], c: '#5d7fa3', top: (g, W, H) => { cut(g, rect(0, 0, W, 9, 4), '#e8c98f', flat); for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) dot(g, 5 + i * 8 + (j % 2) * 4, 16 + j * 7, 1.6, '#f6e8cc', .85); }, front: (g, W, H) => line(g, `M0 ${H * .6}H${W}`, '#f6e8cc', 1.4, .7) },
-    ...(sleeper ? [{ b: [.3, .24, .5, .7, .56, .62], free: (g, P) => { const [x, y] = P(.5, .42, .6); g.save(); g.translate(x, y); g.scale(.86, .86); drawHead(g, sleeper, { asleep: true }); g.restore(); } }] : []),
+    ...sleepers('bed', sleeper),
   ] }),
   bed_deluxe: ({ sleeper }) => ({ w: 1, d: 2, pad: 14, parts: [
     ...posts(1, 2, 1.08, WALNUT, .09, .05),
@@ -28,7 +37,7 @@ const M = {
     { b: [.52, .2, .48, .86, .54, .58], c: '#f6e7c8' },
     { b: [.08, .66, .48, .92, 1.94, sleeper ? .66 : .55], c: '#385175', top: (g, W, H) => { cut(g, rect(0, 0, W, 11, 4), '#f0d28b', flat); line(g, `M0 11H${W}`, BRASS, 1.6, .95); for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) dot(g, 5 + i * 8 + (j % 2) * 4, 18 + j * 7, 1.5, '#f6d88b', .85); }, front: (g, W, H) => { line(g, `M0 ${H * .45}H${W}`, BRASS, 1.6, .9); line(g, `M0 ${H * .72}H${W}`, '#f6e8cc', 1.1, .65); } },
     ...[[.095, .095], [.905, .095], [.095, 1.905], [.905, 1.905]].map(([x, y]) => ({ b: [x - .05, y - .05, 1.08, x + .05, y + .05, 1.2], free: (g, P) => { const [px, py] = P(x, y, 1.12); cut(g, oval(px, py, 3.6, 3.4), BRASS, chip); } })),
-    ...(sleeper ? [{ b: [.3, .24, .56, .7, .56, .68], free: (g, P) => { const [x, y] = P(.5, .42, .66); g.save(); g.translate(x, y); g.scale(.86, .86); drawHead(g, sleeper, { asleep: true }); g.restore(); } }] : []),
+    ...sleepers('bed_deluxe', sleeper),
   ] }),
   wardrobe: () => ({ w: 1, d: 1, shade: .85, parts: [
     ...legs(1, .86, .08, '#6f4a3a', .09, .1),
@@ -193,7 +202,7 @@ const M = {
     { b: [.1, .12, .32, .9, 1.88, .42], c: CREAM },
     { b: [.18, .18, .42, .82, .52, .5], c: '#fff8ec' },
     { b: [.1, .68, .42, .9, 1.9, sleeper ? .58 : .47], c: '#7fa68a' },
-    ...(sleeper ? [{ b: [.3, .24, .5, .7, .56, .62], free: (g, P) => { const [x, y] = P(.5, .42, .6); g.save(); g.translate(x, y); g.scale(.86, .86); drawHead(g, sleeper, { asleep: true }); g.restore(); } }] : []),
+    ...sleepers('bed_iron', sleeper),
   ] }),
   bed_double_basic: ({ sleeper }) => ({ w: 2, d: 2, parts: [
     { b: [.06, .04, 0, 1.94, .14, .74], c: WOOD },
@@ -202,7 +211,7 @@ const M = {
     { b: [.18, .2, .42, .92, .54, .52], c: '#fbf3e2' },
     { b: [1.08, .2, .42, 1.82, .54, .52], c: '#fbf3e2' },
     { b: [.08, .7, .42, 1.92, 1.93, sleeper ? .6 : .48], c: '#c47b59', top: (g, W) => cut(g, rect(0, 0, W, 8, 3), '#e8c98f', flat) },
-    ...(sleeper ? [{ b: [.3, .24, .5, .7, .56, .62], free: (g, P) => { const [x, y] = P(.55, .42, .6); g.save(); g.translate(x, y); g.scale(.86, .86); drawHead(g, sleeper, { asleep: true }); g.restore(); } }] : []),
+    ...sleepers('bed_double_basic', sleeper),
   ] }),
   bed_double_mod: ({ sleeper }) => ({ w: 2, d: 2, parts: [
     { b: [.05, .04, 0, 1.95, .16, .82], c: '#48596e', front: (g, W, H) => cut(g, round(4, 4, W - 8, H - 8, 5), '#687f96', flat) },
@@ -211,7 +220,7 @@ const M = {
     { b: [.16, .2, .45, .94, .54, .55], c: '#f2e4c8' },
     { b: [1.06, .2, .45, 1.84, .54, .55], c: '#f2e4c8' },
     { b: [.08, .66, .45, 1.92, 1.94, sleeper ? .62 : .52], c: '#4d8a84', top: (g, W) => cut(g, rect(0, 0, W, 9, 3), '#e6bf62', flat) },
-    ...(sleeper ? [{ b: [.3, .24, .52, .7, .56, .64], free: (g, P) => { const [x, y] = P(.55, .42, .62); g.save(); g.translate(x, y); g.scale(.86, .86); drawHead(g, sleeper, { asleep: true }); g.restore(); } }] : []),
+    ...sleepers('bed_double_mod', sleeper),
   ] }),
   bed_double_deluxe: ({ sleeper }) => ({ w: 2, d: 2, pad: 14, parts: [
     ...posts(2, 2, 1.12, WALNUT, .09, .05),
@@ -221,7 +230,7 @@ const M = {
     { b: [.16, .2, .48, .92, .56, .58], c: '#fff8ec' },
     { b: [1.08, .2, .48, 1.84, .56, .58], c: '#fff8ec' },
     { b: [.08, .64, .48, 1.92, 1.94, sleeper ? .66 : .56], c: '#385175', top: (g, W) => { cut(g, rect(0, 0, W, 10, 4), '#f0d28b', flat); line(g, `M0 10H${W}`, BRASS, 1.6, .95); } },
-    ...(sleeper ? [{ b: [.3, .24, .56, .7, .56, .68], free: (g, P) => { const [x, y] = P(.55, .42, .66); g.save(); g.translate(x, y); g.scale(.86, .86); drawHead(g, sleeper, { asleep: true }); g.restore(); } }] : []),
+    ...sleepers('bed_double_deluxe', sleeper),
   ] }),
   chair_dining: () => ({ w: 1, d: 1, shade: .6, parts: [
     ...legs(1, 1, .38, WALNUT, .09, .18),

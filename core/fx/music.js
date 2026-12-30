@@ -218,6 +218,7 @@ export function createPaperMusic({
     }
     stopVoices(Math.min(0.18, fadeOut));
     playingTrack = null;
+    audio?.setMusicActive?.(false);
   }
 
   function startWanted() {
@@ -246,6 +247,7 @@ export function createPaperMusic({
     g.connect(busInfo.bus);
     trackGain = g;
     playingTrack = wantedTrack;
+    audio?.setMusicActive?.(true);
 
     scheduleTick();
     timerId = setTimer(scheduleTick, intervalMs);

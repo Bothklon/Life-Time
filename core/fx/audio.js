@@ -2,7 +2,9 @@
 // Listens to "papercut:sfx" (and optional "papercut:time"), unlocks safely on first mobile gesture,
 // limits polyphony + gain staging, and suspends cleanly when the tab is hidden.
 
-const DEFAULT_CHANNELS = { sfx: 0.85, foley: 0.9, ui: 0.75, ambient: 0.22, music: 0.55 };
+const DEFAULT_CHANNELS = { sfx: 0.85, foley: 0.9, ui: 0.75, ambient: 0.22, nature: 0.5, music: 0.55 };
+// Player-facing loudness steps. "off" is the mute flag, so it is not listed here.
+const LEVEL_SCALE = { soft: 0.5, normal: 1 };
 const DEFAULT_AMBIENT = {
   morning: { freq: 520, q: 0.9, gain: 0.14 },
   day: { freq: 680, q: 0.8, gain: 0.16 },
@@ -48,6 +50,8 @@ export function createPaperAudio({
   AudioContextCtor = null,
   now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
   random = () => Math.random(),
+  setTimer = (fn, ms) => { const id = setTimeout(fn, ms); id?.unref?.(); return id; },
+  clearTimer = (id) => clearTimeout(id),
 } = {}) {
   const cues = config.cues || {};
   const ambientPresets = { ...DEFAULT_AMBIENT, ...(config.ambient || {}) };
@@ -63,13 +67,16 @@ export function createPaperAudio({
     muted: legacyMuted,
     sfxMuted: saved.sfxMuted !== undefined ? Boolean(saved.sfxMuted) : legacyMuted,
     musicMuted: saved.musicMuted !== undefined ? Boolean(saved.musicMuted) : legacyMuted,
+    sfxLevel: Object.hasOwn(LEVEL_SCALE, saved.sfxLevel) ? saved.sfxLevel : 'normal',
+    musicLevel: Object.hasOwn(LEVEL_SCALE, saved.musicLevel) ? saved.musicLevel : 'normal',
     channels: { ...DEFAULT_CHANNELS, ...(config.channels || {}), ...(saved.channels || {}) },
     period: 'day',
     speed: 1,
     hidden: false,
+    musicActive: false,
   };
 
-  let ctx = null, master = null, limiter = null, buffers = null;
+  let ctx = null, master = null, limiter = null, buffers = null, duckGain = null, sparseTimer = null;
   const buses = {};
   const activeVoices = [];
   const lastPlayed = new Map();
@@ -90,6 +97,8 @@ export function createPaperAudio({
         muted: state.sfxMuted && state.musicMuted,
         sfxMuted: state.sfxMuted,
         musicMuted: state.musicMuted,
+        sfxLevel: state.sfxLevel,
+        musicLevel: state.musicLevel,
         channels: state.channels,
       }));
     } catch { /* ignore private-mode quota */ }
@@ -103,6 +112,8 @@ export function createPaperAudio({
 
   const allMuted = () => state.sfxMuted && state.musicMuted;
 
+  const busLevel = (ch) => clamp((state.channels[ch] ?? 0.8) * LEVEL_SCALE[ch === 'music' ? state.musicLevel : state.sfxLevel], 0, 1);
+
   const applyGains = () => {
     if (!ctx || !master) return;
     const t = ctx.currentTime || 0;
@@ -111,11 +122,41 @@ export function createPaperAudio({
     else master.gain.value = targetMaster;
     for (const [k, bus] of Object.entries(buses)) {
       const busMuted = k === 'music' ? state.musicMuted : state.sfxMuted;
-      const v = (busMuted || state.hidden) ? 0.0001 : clamp(state.channels[k] ?? 0.8, 0, 1);
+      const v = (busMuted || state.hidden) ? 0.0001 : busLevel(k);
       if (bus.gain.setTargetAtTime) bus.gain.setTargetAtTime(v, t, 0.02);
       else bus.gain.value = v;
     }
     updateAmbientNode();
+    syncSparse();
+  };
+
+  // Sparse ambience: one short nature cue now and then on top of the wind bed. A single timer, and none at all while silent.
+  const sparse = config.sparseAmbient || null;
+  const stopSparse = () => {
+    if (sparseTimer !== null) clearTimer(sparseTimer);
+    sparseTimer = null;
+  };
+  const syncSparse = () => {
+    if (!sparse || !ctx || state.sfxMuted || state.hidden) return stopSparse();
+    if (sparseTimer !== null) return;
+    const lo = Math.max(2, sparse.minGapSec ?? 9), hi = Math.max(lo, sparse.maxGapSec ?? 20);
+    sparseTimer = setTimer(() => {
+      sparseTimer = null;
+      const list = sparse.periods?.[state.period] || [];
+      const quiet = state.speed > 0 && state.speed < 6 && !state.musicActive && activeVoices.length <= 3;
+      if (quiet && list.length) play(list[Math.min(list.length - 1, Math.floor(random() * list.length))], { velocity: 0.35 + random() * 0.45 });
+      syncSparse();
+    }, (lo + random() * (hi - lo)) * 1000);
+  };
+
+  // Dip the music under a big moment, then let it swell back. The music bus itself keeps the player's level.
+  const duckMusic = ({ depth = 0.4, hold = 1.2 } = {}) => {
+    if (!ctx || !duckGain || state.musicMuted || state.hidden) return false;
+    const t = ctx.currentTime || 0, g = duckGain.gain;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(clamp(depth, 0.1, 1), t, 0.05);
+    g.setTargetAtTime(1, t + clamp(hold, 0.1, 3), 0.3);
+    return true;
   };
 
   const updateAmbientNode = () => {
@@ -175,10 +216,13 @@ export function createPaperAudio({
       } else {
         master.connect(ctx.destination);
       }
+      duckGain = ctx.createGain();
+      duckGain.gain.value = 1;
+      duckGain.connect(master);
       for (const ch of Object.keys(DEFAULT_CHANNELS)) {
         const g = ctx.createGain();
-        g.gain.value = clamp(state.channels[ch] ?? 0.8, 0, 1);
-        g.connect(master);
+        g.gain.value = busLevel(ch);
+        g.connect(ch === 'music' ? duckGain : master);
         buses[ch] = g;
       }
       buffers = makeNoiseBuffers(ctx);
@@ -214,7 +258,7 @@ export function createPaperAudio({
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, t0);
-    env.gain.linearRampToValueAtTime(peak, t0 + Math.min(0.012, dur * 0.25));
+    env.gain.linearRampToValueAtTime(peak, t0 + (layer.attack ? Math.min(layer.attack, dur * 0.7) : Math.min(0.012, dur * 0.25)));
     env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     env.connect(bus);
 
@@ -285,6 +329,7 @@ export function createPaperAudio({
       trimPolyphony();
       triggerLayer(layer, bus, baseGain, jitterFactor, velocity);
     }
+    if (cue.duck) duckMusic(cue.duck);
     return true;
   };
 
@@ -312,6 +357,18 @@ export function createPaperAudio({
     applyGains();
     emitState({ type: 'musicMute', muted: state.musicMuted });
   };
+
+  // kind: 'sfx' | 'music', level: 'off' | 'soft' | 'normal'. Unmuting later returns to the last audible level.
+  const setLevel = (kind, level) => {
+    if (kind !== 'sfx' && kind !== 'music') return false;
+    if (level !== 'off' && !Object.hasOwn(LEVEL_SCALE, level)) return false;
+    if (level !== 'off') state[`${kind}Level`] = level;
+    (kind === 'sfx' ? setSfxMuted : setMusicMuted)(level === 'off');
+    return true;
+  };
+  const getLevel = (kind) => (kind === 'music'
+    ? (state.musicMuted ? 'off' : state.musicLevel)
+    : (state.sfxMuted ? 'off' : state.sfxLevel));
 
   const setChannelVolume = (channel, value) => {
     if (!Object.hasOwn(DEFAULT_CHANNELS, channel)) return;
@@ -384,6 +441,7 @@ export function createPaperAudio({
   const destroy = () => {
     for (const fn of detachFns) fn();
     detachFns = [];
+    stopSparse();
     try { ambientNode?.src.stop(); ambientNode?.src.disconnect(); } catch {}
     ambientNode = null;
     while (activeVoices.length) {
@@ -392,6 +450,7 @@ export function createPaperAudio({
     }
     if (ctx && typeof ctx.close === 'function') ctx.close().catch(() => {});
     ctx = null;
+    duckGain = null;
   };
 
   return {
@@ -403,6 +462,10 @@ export function createPaperAudio({
     isSfxMuted: () => state.sfxMuted,
     setMusicMuted,
     isMusicMuted: () => state.musicMuted,
+    setLevel,
+    getLevel,
+    duckMusic,
+    setMusicActive: (active) => { state.musicActive = Boolean(active); },
     getMusicBus: () => (ctx && buses.music ? { ctx, bus: buses.music, buffers } : null),
     onStateChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
     setChannelVolume,

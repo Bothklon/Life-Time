@@ -7,7 +7,7 @@ const { drawModel, frame } = await import('../src/render/kit.js'); const { model
 const W = 1500, H = 1150, [c, g] = canvas(W, H, 1.5); c.style.width = W + 'px'; document.body.replaceChildren(c);
 let x = 20, y = 20, row = 0;
 const rots = new URLSearchParams(location.search).get('r') === 'all' ? [0, 1, 2, 3] : [0, 3];
-for (const m of MODELS) for (const r of rots) { const mo = model(m, m === 'bed' && r === 0 ? { sleeper: people.start[0].look } : m === 'plot' ? { stage: r ? 3 : 2, wet: r } : {}), f = frame(mo, r); if (x + f.w > W - 10) { x = 20; y += row + 6; row = 0; } g.save(); g.translate(x - f.x, y - f.y); drawModel(g, mo, r); g.restore(); x += f.w + 4; row = Math.max(row, f.h); }
+for (const m of MODELS) for (const r of rots) { const mo = model(m, m === 'bed' && r === 0 ? { sleeper: [people.start[0].look] } : m === 'plot' ? { stage: r ? 3 : 2, wet: r } : {}), f = frame(mo, r); if (x + f.w > W - 10) { x = 20; y += row + 6; row = 0; } g.save(); g.translate(x - f.x, y - f.y); drawModel(g, mo, r); g.restore(); x += f.w + 4; row = Math.max(row, f.h); }
 y += row + 80; x = 60;
 for (let i = 0; i < 12; i++) { g.save(); g.translate(x, y); drawDoll(g, { skin: i % 4, hairColor: i % 5, hair: i % 5, outfitColor: i % 6, outfit: i % 3 }); g.restore(); x += 62; }
 window.ready = true;

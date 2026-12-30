@@ -4,7 +4,7 @@ import { createQuality, TARGET_FPS } from './quality.js';
 
 const COVERED_GAP = 90; // ms between draws while a sheet hides the scene
 
-export async function createStage(host, { background = '#161b33', prefer = 'webgpu', onResize, onLost, isCovered = () => false, onQuality, savedQuality } = {}) {
+export async function createStage(host, { background = '#161b33', prefer = 'webgpu', onResize, onLost, onRestored, isCovered = () => false, onQuality, savedQuality } = {}) {
   const app = new Application();
   const deviceRes = Math.min(window.devicePixelRatio || 1, 2);
   await app.init({ preference: prefer, background, width: host.clientWidth || 390, height: host.clientHeight || 500, antialias: false, resolution: deviceRes, autoDensity: true });
@@ -22,7 +22,7 @@ export async function createStage(host, { background = '#161b33', prefer = 'webg
   };
   const quality = createQuality((level, save) => { resize(Math.min(deviceRes, level.resolution)); onQuality?.(level, save); }, savedQuality);
   const observer = new ResizeObserver(() => resize());
-  let lastDraw = 0, alive = true;
+  let lastDraw = 0, alive = true, ctxLost = false;
   app.ticker.remove(app.render, app);
   app.ticker.add(() => {
     const now = performance.now(), covered = isCovered();
@@ -31,15 +31,30 @@ export async function createStage(host, { background = '#161b33', prefer = 'webg
     lastDraw = now;
     app.render();
   }, undefined, UPDATE_PRIORITY.LOW);
-  const lost = () => { if (alive) { alive = false; app.ticker.stop(); onLost?.(); } };
+  const lost = (ev) => {
+    if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+    if (alive && !ctxLost) { ctxLost = true; app.ticker.stop(); onLost?.(); }
+  };
+  const restored = () => {
+    if (alive && ctxLost) { ctxLost = false; resize(Math.min(deviceRes, quality.level.resolution)); app.ticker.start(); onRestored?.(); }
+  };
   app.canvas.addEventListener('webglcontextlost', lost);
-  app.renderer.gpu?.device?.lost?.then(lost);
-  const vis = () => (document.hidden ? app.ticker.stop() : alive && app.ticker.start());
+  app.canvas.addEventListener('webglcontextrestored', restored);
+  app.renderer.gpu?.device?.lost?.then(() => lost());
+  const vis = () => (document.hidden ? app.ticker.stop() : alive && !ctxLost && app.ticker.start());
   document.addEventListener('visibilitychange', vis);
   return {
     app, quality, size,
     get kind() { return app.renderer.gpu ? 'webgpu' : 'webgl'; },
     start() { observer.observe(host); resize(Math.min(deviceRes, quality.level.resolution)); },
-    destroy() { alive = false; observer.disconnect(); document.removeEventListener('visibilitychange', vis); app.destroy(true, { children: true }); },
+    pause() { app.ticker.stop(); },
+    resume() { if (alive && !ctxLost && !document.hidden) app.ticker.start(); },
+    destroy() {
+      alive = false; observer.disconnect();
+      app.canvas.removeEventListener('webglcontextlost', lost);
+      app.canvas.removeEventListener('webglcontextrestored', restored);
+      document.removeEventListener('visibilitychange', vis);
+      app.destroy(true, { children: true });
+    },
   };
 }

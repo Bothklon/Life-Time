@@ -20,3 +20,6 @@ THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
 - vendor/pixi.min.mjs: PixiJS, MIT License (ดู vendor/pixi.LICENSE.txt)
 - assets/fonts: IBM Plex Sans Thai Looped และ Trirong, SIL Open Font License 1.1
   https://openfontlicense.org
+- assets/fonts/mali-thai.woff2, mali-latin.woff2: Mali, SIL Open Font License 1.1
+  Copyright 2018 The Mali Project Authors (https://github.com/cadsondemak/Mali)
+  ข้อความสัญญาฉบับเต็มอยู่ใน assets/fonts/Mali-OFL.txt

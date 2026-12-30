@@ -1,6 +1,6 @@
 {
   "name": "life-time",
-  "version": "0.8.17",
+  "version": "0.8.24",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -10,6 +10,7 @@
     "sim": "node tools/sim.mjs",
     "sim:career": "node tools/career-sim.mjs",
     "test:ui": "node tools/ui-check.mjs",
-    "pack": "node tools/pack-zip.mjs"
+    "pack": "node tools/pack-zip.mjs",
+    "test:zip": "node tools/check-zip.mjs"
   }
 }

@@ -5,6 +5,7 @@ import { byteLength, DEFAULT_MAX_SAVE_BYTES } from '../../core/storage.js';
 import { evaluate, hasReward, newGoals, sanitizeGoals, tick, track } from './goals.js';
 import { CAUSES, addStain, burned, chatBlocked, chatted, callEmergency, chatty, fireReport, grimSpares, grimTakes, isNpcId, neglected, newStaff, npcById, npcOf, pleadOdds, realTick, repoHere, REPO_LOCK, sanitizeStaff, sanitizeStains, schoolFailed, spreadFire, stainAt, stepNpcs, stepYard, wipeStain } from './callers.js';
 import { canInvite, guestBlocked, guestById, guestOffers, hasTag, installVisitor, insideGuests, instant, invite, isGuestId, movedHome, newLife, pruneMemoryTags, sanitizeLife, sanitizeTags, startParty, stepGuests, talked, upset, visiting } from './guests.js';
+import { freelanceKind } from './story.js';
 import { breakDuo, heard, lands, memoryBlocks, partnerSees, rebuffed, turnsDown } from './street.js';
 
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -294,7 +295,7 @@ const defaultRooms = data => Object.fromEntries((data.home.rooms || []).map(r =>
 const DOOR_KINDS = new Set(['door', 'archway', 'open']);
 const LEGACY_JOB = { bakery: 'military', cards: 'science', florist: 'business', library: 'medicine' };
 const TRAIT_JOB = { sunny: 'entertainment', maker: 'science', foodie: 'business', sleepy: 'medicine' };
-const DAY_KEYS = ['attendedDay', 'missedDay', 'offDay', 'sickLeaveDay', 'paidDayOff'];
+const DAY_KEYS = ['attendedDay', 'missedDay', 'offDay', 'sickLeaveDay', 'paidDayOff', 'quitDay', 'promotedDay'];
 const newJob = (id, level = 1, from = 1) => ({ id, level, xp: 0, from, streak: 0, top: 0, hopAt: 0 });
 const inWindow = (min, start, dur) => ((min - start + 1440) % 1440) < dur;
 
@@ -355,7 +356,7 @@ export function sanitize(data, raw) {
   const spec = lotSpec(data, s.lotId);
   s.services = { maid: Boolean(raw.services?.maid), gardener: Boolean(raw.services?.gardener) };
   s.npcs = []; s.staff = sanitizeStaff(raw.staff); s.stains = sanitizeStains(raw.stains, spec.cols, spec.rows, b.mess?.max); s.fireLoss = num(raw.fireLoss, 0, 0, 1e6);
-  for (const k of ['maidDay', 'gardenerDay', 'burglarDay', 'ghostDay', 'prankDay', 'clownDay', 'theftDay']) if (Number.isFinite(raw[k])) s[k] = Math.floor(num(raw[k], 0, 0, 1e6));
+  for (const k of SAVE_DAY_FIELDS) if (Number.isFinite(raw[k])) s[k] = Math.floor(num(raw[k], 0, 0, 1e6));
   s.cozyMode = raw.cozyMode !== undefined ? Boolean(raw.cozyMode) : true;
   s.classicJobMarket = Boolean(raw.classicJobMarket);
   s.partyDay = Math.floor(num(raw.partyDay, 0, 0, 1e6));
@@ -526,7 +527,7 @@ export function sanitize(data, raw) {
   s.goals = sanitizeGoals(data, raw.goals, idOf);
   return s;
 }
-const SAVE_DAY_FIELDS = ['maidDay', 'gardenerDay', 'burglarDay', 'ghostDay', 'prankDay', 'clownDay', 'theftDay'];
+const SAVE_DAY_FIELDS = ['maidDay', 'gardenerDay', 'burglarDay', 'ghostDay', 'prankDay', 'clownDay', 'theftDay', 'lotDay'];
 function serializeObject(o) {
   const c = { id: o.id, type: o.type, x: o.x, y: o.y, rot: o.rot, boughtDay: o.boughtDay };
   if (o.hostId != null) c.hostId = o.hostId;
@@ -656,7 +657,7 @@ export function toSave(s) {
   return out;
 }
 
-export function exportSaveData(state, appVersion = '0.8.17', town = null) {
+export function exportSaveData(state, appVersion = '0.8.22', town = null) {
   const payload = { v: VERSION, game: 'life-time', appVersion, exportedAt: new Date().toISOString(), data: toSave(state) };
   if (town && Array.isArray(town.families) && town.families.length > 1) {
     const parked = {};
@@ -1106,10 +1107,12 @@ export class Sim {
     const adultsLeft = this.s.people.filter(x => x.age !== 'child').length;
     if (this.s.cozyMode || adultsLeft <= 1) {
       const fee = cfg.rescueFee ?? 150;
-      this.s.money -= fee;
+      const paid = Math.min(Math.max(0, this.s.money), fee);
+      this.s.money -= paid;
+      if (this.s.money < 8 && (this.s.leftovers || 0) < 1) this.s.leftovers = 1;
       p.needs.hunger = 45; p.needs.energy = 45; p.crisisMin = 0; p.inCrisis = false;
       this.stop(p);
-      this.emit('rescue', { pid: p.id, name: p.name, fee });
+      this.emit('rescue', { pid: p.id, name: p.name, fee: paid, waived: paid < fee });
       return 'rescue';
     }
     if (this.s.npcs.some(n => n.role === 'grim')) return 'busy';
@@ -1238,7 +1241,7 @@ export class Sim {
     p.job.level++; p.job.xp = 0; p.job.streak = 0; p.job.top = 0; p.missedWork = 0;
     const r = this.jobRank(p.job.id, p.job.level), newCar = this.carTier(p.job.level) > car ? this.carpoolName(p) : null;
     if (r.bonus) this.earn(r.bonus, 'promotion');
-    this.stat('promoted');
+    this.stat('promoted'); p.promotedDay = this.s.day;
     this.emit('promoted', { pid: p.id, level: p.job.level, title: r.title, bonus: r.bonus, pay: r.pay, car: newCar, max: p.job.level >= w.maxLevel });
     return true;
   }
@@ -1319,7 +1322,7 @@ export class Sim {
     const jobId = p.job.id, title = this.jobTitle(p), level = p.job.level;
     if (p.cur?.action === 'work') this.stop(p);
     p.queue = p.queue.filter(q => q.action !== 'work');
-    p.job = null; p.missedWork = 0; p.workTone = 'normal'; p.hopOffer = null; p.paidDayOff = 0;
+    p.job = null; p.missedWork = 0; p.workTone = 'normal'; p.hopOffer = null; p.paidDayOff = 0; p.quitDay = this.s.day;
     this.emit('jobQuit', { pid: p.id, job: jobId, title, level });
     return { ok: true, job: jobId, title, level };
   }
@@ -1840,7 +1843,7 @@ export class Sim {
     const nextSpec = this.lotSpec(target.id);
     const built = presetLot(this.data, target.kind, nextSpec);
     this.s.lot = built.lot;
-    this.s.lotId = target.id;
+    this.s.lotId = target.id; this.s.lotDay = this.s.day;
     this.s.objects = built.objects.map(o => ({ ...o, boughtDay: this.s.day }));
     this.s.nextId = this.s.objects.length + 1;
     movedHome(this);
@@ -2365,7 +2368,11 @@ export class Sim {
         if (pay >= left && left > 0) this.emit('freelanceCap', { pid: p.id, cap: this.freelanceCap(p) });
         pay = Math.max(0, Math.min(pay, left)); p.freelance.earned += pay;
       }
-      if (pay > 0) this.earn(pay, c.action);
+      if (pay > 0) {
+        this.earn(pay, c.action);
+        const kind = freelanceKind(c.action);
+        if (kind && !p.job && p.age !== 'child') { if (p.quitDay) this.stat('wentFree'); this.emit('freelancePaid', { pid: p.id, kind, amount: Math.round(pay) }); }
+      }
     }
     if (c.action === 'cook') s.leftovers = Math.min(6, s.leftovers + 1);
     if (o && c.action === 'sow') Object.assign(o, { sown: true, grow: 0, wet: 0 });

@@ -397,6 +397,8 @@ function done(sim, g) {
 function watchVisit(sim, g, dt) {
   const s = sim.s, c = cfg(sim), n = g.needs, min = s.min, t = now(s);
   for (const need of sim.data.balance.needs) n[need.id] = clamp(n[need.id] - need.decay * c.decay * (g.cur?.action === 'sleep' ? 0.35 : need.id === 'energy' && (g.personality?.active ?? 5) <= 3 ? 1.35 : 1) * dt);
+  // a member of another family we play: counted once per visit, when really inside (or settled in the yard of a house without rooms)
+  if (!g.counted && String(g.vid).startsWith('pf_') && (sim.indoor(...cell(g)) || t - g.enteredAt >= 30)) { g.counted = true; sim.stat('familyVisits'); }
   if (n.hunger < 20) mark(sim, g, 'hungry');
   if (n.bladder < 15) mark(sim, g, 'bladder');
   if ((g.roomT += dt) >= c.roomEvery) {

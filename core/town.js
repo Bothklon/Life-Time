@@ -1,7 +1,7 @@
 // PaperCut Core: Shared-neighborhood rotational play store (per-household keys on top of core/slots.js).
 // Keeps each household well under the 500 KB per-slot cap while letting up to `maxFamilies` playable families
 // share the same neighborhood map, occupy distinct lots, visit each other, and switch cleanly with frozen inactive needs.
-import { createStorage, DEFAULT_MAX_SAVE_BYTES } from './storage.js';
+import { byteLength, createStorage, DEFAULT_MAX_SAVE_BYTES } from './storage.js';
 
 export const TOWN_MAX_FAMILIES = 4;
 
@@ -242,6 +242,21 @@ export function createTownStore({
     drop(townKey(slot));
   }
 
+  function totalBytes(slotCount = 4) {
+    let sum = 0;
+    for (let slot = 0; slot < slotCount; slot++) {
+      const mRaw = read(townKey(slot));
+      if (mRaw) sum += byteLength(mRaw);
+      const m = readManifest(slot);
+      if (!m) continue;
+      for (const f of m.families) {
+        const hRaw = read(houseKey(slot, f.id));
+        if (hRaw) sum += byteLength(hRaw);
+      }
+    }
+    return sum;
+  }
+
   return {
     maxFamilies,
     ensure,
@@ -256,5 +271,6 @@ export function createTownStore({
     exportBundle,
     importBundle,
     clearSlot,
+    totalBytes,
   };
 }

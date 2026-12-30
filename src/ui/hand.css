@@ -1,0 +1,29 @@
+/* Hand-made look: painted paper chips with a soft uneven cut edge (one 9-slice SVG), no beige card stack, no tape, no glow. */
+@font-face { font-family: Mali; font-weight: 600; font-display: swap; src: url(../../assets/fonts/mali-thai.woff2) format("woff2"); unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+@font-face { font-family: Mali; font-weight: 600; font-display: swap; src: url(../../assets/fonts/mali-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
+:root { --ink: #2b1d2e; --soft: #5b4a58; --paper: #fbf7ec; --cream: #f3d98b; --line: #8f7a68; --coral: #c23b2a; --teal: #1f6f6a; --navy: #24406e; --gold: #f2b632; --head: Mali, "Leelawadee UI", Thonburi, sans-serif; --grain: none; --lift: 0 0 #0000;
+  --edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84.6' height='55.4' viewBox='2.8 2.4 84.6 55.4'%3E%3Cpath d='M6 4.6C20 3 34 5 48 3.6S74 4.6 85 3.4C87.4 14 85.6 24 86.6 34S86 49 86.8 55.4C72 57.4 60 55.4 45 56.6S18 55.6 4 57C2.6 46 4.8 38 3.6 28S4.6 14 6 4.6Z' fill='none' stroke='%232b1d2e' stroke-opacity='.34' stroke-width='1.1' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+h1, h2, .boot-title, .milestone-body b { font-weight: 600; }
+button, .tag, .speed, #cam .pill, .milestone-card, .update-bar, .sv-card, .alert-pill { position: relative; border-radius: 3px 6px 4px 7px; box-shadow: 0 2px 0 #161b3340; }
+.tag::after, .goal::after, .sq::after, .speed::after, #cam .pill::after, #cam > button::after, .cam-right > button::after, .stack button::after, .queue button::after, .ttl-go::after, .ttl-two button::after, .main::after, .milestone-card::after, .sv-card::after, .acts button::after, .tabs button::after, .seg button::after, .head button::after
+{ content: ''; position: absolute; inset: 0; border: 9px solid transparent; border-image: var(--edge) 12 / 9px stretch; pointer-events: none; z-index: 2; }
+.goal { background-color: #f7cf62; } .speed { border-radius: 4px 7px 3px 6px; } .speed button { box-shadow: none; } .speed button[aria-pressed=true] { box-shadow: none; background: var(--gold); }
+.hud-sun { background: #bfe0e6; }
+.tag:first-child { background-color: #cfe6df; } .tag.cash { background-color: #fbf7ec; }
+.stack button:first-child { background-color: #f2a48c; } .stack button:last-child { background-color: #a9d3de; }
+.queue button.is-user { border-color: transparent; }
+.ttl-logo { background: none; box-shadow: none; transform: rotate(-2deg); padding: 0; margin-top: calc(20px + env(safe-area-inset-top)); } .ttl-logo::before { display: none; }
+.ttl-logo h1 { display: flex; justify-content: center; font-size: 47px; line-height: 1.35; letter-spacing: 0; color: var(--ink); }
+.ttl-logo h1 i { font-style: normal; display: block; padding: 0 8px; margin: 0 -1px; background: var(--c); color: var(--t, #fbf7ec); transform: translateY(var(--y)) rotate(var(--r)); clip-path: polygon(4% 3%, 97% 0, 100% 95%, 52% 100%, 0 96%); }
+.ttl-logo h1 i.sp { width: 12px; padding: 0; background: none; }
+.ttl-logo p { display: inline-block; margin-top: 7px; padding: 1px 14px; color: var(--ink); background: #fbf7ec; font-weight: 600; clip-path: polygon(1% 8%, 99% 0, 100% 92%, 0 100%); }
+.ttl-foot { background: #f7cf62; border-radius: 0; box-shadow: none; clip-path: polygon(0 -100px, 100% -100px, 100% 100%, 0 100%); }
+.ttl-foot::before { content: ''; position: absolute; left: 0; right: 0; top: -9px; height: 11px; background: #f7cf62; clip-path: polygon(0 55%, 9% 22%, 21% 48%, 36% 12%, 50% 42%, 63% 18%, 78% 50%, 90% 15%, 100% 40%, 100% 100%, 0 100%); }
+.ttl-foot .sub, .ttl-meta { color: #4b3a2c; }
+#tray { background: #fbf7ec; border-radius: 0; box-shadow: 0 -2px 0 var(--ink); }
+#cam .pill button::after { content: none; }
+.queue button.is-auto { border-color: transparent; }
+.tabs button, .seg button { border-radius: 3px 6px 4px 7px; }
+/* --lift must stay a real shadow: "none" inside a list voids the whole rule and hides which choice is on. */
+.foot { z-index: 3; } .wardrobe-stage { z-index: 4; } /* sticky bars cover the ink edges of buttons that scroll under them */
+.goal { padding-top: 6px; }

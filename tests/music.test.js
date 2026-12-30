@@ -129,3 +129,29 @@ test('split SFX and Music mute controls operate independently and persist cleanl
   audio.destroy();
   audio2.destroy();
 });
+
+test('home track is a valid slow loop and big moments duck only the music', () => {
+  const t = musicConfig.tracks.home;
+  assert.ok(t.bpm < musicConfig.tracks.build.bpm && t.gain <= musicConfig.tracks.build.gain, 'calmer than build');
+  for (const id of t.sequence) for (const n of t.patterns[id].notes) {
+    assert.ok(musicConfig.instruments[n.inst]);
+    assert.ok(n.startBeat >= 0 && n.startBeat < t.patterns[id].lengthBeats);
+  }
+  const { MockAudioContext, created } = makeMockAudioContext();
+  let clock = 0;
+  const audio = createPaperAudio({ config: sfxConfig, AudioContextCtor: MockAudioContext, now: () => (clock += 5000) });
+  audio.unlock();
+  const music = createPaperMusic({ config: musicConfig, audio, setTimer: () => 1, clearTimer: () => {}, random: () => 0.5 });
+  assert.equal(music.play('home'), true);
+  assert.equal(music.wantedTrack(), 'home');
+  const duck = created.gains[1].gain, calls = [];
+  duck.setTargetAtTime = (v, at) => calls.push([v, at]);
+  audio.play('paper_tap');
+  assert.equal(calls.length, 0, 'small sounds leave the music alone');
+  audio.play('promote_fanfare');
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0][0] < 0.5 && calls[1][0] === 1 && calls[1][1] >= 1 && calls[1][1] <= 2, 'dips, then swells back within 1-2 s');
+  audio.setMusicMuted(true);
+  assert.equal(audio.duckMusic(), false);
+  music.stop(); music.destroy(); audio.destroy();
+});

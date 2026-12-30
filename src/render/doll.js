@@ -1,12 +1,12 @@
 // The residents: small jointed paper dolls with layered mix-and-match clothes.
-import { bakeCanvas, cut, dot, line, mix, oval, path, round } from '../../core/paper.js';
+import { bakeCanvas, cut as paint, rng, dot, line, mix, oval, path, round } from '../../core/paper.js';
 import P from '../people-data.js';
 import { drawPaperCrown, drawPartySwim, drawRoyalTop } from './goal-art.js';
 
 const C = (l, L = P.looks) => ({
   skin: L.skin[l.skin] || L.skin[0],
   hair: L.hairColor[l.hairColor] || L.hairColor[0],
-  style: L.hair[l.hair] || L.hair[0],
+  style: l.npcRole === 'grim' ? 'buzz' : L.hair[l.hair] || L.hair[0],
   hat: L.hat[l.hat] || 'none',
   top: L.top[l.top] || 'tee',
   topColor: L.topColor[l.topColor] || L.topColor[0],
@@ -24,6 +24,28 @@ export const lookKey = l =>
   (l.swim ? '|swim' : '') +
   (l.partySwim ? '|ps' : '');
 
+// Solid cut paper: no outline, layers read by shadow, a few gouache flecks along the piece.
+function cut(g, s, color, { depth = 1.6, wash = 1 } = {}) {
+  const bare = P.looks.skin.includes(color);
+  const [x, y, w, h] = s.box, big = Math.min(w, h), k = g.getTransform().a;
+  g.save(); g.shadowColor = 'rgba(22,27,51,.5)'; g.shadowBlur = (depth ? depth * 1.1 : .7) * k; g.shadowOffsetX = (depth ? depth * .35 : .2) * k; g.shadowOffsetY = (depth ? depth * .8 : .45) * k;
+  g.fillStyle = color; g.fill(s.path); g.restore();
+  paint(g, s, color, { depth: 0, rim: 0, wash: bare ? .22 : wash * .55, grain: .5 });
+  if (big > 9 && !bare) { const r = rng((w * 31 + h * 17 + x * 7 + 999) | 0); g.save(); g.clip(s.path); g.lineCap = 'round';
+    for (let i = 0; i < w * h / 26; i++) { const a = x + r() * w, b = y + r() * h, L = 1.4 + r() * 2.6; g.globalAlpha = .3 + r() * .3; g.lineWidth = .3 + r() * .35; g.strokeStyle = mix(color, r() < .55 ? '#fff2d2' : '#2d2a58', .32); g.beginPath(); g.moveTo(a, b); g.lineTo(a + (a / 16) * L * .5, b + L); g.stroke(); }
+    g.restore(); }
+  g.save(); g.clip(s.path); g.translate(.3, .45); g.globalAlpha = .55; g.lineWidth = .6; g.strokeStyle = mix(color, '#fff8ee', .6); g.stroke(s.path); g.restore(); // lit paper edge, inside the shape
+}
+// Knife slits that open from the parting and follow the hair down.
+function slits(g, s, hair) {
+  const [x, y, w, h] = s.box; if (w < 13 || h < 13) return;
+  const dark = mix(hair, '#1d1838', .5), side = w < 18; g.save(); g.clip(s.path); g.fillStyle = dark; g.globalAlpha = .8;
+  const slit = (a, b, c, d, e, f, t) => { const p = new Path2D(`M${a} ${b}Q${c + t} ${d} ${e} ${f}Q${c - t} ${d} ${a} ${b}Z`); g.fill(p); };
+  if (side) for (const t of [.35, .62]) slit(x + w * t, y + h * .2, x + w * (t - .12), y + h * .55, x + w * t, y + h * .86, .8);
+  else { for (const [a, l] of [[-10.5, 9], [-7, 7], [-3.4, 5], [4, 5], [7.6, 7], [10.8, 9]]) slit(a * .55 + .8, -13.6, a, -11.5, a * 1.12, -13 + l, .75);
+    if (h > 25) for (const a of [-13.6, 13.6]) slit(a, 1, a * 1.04, 7, a * .98, y + h - 3, .75); }
+  g.restore();
+}
 const o = { depth: 1.6, rim: .85 }, f = { depth: 0, rim: .5 }, soft = { depth: .9, rim: .8 };
 
 function drawNpcHeadAccent(g, role, { back = false } = {}) {
@@ -50,7 +72,7 @@ function drawNpcHeadAccent(g, role, { back = false } = {}) {
       dot(g, 1.5, -13.5, 2.3, '#e6bf62');
     }
   } else if (role === 'grim') {
-    cut(g, path('M-14 6C-16 -20 16 -20 14 6Q0 11 -14 6Z', -16, -20, 32, 30), '#282540', o);
+    cut(g, path('M-15.8 7C-17.5 -21 17.5 -21 15.8 7Q0 13 -15.8 7Z', -16, -20, 32, 30), '#282540', o);
     if (!back) {
       cut(g, oval(0, 1, 9.2, 9.5), '#131120', f);
       dot(g, -3, 1.5, 1.7, '#f6c95f'); dot(g, 3.8, 1.5, 1.7, '#f6c95f');
@@ -167,7 +189,7 @@ function drawHat(g, { hat, topColor }, { back, asleep, swim }) {
     cut(g, oval(0, -21, 3.6, 3.4), cream, soft);
   } else if (hat === 'bucket') {
     cut(g, path('M-11.5 -9L-9.5 -19Q0 -21 9.5 -19L11.5 -9Z', -12, -21, 24, 12), accent, o);
-    cut(g, path('M-18 -4.5Q0 -13 18 -4.5Q9 -7.5 0 -7.5Q-9 -7.5 -18 -4.5Z', -18, -13, 36, 9), mix(accent, '#fff8ee', .1), o);
+    cut(g, path('M-18 -4.5Q-11 -12.5 0 -12.5Q11 -12.5 18 -4.5Q9 -7.5 0 -7.5Q-9 -7.5 -18 -4.5Z', -18, -13, 36, 9), mix(accent, '#fff8ee', .1), o);
     line(g, 'M-11 -9.5Q0 -11 11 -9.5', dark, 1.3, .65);
   } else if (hat === 'straw') {
     cut(g, oval(0, -9, 20.5, 5.4, -.04), '#e8c982', o);
@@ -238,132 +260,149 @@ function drawHat(g, { hat, topColor }, { back, asleep, swim }) {
 
 // ---------------- HAIRSTYLES (24 styles, front & back) ----------------
 // Head centred on 0,0, about 28 px tall. Looks slightly to the right.
-export function drawHead(g, look, { back = false, asleep = false } = {}) {
-  const c = C(look), { skin, hair, style, topColor } = c;
-  const hi = mix(hair, '#fff8ee', .16), lo = mix(hair, '#161b33', .18);
-  const H = (d, x, y, w, h, op = o, col = hair) => cut(g, path(d, x, y, w, h), col, op);
+export const DOLL_MOODS = ['normal', 'happy', 'sad', 'angry'];
+export const CHILD_PROPORTION = { bodyScale: .76, headScale: 1.18 };
+export function moodForDoll(p, moodScore = 60) {
+  if (!p) return 'normal';
+  const act = p.cur?.action;
+  if (p.inCrisis || p.poolTrapped || p.row || p.cur?.phase === 'fight' || act === 'fight' || act === 'argue') return 'angry';
+  if (moodScore < 32) return 'sad';
+  if (moodScore >= 72) return 'happy';
+  return 'normal';
+}
 
-  // Back hair layer
-  if (style === 'bob') H('M-15 -2C-16 -18 16 -18 15 -2L15.5 10Q0 15 -15.5 10Z', -16, -15, 32, 28);
-  else if (style === 'tail') H('M-9 -8C-24 -10 -23 8 -17 15C-15 8 -13 4 -8 2Z', -23, -10, 15, 25);
-  else if (style === 'bun') cut(g, oval(-3, -16, 7, 6.5), hair, o);
-  else if (style === 'curly') for (const [x, y, r] of [[-12, 0, 6], [12, 0, 6], [-11, -8, 7], [10, -9, 7], [0, -13, 8]]) cut(g, oval(x, y, r), hair, o);
-  else if (style === 'longStraight') H('M-15.5 -4C-16.5 -18 16.5 -18 15.5 -4L16.5 16.5Q8 18.5 0 17.5Q-8 18.5 -16.5 16.5Z', -17, -18, 34, 37);
-  else if (style === 'longWave') H('M-15 -4C-16.5 -18 16.5 -18 15 -4Q19 2 15.5 7Q19.5 12 14.5 16.8Q7 19 0 17Q-7 19 -14.5 16.8Q-19.5 12 -15.5 7Q-19 2 -15 -4Z', -19, -18, 38, 37);
-  else if (style === 'twinBuns') {
-    cut(g, oval(-13.5, -12, 6.4, 6.2), hair, o);
-    cut(g, oval(13.5, -12, 6.4, 6.2), hair, o);
-    dot(g, -10.5, -8.8, 1.8, topColor); dot(g, 10.5, -8.8, 1.8, topColor);
-  } else if (style === 'twinTails') {
-    H('M-11 -6C-22 -7 -23 9 -18 16.5C-14.5 11 -13 6 -10 2Z', -23, -7, 13, 24);
-    H('M11 -6C22 -7 23 9 18 16.5C14.5 11 13 6 10 2Z', 10, -7, 13, 24);
-    dot(g, -13, -5.5, 2.2, topColor); dot(g, 13, -5.5, 2.2, topColor);
-  } else if (style === 'sideBraid') {
-    H('M-14 -2C-15 -16 15 -16 14 -2L13 11Q0 14 -13 11Z', -15, -16, 30, 29);
-    const bx = back ? 8 : -11.5;
-    for (let i = 0; i < 4; i++) cut(g, oval(bx + (i % 2 ? 1.1 : -1.1), 4 + i * 3.4, 3.8, 2.7), i % 2 ? hi : hair, soft);
-    dot(g, bx, 16.2, 2.2, topColor);
-  } else if (style === 'twinBraids') {
-    H('M-14 -2C-15 -16 15 -16 14 -2L13 9Q0 12 -13 9Z', -15, -16, 30, 27);
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 4; i++) cut(g, oval(s * (12.8 + (i % 2 ? .9 : -.4)), 4 + i * 3.3, 3.3, 2.5), i % 2 ? hi : hair, soft);
-      dot(g, s * 13, 16, 2.1, topColor);
-    }
-  } else if (style === 'wolfCut') {
-    H('M-15 -3C-16 -18 16 -18 15 -3L18 4L14.5 7L17.5 13L11 14L7 17L0 14.5L-7 17L-11 14L-17.5 13L-14.5 7L-18 4Z', -18, -18, 36, 36);
-  } else if (style === 'himeCut') {
-    H('M-15.5 -4C-16.5 -18 16.5 -18 15.5 -4L16 17Q0 19 -16 17Z', -17, -18, 34, 37);
-  } else if (style === 'halfUp') {
-    H('M-15 -3C-16 -18 16 -18 15 -3L15.8 16.2Q0 18.5 -15.8 16.2Z', -16, -18, 32, 36);
-    cut(g, oval(0, -15.2, 6.2, 4.8), hair, o);
-  } else if (style === 'highBun') {
-    cut(g, oval(0, -17.5, 7.6, 6.8), hair, o);
-    cut(g, round(-5.5, -13, 11, 2.6, 1.3), topColor, f);
-  } else if (style === 'afro') {
-    for (const [x, y, r] of [[-14, -1, 7.5], [14, -1, 7.5], [-13, -10, 8.2], [13, -10, 8.2], [-6, -16, 8.2], [6, -16, 8.2], [0, -17, 8.8], [-11, 7, 6.2], [11, 7, 6.2]]) {
-      cut(g, oval(x, y, r), hair, o);
-    }
-  } else if (style === 'bowl') {
-    H('M-15 -1C-16 -18 16 -18 15 -1L15 5Q0 8 -15 5Z', -16, -18, 32, 26);
+// Three hand-drawn face shapes, three noses, three eye shapes: picked from the look so a person always keeps their face.
+const FACE = [
+  () => path('M-12 -3C-12 -14 12.5 -14 12.3 -3C12.6 5 9 12.6 1.6 13.6C-5.5 13.6 -11.6 7 -12 -3Z', -12, -12, 25, 26),
+  () => path('M-11.8 -3C-12 -14 12.3 -14 12.2 -3L11.6 5.5Q9 12.4 3.6 12.8L-3 12.6Q-10 11.4 -11.4 5Z', -12, -12, 25, 25),
+  () => path('M-12.2 -2C-12 -14 12.4 -14 12.5 -2C14 6 9 13 1 13C-8 13.2 -13.6 7 -12.2 -2Z', -13, -12, 27, 25)];
+const faceOf = l => ((l.skin ?? 0) * 5 + (l.hair ?? 0) * 7 + (l.topColor ?? 0) * 3 + (l.hairColor ?? 0)) >>> 0;
+const INKY = '#2b1d2e';
+function drawFace(g, look, skin, hair, mood, asleep) {
+  const n = faceOf(look), k = n % 3, blush = mix(skin, '#e8574f', .5), lip = '#8a2f3a', brow = mix(hair, INKY, .5);
+  g.save(); g.globalAlpha = mood === 'sad' ? .55 : 1; for (const a of [-7.4, 8.2]) dot(g, a, 6.2, 2.7, blush, mood === 'sad' ? .5 : .85, 2.5); g.restore(); // cheeks are two little paper discs
+  line(g, ['M1.8 4.4Q2.8 5.2 3.6 4.5', 'M2.8 3Q4 4.6 2.6 5', 'M2 4.8H3.4'][(n >> 1) % 3], mix(skin, '#7a2f22', .5), 1);
+  if (asleep) { line(g, 'M-6.6 2.4Q-4.2 5 -1.8 2.6M4.4 2.6Q6.8 5 9 2.2M-6 3.6l-1 .9M8.4 3.5l1 .9', INKY, 1.15); line(g, 'M1.6 9Q2.8 9.8 4 9', lip, 1.1); return; }
+  if (mood === 'happy') line(g, 'M-6.6 3.2Q-4.1 -.4 -1.6 3M4.4 3Q6.8 -.4 9.2 3', INKY, 1.45);
+  else { for (const a of [-4, 6.8]) { dot(g, a, 2.3, 1.45, INKY, 1, k === 1 ? 1.6 : 1.95); dot(g, a + .45, 1.5, .45, '#fff8ee'); }
+    if ((n >> 1) & 1) line(g, 'M-5.4 1.2L-6.8 .3M8.2 1L9.6 .1', INKY, .95); }
+  line(g, { happy: 'M-6.4 -2.4Q-4 -4 -1.8 -2.9M4.6 -3Q7 -4 9 -2.4', sad: 'M-6.8 -.9L-2 -3M5 -3L9.6 -.9', angry: 'M-7 -3L-1.4 -.5M4.4 -.5L9.8 -3' }[mood] || 'M-6.2 -2.1Q-4 -3 -2.2 -2.4M5 -2.5Q7 -3 8.8 -2.1', brow, mood === 'angry' ? 1.6 : 1.05);
+  if (mood === 'happy') { g.fillStyle = lip; g.fill(new Path2D('M-.6 7.6Q2.8 8.4 6 7.4Q5.4 11.6 2.8 11.6Q0 11.6 -.6 7.6Z')); dot(g, 2.8, 10.6, 1.4, '#f08a86', 1, .8); }
+  else line(g, { sad: 'M.8 10Q2.8 8 4.8 9.8', angry: 'M.6 9.6L5 8.8' }[mood] || 'M.8 8.4Q2.9 10.4 5 8.2', lip, 1.3);
+}
+// layer: 'back' = only the hair that hangs behind the body, 'front' = everything else, none = the whole head (icons, sleepers, back view).
+const BACK_HAIR = new Set(['bob', 'tail', 'bun', 'curly', 'longStraight', 'longWave', 'twinBuns', 'twinTails', 'sideBraid', 'twinBraids', 'wolfCut', 'himeCut', 'halfUp', 'highBun', 'afro', 'bowl']);
+export const hasBackHair = look => BACK_HAIR.has(C(look).style);
+// ---- hair: every style is one or two big sheets of cut paper. Absolute M/C/L/Z only, so the box comes from the numbers. ----
+const hairSheet = d => { const n = d.match(/-?\d*\.?\d+/g).map(Number), X = n.filter((_, i) => !(i & 1)), Y = n.filter((_, i) => i & 1), x = Math.min(...X), y = Math.min(...Y); return path(d, x, y, Math.max(...X) - x, Math.max(...Y) - y); };
+const mirrored = d => { let i = 0; return d.replace(/-?\d*\.?\d+/g, v => (i++ & 1 ? v : String(-v))).replace(/([MCL ])--/g, '$1'); };
+const curls = (cx, cy, rx, ry, n, out) => { // scalloped cloud of curls
+  const at = (i, k = 1) => { const t = i / n * Math.PI * 2 - Math.PI / 2; return [(cx + Math.cos(t) * rx * k).toFixed(2), (cy + Math.sin(t) * ry * k).toFixed(2)].join(' '); };
+  let d = 'M' + at(0); for (let i = 0; i < n; i++) d += `C${at(i + .08, out)} ${at(i + .92, out)} ${at(i + 1)}`; return d + 'Z'; };
+const TAIL = 'M-9 -8C-18 -15 -26 -7 -23.5 3C-22 9 -26 13 -23.5 18C-17 18 -12.5 11 -14 4C-14.5 0 -12.5 -3 -9 -3.5Z';
+const CAP = 'M-14 -3C-16.5 -19 16.5 -19 14 -3C14.5 3 12 8.5 8 11C3 12.5 -3 12.5 -8 11C-12 8.5 -14.5 3 -14 -3Z';
+const HAIR_BACK = {
+  bob: 'M-14 -4C-17 -19 17 -19 15 -4C16.5 2 18.5 8 16.5 13C13 15.5 10 13.5 7 14.5C2 16 -3 14 -7 15C-11 15.5 -14 14.5 -17 12.5C-18 7 -16 2 -14 -4Z',
+  curly: curls(0, -1.5, 16, 15.5, 12, 1.24),
+  longStraight: 'M-14.5 -4C-17.5 -19 17.5 -19 15 -4C16 4 17.5 12 17 18.5C13 19.5 10 18 6 19C1 20 -4 18 -8 19.3C-12 19.8 -14.5 18.5 -17.5 18.8C-18 11 -15.5 4 -14.5 -4Z',
+  longWave: 'M-14.5 -4C-18 -19.5 18 -19.5 15 -4C15.5 0 20.5 2 18.5 7C17 10.5 21.5 13 18.5 18C14 20.5 11 16.5 6 18.8C1 20.8 -3 17 -8 19.3C-13 21 -19 19 -19 15C-19.3 12 -16.5 10 -18.5 6.5C-20 2.5 -15.5 0 -14.5 -4Z',
+  sideBraid: 'M-14 -3C-16.5 -18 16.5 -18 14.5 -3C15 3 14.5 8 12 11C4 14 -6 13.5 -12 11C-14.5 8 -14.5 3 -14 -3Z',
+  twinBraids: 'M-14 -3C-16.5 -18 16.5 -18 14 -3C15 3 14 7 12 9.5C4 12 -4 12 -12 9.5C-14 7 -15 3 -14 -3Z',
+  wolfCut: 'M-14.5 -4C-18 -19 18 -19 15 -4C16 0 19.5 1.5 21 4.5C18.5 5.5 17.5 5.5 16.8 5C17.5 9.5 20.5 12 21 16C17 16.5 14 14 12.5 13C12.5 16 11 18.5 9 19.5C6 18 4 15.5 0 15.5C-4 15.5 -6 18 -9 19.5C-11 18 -12.5 16 -12.5 13C-14.5 15 -17 16.5 -21 16C-20.5 12 -17.5 9.5 -16.8 5C-18 5.5 -19.5 5.3 -21 4.5C-19 2 -15.5 0 -14.5 -4Z',
+  himeCut: 'M-15 -4C-18 -19.5 18 -19.5 15.5 -4C16.5 4 17 12 16.8 18.8C6 20 -6 20 -16.8 18.8C-17 12 -16.5 4 -15 -4Z',
+  halfUp: 'M-15 -3C-17 -19 17 -19 15.5 -3C16 5 21 9 19.5 16C14 19.5 9 15.5 4 18C-2 20.5 -9 16 -14 19C-19 19 -21 13 -18 8C-16 4 -15 1 -15 -3Z',
+  afro: curls(0, -4.5, 20.5, 18.5, 14, 1.2),
+  bowl: 'M-15 -1C-17 -19 17 -19 15 -1C15.5 3 14 5.5 12 6.5C5 8.5 -5 8.5 -12 6.5C-14 5.5 -15.5 3 -15 -1Z',
+};
+const HAIR_FRONT = {
+  short: 'M-14 2.5C-17 -9 -12 -19 -1 -18.5C2 -21 5 -20.5 5.5 -18.2C13 -17 16 -9 13.8 2C13 -1.5 12.4 -4 11 -6.2C8 -5 5.5 -6 3.5 -8.5C0 -5 -6 -4 -10.5 -5.5C-12.5 -3 -13.2 -.5 -14 2.5Z',
+  bob: 'M-14.8 8C-17.5 -3 -16 -18.5 0 -18.5C16 -18.5 17.5 -3 15 8C13.8 5 13 0 12.2 -4.2C8 -5.8 4 -4.2 .5 -5.2C-4 -3.8 -8 -5.6 -11.6 -4C-12.4 0 -13.2 4.5 -14.8 8Z',
+  bun: 'M-13.6 2.5C-16 -10 -10 -18 1 -17.8C12 -17.5 16 -8 13.6 3C12.6 -2 10.5 -6.5 6 -10C1 -7 -7 -5.5 -11 -3.5C-12.4 -1.5 -13 .5 -13.6 2.5Z',
+  curly: 'M-14.5 1C-17.5 -3 -15.5 -7 -15 -8C-16 -14 -11 -17 -8.5 -16.5C-6 -20.5 1 -20.5 3 -18C7 -20 12.5 -17 12.5 -13C16.5 -11 16.5 -5 14.5 -3.5C15.5 -1 14.5 1.5 13.5 2C11 1 10.5 -2 11 -4C8.5 -3 6 -4 5.5 -6.5C3 -3.5 -1 -4 -2 -6.5C-4 -3.2 -8 -3.5 -9 -5.5C-10.5 -3 -12 .5 -14.5 1Z',
+  tail: 'M-13.6 1C-15.5 -11 -9 -18.3 2 -17.8C12.5 -17 15.8 -8 13.8 4C12.6 -1 11 -5 8 -8.5C3 -4.5 -6 -4 -13.6 1Z',
+  longStraight: 'M-14.8 9C-17.5 -8 -12 -18.8 0 -18.5C12.5 -18.8 17.8 -8 15 9.5C14 3 12.5 -3 9 -7.5C7 -9.5 4 -10.5 2.5 -11C-1 -7.5 -8 -5.5 -11 -2.5C-12.8 1 -13.8 5 -14.8 9Z',
+  longWave: 'M-15 10C-18.5 5 -14.5 1 -15.5 -3C-17 -14 -9 -19 1 -18.5C12 -19 18 -11 15.5 -2.5C14.5 1 18 5 15 10.5C13 7 13.8 2 12 -2C10.5 -5.5 7 -8 3.5 -10C0 -5.5 -8 -5.5 -11.3 -2C-12.8 2 -12.5 6.5 -15 10Z',
+  twinBuns: 'M-13.8 3C-16.5 -10 -10 -18 0 -17.6C10 -18 16.5 -10 13.8 3C13 -3 9 -7 1 -11.5C-7 -7.5 -12.5 -3 -13.8 3Z',
+  twinTails: 'M-13.8 2C-16 -11 -10 -18.2 0 -17.8C10 -18.2 16 -11 13.8 2C12.5 -1.5 11 -4 9 -5.5C6 -3.8 3 -4.5 1 -6.5C-1.5 -4 -6 -3.8 -9 -5.5C-11 -4 -12.8 -1 -13.8 2Z',
+  sideBraid: 'M-14.5 6C-17.5 -8 -11 -18.5 2 -18C13 -17.5 16.5 -8 13.8 3C12.5 -3 10.5 -7 7.5 -10C2 -5 -8 -4.5 -11.5 -1C-12.5 1.5 -13.2 4 -14.5 6Z',
+  twinBraids: 'M-14.2 5C-17 -9 -10 -18.2 0 -17.8C10 -18.2 17 -9 14.2 5C13.4 0 12 -4 9 -6.5C6 -7.5 3 -9 1 -11.5C-1 -8.5 -5 -7 -8.5 -6C-12 -3.5 -13.4 0 -14.2 5Z',
+  pixie: 'M-14 4C-16.5 -8 -12 -18.5 0 -18.2C4 -20.5 7 -19 7.5 -17.5C14.5 -15 16.5 -6 14 3C13 1 12.5 -2.5 12 -5C7 -3.5 2 -3.8 -2 -8C-4 -4.5 -8 -3 -11 -4C-11 -1 -12 2 -14 4Z',
+  wolfCut: 'M-15.5 6C-17.5 -8 -12 -19 0 -18.5C12 -19 17.5 -8 15.5 6C13 3 12.5 -1 12 -4C10.5 -2.8 9 -2.5 7.5 -2.8C7 -4.5 6.5 -6 6 -7.5C4 -4.5 1.5 -3 -1 -2.8C-1 -4.5 -1.5 -6.5 -2 -8C-4 -4.5 -7 -2.8 -9.5 -2.8C-10 -3.5 -10.5 -4.5 -11 -5.5C-12 -1 -13 3 -15.5 6Z',
+  himeCut: 'M-15.2 9.5C-17.8 -6 -14 -18.8 0 -18.5C14 -18.8 17.8 -6 15.2 9.5L11.4 9C11.4 4 11.4 0 11 -4.3C4 -5 -4 -5 -10.4 -4.3C-10.8 0 -10.8 4 -10.8 9Z',
+  halfUp: 'M-14.5 4C-16.5 -18 16.5 -18 14.8 5C13.5 -2 10 -6 5 -9.5C1 -4 -9 -3 -14.5 4Z',
+  highBun: 'M-13.5 2C-15.5 -10 -9 -17.5 0 -17.3C9 -17.5 15.5 -10 13.6 2C12.5 -4 8 -9.5 1 -10.5C-6 -9.5 -11.5 -5 -13.5 2Z',
+  afro: 'M-13.5 -1C-15.5 -5 -14.5 -12 -9 -14C-5 -18 5 -18 9 -14C14.5 -12 15.5 -5 13.5 -1C12 -1.5 11 -3.5 11 -5C9 -4.5 7.5 -5.5 7 -7C5 -6 3 -6.5 2 -8C0 -6.5 -2.5 -6.5 -4 -7.5C-5.5 -5.5 -8 -5 -9.5 -6C-10.5 -4 -12 -2 -13.5 -1Z',
+  pompadour: 'M-13 1C-15 -8 -15 -17 -8 -21C0 -25.5 12 -24 15.5 -17C17.5 -12.5 15.5 -5 13.2 1C12.5 -3 11.5 -6 9.5 -8.5C4 -11 -4 -10 -9.5 -7C-11.5 -5 -12.5 -2 -13 1Z',
+  spiky: 'M-13.5 1C-15 -2 -17 -4.5 -19 -6C-17 -7.5 -15.5 -8 -14.5 -8.5C-15.5 -11.5 -16 -14 -15.8 -16.5C-13 -16 -11 -15 -9.5 -14C-8.5 -17.5 -7 -20.5 -4.5 -22.5C-3 -20.5 -1.5 -18.5 -.5 -16.5C2 -19.5 5 -21.5 8.5 -22.5C8.5 -19.5 8.5 -17 8.5 -15C11.5 -16 14.5 -16.5 17 -16C16 -13.5 14.8 -11 14 -9C15.8 -8.5 17.5 -7.5 19 -6C16.5 -4.5 14.5 -2 13.5 1C12.5 -2 11 -4.5 9 -6C6.5 -4.5 4.5 -5 2.5 -7C-1 -4.5 -4 -4.5 -6 -6.5C-9 -5 -11.5 -2.5 -13.5 1Z',
+  undercut: 'M-12 -6C-13.5 -14 -7 -20 3 -20.5C12 -21 18 -14.5 15.5 -6.5C14.5 -4 13.5 -3 12.5 -2.5C12.5 -6 9.5 -8.5 6 -8.5C0 -8 -6 -5 -12 -6Z',
+  curtain: 'M-14.5 3C-18 -10 -11 -20 -2 -17.5C2 -21.5 13 -19 14.5 -11C17 -7 15.5 0 14 3.5C12.5 -2 9 -5 3 -8.5C1 -5 -9 -4 -14.5 3Z',
+  bowl: 'M-15.8 1.5C-18 -9 -12 -19.5 0 -19.5C12 -19.5 18 -9 15.8 1.5C14.5 2.5 13.5 1.5 12.8 -1.5C8 -4 -8 -4 -12.5 -1.5C-13.5 1.5 -14.5 2.5 -15.8 1.5Z',
+  slickBack: 'M-13.2 1C-16 -9 -11 -18.5 0 -18.8C11 -18.5 16 -9 13.4 1C13 -3 11.5 -6.5 8.5 -9C3 -11.5 -3 -11.5 -8.5 -9C-11.5 -6.5 -12.5 -3 -13.2 1Z',
+};
+export function drawHead(g, look, { back = false, asleep = false, mood = 'normal', layer = '', bust = false } = {}) { // bust: a small round picture, so braids end inside it
+  const c = C(look), { skin, hair, style, topColor } = c;
+  const hi = mix(hair, '#fff8ee', .16), lo = mix(hair, '#161b33', .18), lo2 = mix(hair, '#1d1838', .5);
+  const H = (d, op = o, col = hair) => { const q = hairSheet(d); cut(g, q, col, op); if (style !== 'buzz') slits(g, q, col); };
+  const swirl = (x, y, r) => line(g, `M${x - r} ${y + r * .3}C${x - r} ${y - r} ${x + r} ${y - r} ${x + r * .8} ${y + r * .2}C${x + r * .5} ${y + r} ${x - r * .5} ${y + r * .8} ${x - r * .3} ${y}`, lo, .9, .8);
+  const bun = (x, y, rx, ry) => { cut(g, oval(x, y, rx, ry), hair, o); swirl(x, y, rx * .55); };
+  const braid = (x, bend, y = 1, len = (bust ? 9.4 : 22) - y) => { // one tapered plait: a single paper strip, then the strands crossing over it as knife cuts
+    const w = 4.3, X = t => x + bend * Math.sin(t * 2.6) * 1.3, W = t => w * (1 - t * .38), n = Math.round(len / 4.2), R = [], L = [];
+    for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, tm = t0 + .55 / n, y1 = y + len * t1, ym = y + len * tm;
+      R.push(`C${X(t0) + W(t0) * 1.02} ${ym - 1.6} ${X(tm) + W(tm) * 1.2} ${ym + .8} ${X(t1) + W(t1) * .74} ${y1}`);
+      L.unshift(`C${X(tm) - W(tm) * 1.2} ${ym + .8} ${X(t0) - W(t0) * 1.02} ${ym - 1.6} ${X(t0) - W(t0) * .74} ${y + len * t0}`); }
+    const ex = X(1), ey = y + len;
+    cut(g, path(`M${ex - 1.6} ${ey}C${ex - 3.6} ${ey + 3} ${ex - 2.4} ${ey + 5} ${ex + .4 * bend} ${ey + 7}C${ex + 2.6} ${ey + 5} ${ex + 3.4} ${ey + 3} ${ex + 1.6} ${ey}Z`, ex - 3.4, ey, 6.8, 7), hair, soft);
+    cut(g, path(`M${X(0) - w * .74} ${y}C${X(0) - w * .7} ${y - 4.4} ${X(0) + w * .7} ${y - 4.4} ${X(0) + w * .74} ${y}${R.join('')}L${X(1) - W(1) * .74} ${ey}${L.join('')}Z`, x - w - 1, y - 3.4, w * 2 + 2, len + 3.4), hair, soft);
+    for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, q = i & 1 ? -1 : 1, a = W(t0), y0 = y + len * t0, y1 = y + len * t1; // each strand sweeps from one edge past the middle
+      line(g, `M${X(t0) + q * a * .8} ${y0 + .3}C${X(t0) + q * a * .5} ${y0 + 2.4} ${X(t1)} ${y1 - 1.4} ${X(t1) - q * a * .35} ${y1 + .7}`, lo2, 1, .75);
+      line(g, `M${X(t0) - q * a * .72} ${y0 + 1.2}Q${X(t0) - q * a * .5} ${y0 + 2.6} ${X(t0) - q * a * .02} ${y0 + 2.9}`, lo2, .8, .6); }
+    cut(g, round(ex - 2.6, ey - 1.2, 5.2, 2.6, 1.2), topColor, f); };
+  const curl = pts => { for (const [x, y, r] of pts) line(g, `M${x - r} ${y}C${x - r} ${y - r * 1.3} ${x + r} ${y - r * 1.3} ${x + r} ${y}C${x + r} ${y + r * .8} ${x} ${y + r * .8} ${x} ${y}`, lo, .8, .7); };
+
+  if (back) { // from behind the skull goes first, so the hair lies over it in one sheet; braids come out from under that sheet
+    if (style === 'sideBraid') braid(9, 1, 8); else if (style === 'twinBraids') { braid(-13.6, -1); braid(13.6, 1); }
+    cut(g, oval(0, 1, 12.5, 12), style === 'buzz' ? mix(skin, hair, .78) : style === 'undercut' ? mix(skin, mix(hair, '#6b3f2a', .5), .42) : skin, o);
+    if (style === 'undercut') H('M-13 -3C-14.5 -20.5 14.5 -20.5 13 -3C6 -.5 -6 -.5 -13 -3Z');
+    else if (style !== 'buzz' && style !== 'bowl' && !['bob', 'longStraight', 'longWave', 'himeCut', 'wolfCut', 'halfUp', 'curly', 'afro'].includes(style)) H(style === 'spiky' || style === 'pompadour' ? HAIR_FRONT[style].split(style === 'spiky' ? 'C12.5 -2 11' : 'C12.5 -3 11.5')[0] + 'C13.5 6 11 9.5 8 11C3 12.5 -3 12.5 -8 11C-11 9.5 -13.5 6 -13 1Z' : CAP);
   }
 
-  // Ears & head oval
-  if (!back) { cut(g, oval(-12, 2, 2.8, 3.4), skin, f); cut(g, oval(12, 2, 2.8, 3.4), skin, f); }
-  cut(g, oval(0, 1, 12.5, 12), back ? (style === 'buzz' ? mix(skin, hair, .78) : style === 'undercut' ? mix(skin, hair, .65) : hair) : skin, o);
+  // Back hair layer
+  if (layer !== 'front') {
+    if (HAIR_BACK[style]) H(HAIR_BACK[style]);
+    if (style === 'tail') { if (back) { H('M-3.5 -9C-10 -2 -5 7 -8 17.5C-1 19.5 6 16 6 8C6.5 1 5.5 -5 3.5 -9Z'); cut(g, round(-4, -10.5, 8, 3, 1.3), topColor, f); } else { H(TAIL); cut(g, round(-14.5, -10, 3.4, 7, 1.4), topColor, f); } }
+    else if (style === 'bun') bun(back ? 0 : -3.5, back ? -13 : -18.5, 7.8, 6.8);
+    else if (style === 'curly') curl([[-13, -7, 2], [13, -7, 2], [-14, 5, 2], [14, 5, 2], ...(back ? [[-5, -8, 2.2], [5, -6, 2.2], [-6, 3, 2.2], [4, 6, 2.2]] : [])]);
+    else if (style === 'twinBuns') { bun(-12.8, -14.5, 7, 6.6); bun(12.8, -14.5, 7, 6.6); dot(g, -9.6, -10, 1.9, topColor); dot(g, 9.6, -10, 1.9, topColor); }
+    else if (style === 'twinTails') { H(TAIL); H(mirrored(TAIL)); for (const q of [-1, 1]) cut(g, round(q * 12.6 - 1.7, -9.5, 3.4, 6.4, 1.4), topColor, f); }
+    else if (style === 'sideBraid' && !back) braid(-14.5, -1);
+    else if (style === 'twinBraids' && !back) { braid(-14.5, -1); braid(14.5, 1); }
+    else if (style === 'halfUp') { bun(0, back ? -11 : -15.6, 6.2, 4.8); if (back) cut(g, round(-3.6, -7, 7.2, 2.4, 1.1), topColor, f); }
+    else if (style === 'highBun') { bun(0, -19.5, 7.8, 6.6); cut(g, round(-5.5, -14.6, 11, 2.8, 1.3), topColor, f); }
+    else if (style === 'afro') curl([[-17, -8, 2.2], [17, -8, 2.2], [-10, -18, 2.2], [9, -18, 2.2], [-15, 5, 2.2], [15, 5, 2.2], ...(back ? [[-6, -8, 2.4], [6, -7, 2.4], [-5, 3, 2.4], [6, 4, 2.4], [0, -13, 2.4]] : [])]);
+  }
+  if (layer === 'back') return;
 
   if (back) {
-    if (style === 'bun') cut(g, oval(0, -13, 7, 6), hi, o);
-    if (style === 'highBun') cut(g, oval(0, -17, 7.4, 6.4), hi, o);
-    if (style === 'halfUp') {
-      cut(g, oval(0, -6.5, 5.4, 3.8), hi, soft);
-      cut(g, oval(0, -6.5, 2.5, 1.8), topColor, f);
-    }
-    if (style === 'undercut') H('M-12.5 -1C-13.5 -16 13.5 -16 12.5 -1Q0 -3 -12.5 -1Z', -14, -16, 28, 16, soft);
-    else if (style === 'pompadour') H('M-12 -2C-13 -20 13 -20 12 -2Q0 -5 -12 -2Z', -13, -20, 26, 18, soft);
-    else if (style === 'spiky') H('M-13 0L-15 -8L-10 -11L-11 -18L-3 -14L2 -20L6 -13L13 -16L11 -8L15 -4L12 2Q0 -1 -13 0Z', -15, -20, 30, 22, soft);
-    else if (style === 'pixie') H('M-13 0C-14 -16 14 -16 13 0L11 8Q0 10 -11 8Z', -14, -16, 28, 26, soft);
-    if (style !== 'buzz') line(g, 'M-7 -4Q-5 5 -7 10M0 -7V11M7 -4Q5 5 7 10', '#fff8ee', 1, .2);
     drawHat(g, c, { back, asleep, swim: look.swim });
     drawNpcHeadAccent(g, look.npcRole, { back });
     return;
   }
 
+  // Ears & head
+  cut(g, oval(-12, 2, 2.8, 3.4), skin, f); cut(g, oval(12, 2, 2.8, 3.4), skin, f);
+  cut(g, FACE[faceOf(look) % FACE.length](), skin, o);
+
   // Front hair / bangs
-  if (style === 'curly') H('M-13 -1C-13 -17 13 -17 13 -1Q10 -8 5 -6Q1 -4 -2 -6Q-8 -7 -13 -1Z', -15, -15, 30, 19, soft);
-  else if (style === 'short') H('M-13 0C-15 -18 15 -18 13 0Q12 -6 9 -7Q0 -3 -6 -8Q-11 -6 -13 0Z', -15, -15, 30, 19, soft);
-  else if (style === 'bob') H('M-14 4C-16 -18 16 -18 14 4Q12 -5 10 -5H-9Q-12 -3 -14 4Z', -15, -15, 30, 19, soft);
-  else if (style === 'longStraight') H('M-14 5C-15 -18 15 -18 14 5Q11 -3 8 -7Q1 -5 -1 -9Q-7 -4 -11 -2Q-12.5 1 -14 5Z', -15, -18, 30, 23, soft);
-  else if (style === 'longWave') {
-    H('M-14 6C-15 -18 15 -18 14 6Q11 -1 9 -6Q2 -3 -3 -8Q-8 -4 -11 -1Q-12 2 -14 6Z', -15, -18, 30, 24, soft);
-    line(g, 'M-13.5 5Q-15.5 9 -13 13M13.5 5Q15.5 9 13 13', hi, 1.1, .45);
-  } else if (style === 'twinBuns' || style === 'twinTails' || style === 'halfUp') {
-    H('M-13.5 1C-15 -17 15 -17 13.5 1Q10 -5 6 -6H-6Q-10 -5 -13.5 1Z', -15, -17, 30, 18, soft);
-    line(g, 'M-4 -9V-5.5M4 -9V-5.5', lo, .9, .35);
-  } else if (style === 'sideBraid' || style === 'twinBraids') {
-    H('M-13.5 2C-15 -17 15 -17 13.5 2Q10 -6 2 -8Q-6 -5 -10 -4Q-12 -2 -13.5 2Z', -15, -17, 30, 19, soft);
-  } else if (style === 'pixie') {
-    H('M-13.2 0C-14 -17 14.5 -17 13.5 -2Q10 -7 4 -5Q-3 -2 -9 -6Q-12 -4 -13.2 0Z', -14, -17, 29, 17, soft);
-    H('M-12 -3L-9.5 3L-8 -3Z', -12, -3, 4, 6, f);
-  } else if (style === 'wolfCut') {
-    H('M-14 4C-15 -18 15 -18 14 4L11 -4L6 -1L2 -6L-3 -1L-8 -5L-11 -1Z', -15, -18, 30, 22, soft);
-  } else if (style === 'himeCut') {
-    H('M-14.5 1C-16 -18 16 -18 14.5 1V-4.5H-14.5Z', -16, -18, 32, 19, soft);
-    cut(g, round(-14.2, -5.5, 4.4, 15.2, 1.2), hair, soft);
-    cut(g, round(9.8, -5.5, 4.4, 15.2, 1.2), hair, soft);
-  } else if (style === 'highBun') {
-    H('M-13 1C-15 -17 15 -17 13 1Q10 -7 3 -9Q-5 -4 -10 -5Q-12 -3 -13 1Z', -15, -17, 30, 18, soft);
-    line(g, 'M-11.5 1Q-13 6 -10.5 9M11.5 1Q13 5 11 8', hair, 1.6);
-  } else if (style === 'afro') {
-    H('M-12.5 -2C-12 -15 12 -15 12.5 -2Q8 -8 4 -6Q0 -9 -4 -6Q-8 -8 -12.5 -2Z', -13, -15, 26, 14, soft);
-  } else if (style === 'pompadour') {
-    H('M-12.5 -1C-13 -14 -8 -23 3 -22C13 -21 16 -12 13 -1Q10 -8 4 -8Q-5 -8 -12.5 -1Z', -13, -23, 29, 22, o);
-    line(g, 'M-6 -15Q2 -19 9 -14', hi, 1.3, .55);
-  } else if (style === 'spiky') {
-    H('M-13 0L-15 -9L-9 -10L-10 -20L-2 -14L3 -22L7 -13L14 -18L11 -8L16 -6L12 0Q7 -6 1 -5Q-6 -7 -13 0Z', -16, -22, 32, 22, o);
-  } else if (style === 'undercut') {
-    H('M-12 -3C-11 -18 12 -19 14 -5Q9 -10 1 -7Q-7 -4 -12 -3Z', -12, -19, 26, 16, o);
-    line(g, 'M-8 -11Q1 -14 9 -10', hi, 1.2, .45);
-  } else if (style === 'curtain') {
-    H('M-14 3C-15 -18 15 -18 14 3Q11 -3 7 -5Q3 -7 1 -10Q-1 -7 -5 -5Q-10 -3 -14 3Z', -15, -18, 30, 21, soft);
-  } else if (style === 'bowl') {
-    H('M-14.5 0C-15.5 -18 15.5 -18 14.5 0Q0 -3.5 -14.5 0Z', -16, -18, 32, 18, soft);
-  } else if (style === 'slickBack') {
-    H('M-13 -2C-14 -18 14 -18 13 -2Q9 -9 0 -9.5Q-9 -9 -13 -2Z', -14, -18, 28, 16, soft);
-    line(g, 'M-7 -12Q0 -14.5 7 -12M-5 -9.5Q0 -11.5 5 -9.5', hi, 1, .5);
-  } else if (style === 'buzz') {
-    H('M-12.2 -3C-12.5 -14 12.5 -14 12.2 -3Q0 -8.5 -12.2 -3Z', -13, -14, 26, 12, { depth: 0, rim: .5 }, mix(hair, skin, .22));
-  } else {
-    H('M-13 1C-15 -17 15 -17 13 1Q11 -7 3 -9Q-5 -4 -10 -5Q-12 -3 -13 1Z', -15, -15, 30, 19, soft);
+  if (style === 'buzz') cut(g, path('M-12.2 -3C-12.5 -14 12.5 -14 12.2 -3Q0 -8.5 -12.2 -3Z', -13, -14, 26, 12), mix(hair, skin, .22), { depth: 0 });
+  else {
+    if (style === 'undercut') cut(g, path('M-12.6 1C-14.5 -15.5 14.5 -15.5 12.8 1C12 -3 10.5 -6.500 8 -8H-8C-10.5 -6 -12 -3 -12.6 1Z', -14, -15, 28, 16), mix(mix(hair, '#6b3f2a', .5), skin, .5), { depth: 0 });
+    H(HAIR_FRONT[style] || HAIR_FRONT.short, soft);
+    if (style === 'curly' || style === 'afro') curl([[-8, -11, 2], [0, -13, 2.2], [8, -11, 2]]);
+    if (style === 'bun' || style === 'highBun') line(g, 'M-12.6 1C-14.5 5 -13.500 8 -12 10M12.800 1C14.200 4 13.500 7 12.500 8.500', hair, 1.3);
+    if (style === 'slickBack' || style === 'pompadour') line(g, style === 'pompadour' ? 'M-7 -15C0 -20 8 -19 12 -14M-9 -11C-2 -15 6 -14.500 11 -10' : 'M-8 -12C-3 -15.500 3 -15.500 8 -12M-5 -14.500C-2 -16.500 2 -16.500 5 -14.500', hi, 1, .6);
   }
 
-  // Face
-  if (asleep) line(g, 'M-5 3q2 2 4 0M4 3q2 2 4 0', '#2f2738', 1.3);
-  else {
-    dot(g, -3, 3, 1.5, '#2f2738', 1, 1.9); dot(g, 6, 3, 1.5, '#2f2738', 1, 1.9);
-    dot(g, -2.5, 2.3, .5, '#ffffff'); dot(g, 6.5, 2.3, .5, '#ffffff');
-  }
-  dot(g, -6.5, 6.5, 2.6, '#dd6f63', .38); dot(g, 9, 6.5, 2.2, '#dd6f63', .38);
-  line(g, 'M.2 7.2q1.7 1.7 3.4 0', '#7c3f3a', 1.2);
+  drawFace(g, look, skin, hair, mood, asleep);
   drawHat(g, c, { back, asleep, swim: look.swim });
   drawNpcHeadAccent(g, look.npcRole, { back });
 }
@@ -749,30 +788,96 @@ const limb = (g, l, kind) => {
   }
 };
 
+const HEAD = 1.13, bigHead = (g, l, opt) => { g.save(); g.scale(HEAD, HEAD); drawHead(g, l, opt); g.restore(); };
+const slim = (g, l, kind) => { g.save(); g.scale(kind === 'arm' ? .8 : .86, 1); limb(g, l, kind); g.restore(); };
+const body = (g, l, back) => { g.save(); g.scale(.93, 1); torso(g, l, back); g.restore(); };
 export const PARTS = {
-  head: { w: 56, h: 54, x: 28, y: 34, draw: (g, l) => drawHead(g, l) },
-  headBack: { w: 56, h: 54, x: 28, y: 34, draw: (g, l) => drawHead(g, l, { back: true }) },
-  headSleep: { w: 56, h: 54, x: 28, y: 34, draw: (g, l) => drawHead(g, l, { asleep: true }) },
-  body: { w: 32, h: 40, x: 16, y: 26, draw: (g, l) => torso(g, l, false) },
-  bodyBack: { w: 32, h: 40, x: 16, y: 26, draw: (g, l) => torso(g, l, true) },
-  leg: { w: 20, h: 25, x: 9, y: 4, draw: (g, l) => limb(g, l, 'leg') },
-  arm: { w: 14, h: 24, x: 7, y: 5, draw: (g, l) => limb(g, l, 'arm') },
+  head: { w: 64, h: 62, x: 32, y: 39, draw: (g, l) => bigHead(g, l, { mood: 'normal', layer: 'front' }) },
+  headHappy: { w: 64, h: 62, x: 32, y: 39, draw: (g, l) => bigHead(g, l, { mood: 'happy', layer: 'front' }) },
+  headSad: { w: 64, h: 62, x: 32, y: 39, draw: (g, l) => bigHead(g, l, { mood: 'sad', layer: 'front' }) },
+  headAngry: { w: 64, h: 62, x: 32, y: 39, draw: (g, l) => bigHead(g, l, { mood: 'angry', layer: 'front' }) },
+  headBack: { w: 64, h: 74, x: 32, y: 39, draw: (g, l) => bigHead(g, l, { back: true }) },
+  headSleep: { w: 64, h: 62, x: 32, y: 39, draw: (g, l) => bigHead(g, l, { asleep: true, layer: 'front' }) },
+  hairBack: { w: 64, h: 74, x: 32, y: 39, draw: (g, l) => bigHead(g, l, { layer: 'back' }) },
+  body: { w: 32, h: 40, x: 16, y: 26, draw: (g, l) => body(g, l, false) },
+  bodyBack: { w: 32, h: 40, x: 16, y: 26, draw: (g, l) => body(g, l, true) },
+  leg: { w: 20, h: 25, x: 9, y: 4, draw: (g, l) => slim(g, l, 'leg') },
+  arm: { w: 14, h: 24, x: 7, y: 5, draw: (g, l) => slim(g, l, 'arm') },
 };
-export const bakePart = (part, look) => { const p = PARTS[part]; return bakeCanvas(p.w, p.h, g => { g.translate(p.x, p.y); p.draw(g, look); }, 3); };
+export const bakePart = (part, look) => { const p = PARTS[part] || PARTS.head; return bakeCanvas(p.w, p.h, g => { g.translate(p.x, p.y); p.draw(g, look); }, 3); };
+
+// ---------------- HAND-HELD PAPER-CUT PROPS (7 tiny props pinned to right hand) ----------------
+export const HAND_PROPS = ['plate', 'book', 'spatula', 'brush', 'wateringCan', 'newspaper', 'mug'];
+export const ACTION_PROP = {
+  eat: 'plate', snack: 'plate', grab_plate: 'plate', share_meal: 'plate', dessert_snack: 'plate', heat_meal: 'plate',
+  drink_coffee: 'mug', drink_espresso: 'mug', mix_drink: 'mug',
+  read: 'book', recipe: 'book', homework: 'book', study_craft: 'book',
+  cook: 'spatula', serve_meal: 'spatula', grill_bbq: 'spatula',
+  paint: 'brush',
+  water: 'wateringCan', tend: 'wateringCan', sow: 'wateringCan',
+  browse_jobs: 'newspaper',
+};
+export const propForAction = actionId => ACTION_PROP[actionId] || null;
+
+const PROP_ART = {
+  plate: g => {
+    cut(g, oval(0, 1, 7.5, 4.2), '#fff8ee', { depth: 1.2, rim: .9, wash: .15 });
+    cut(g, oval(0, .5, 5.2, 2.7), '#f2dec0', { depth: 0, rim: .4, wash: .15 });
+    dot(g, -1.6, 0, 1.8, '#d98a4c');
+    dot(g, 1.8, .3, 1.5, '#6fa064');
+  },
+  book: g => {
+    cut(g, path('M-7 -4Q-3.5 -5.5 0 -3.5Q3.5 -5.5 7 -4L6.4 5Q3.2 3.8 0 5.4Q-3.2 3.8 -6.4 5Z', -7, -6, 14, 12), '#3b6d7c', { depth: 1.2, rim: .9 });
+    cut(g, path('M-5.6 -3.2Q-2.8 -4.4 0 -2.8Q2.8 -4.4 5.6 -3.2L5.2 3.8Q2.6 2.9 0 4.2Q-2.6 2.9 -5.2 3.8Z', -6, -5, 12, 10), '#fff8eb', f);
+    line(g, 'M0 -2.8V4.2M-4.2 -.5H-1.2M1.2 -.5H4.2M-4.2 1.6H-1.2M1.2 1.6H4.2', '#8f8272', .9, .75);
+  },
+  spatula: g => {
+    line(g, 'M-7.5 7L.5 -1', '#9c6744', 2.4); line(g, 'M.2 -.8L2.6 -3.2', '#aeb6c2', 1.7);
+    cut(g, path('M.9 -4.3L6 -10.6Q10.6 -10.8 10.8 -6.2L4.6 -.8Z', 0, -11, 11, 10), '#c7cfd8', { depth: 1, rim: .9, wash: .15 });
+    line(g, 'M3.4 -4.6L6.6 -8.2M5 -3.2L8.6 -6.6', '#5f6878', 1.1, .8); // turner slots
+  },
+  brush: g => {
+    line(g, 'M-6 6L3 -3', '#b87f52', 2.2);
+    line(g, 'M2.2 -2.2L4.2 -4.2', '#d7dce4', 2.6);
+    cut(g, path('M3.8 -4.6Q6.5 -8.5 8.8 -7.8Q8.4 -4.5 5 -3.4Z', 3, -9, 6, 6), '#d06a4c', { depth: .8, rim: .85 });
+  },
+  wateringCan: g => {
+    cut(g, round(-5.5, -3.5, 9.5, 8.2, 2), '#59968e', { depth: 1.2, rim: .9 });
+    line(g, 'M-5 -2.2C-8.5 -2.2 -8.5 3.5 -5 3.5', '#3d706a', 1.8);
+    line(g, 'M3.8 1L9 -3.2', '#59968e', 2.1);
+    cut(g, oval(9.4, -3.6, 2.2, 1.8, .5), '#e6bf62', { depth: .5, rim: .8 });
+  },
+  newspaper: g => {
+    cut(g, path('M-7 -4.5H7L6.2 5.2H-6.2Z', -7, -5, 14, 11), '#fdf4e1', { depth: 1.2, rim: .95, wash: .2 });
+    cut(g, round(-5.4, -3.4, 10.8, 2.2, .5), '#c9543d', f);
+    line(g, 'M-5 .6H5M-5 2.8H2.8M0 .6V4.4', '#665c72', .95, .75);
+  },
+  mug: g => {
+    line(g, 'M3.8 -2C6.8 -2 6.8 3 3.8 3', '#d06a4c', 1.8);
+    cut(g, round(-4.5, -4, 8.5, 8.8, 1.8), '#d06a4c', { depth: 1.2, rim: .9 });
+    cut(g, oval(-.2, -3.5, 3.6, 1.3), '#6f4834', f);
+  },
+};
+
+export const bakeProp = id => bakeCanvas(24, 24, g => {
+  g.translate(12, 12);
+  (PROP_ART[id] || PROP_ART.plate)(g);
+}, 3);
 
 // Whole doll on a plain canvas (creator, wardrobe, portraits). Feet at 0,0.
 export function drawDoll(g, look, { back = false } = {}) {
   const put = (x, y, fn, r = 0) => { g.save(); g.translate(x, y); g.rotate(r); fn(); g.restore(); };
-  put(-4, -16, () => limb(g, look, 'leg')); put(4, -16, () => limb(g, look, 'leg'));
-  put(-8.5, -33, () => limb(g, look, 'arm'), .16);
-  put(0, -15, () => torso(g, look, back));
-  put(8.5, -33, () => limb(g, look, 'arm'), -.16);
-  put(0, -47, () => drawHead(g, look, { back }));
+  put(-4, -16, () => slim(g, look, 'leg')); put(4, -16, () => slim(g, look, 'leg'));
+  if (!back) put(0, -48, () => bigHead(g, look, { layer: 'back' })); // hair hangs behind arms and body
+  put(-8.5, -33, () => slim(g, look, 'arm'), .34);
+  put(0, -15, () => body(g, look, back));
+  put(8.5, -33, () => slim(g, look, 'arm'), -.34);
+  put(0, -48, () => bigHead(g, look, { back, layer: back ? '' : 'front' }));
 }
 
 export function portrait(canvas, look, full = false, { back = false } = {}) {
   const r = 3, w = canvas.clientWidth || 48, h = canvas.clientHeight || 48; canvas.width = w * r; canvas.height = h * r;
   const g = canvas.getContext('2d'), k = full ? h / 86 : w / 42;
   g.scale(r * k, r * k); g.translate(w / k / 2, full ? h / k - 5 : h / k / 2 + 4);
-  if (full) drawDoll(g, look, { back }); else drawHead(g, look, { back });
+  if (full) drawDoll(g, look, { back }); else drawHead(g, look, { back, bust: true });
 }

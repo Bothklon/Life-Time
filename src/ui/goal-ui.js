@@ -11,16 +11,16 @@ export const useTiers = tiers => { TIERS = tiers.map(t => t.name); };
 
 const pct = g => Math.max(0, Math.min(1, g.need ? g.have / g.need : 0));
 const bar = g => `<i class="g-bar" style="--p:${pct(g).toFixed(3)}"></i>`; // scaleX only, so live progress never causes layout
-const prize = g => [g.cash ? `+${n(g.cash)} บ.` : '', g.prize ? `${icon('gift', 16)}${esc(g.prize)}` : ''].filter(Boolean).join(' ');
+const prize = g => [g.cash ? `<b class="g-baht">+${n(g.cash)}\u00a0บ.</b>` : '', g.prize ? `${icon('gift', 16)}${esc(g.prize)}` : ''].filter(Boolean).join(' ');
 
 // Replaces button.goal inside .time. Pass null when the player hid the bar: the scene gets the space back.
 export function pinBar(g) {
   if (!g) return '';
-  if (g.state === 'ready') return `<button class="goal g-pin is-ready" data-act="goalPinOpen" aria-label="${esc(g.title)} สำเร็จแล้ว แตะเพื่อรับรางวัล"><b>${esc(g.title)}</b><span>${icon('gift', 16)}แตะรับรางวัล</span></button>`;
+  if (g.state === 'ready') return `<button class="goal g-pin is-ready" data-act="goalPinOpen" aria-label="${esc(g.title)} สำเร็จแล้ว แตะเพื่อรับรางวัล"><b>${esc(g.title)}</b><span>${icon('gift', 18)}แตะรับรางวัล</span></button>`;
   return `<button class="goal g-pin" data-act="goalPinOpen" aria-label="เป้าหมาย ${esc(g.title)} ${n(g.have)} จาก ${n(g.need)} แตะดูรายละเอียด"><b>${esc(g.title)}</b><span>${bar(g)}<em>${short(g.have)}/${short(g.need)}</em></span></button>`;
 }
 // The dock book button: same size, only a dot is added.
-export const bookButton = waiting => `<button class="sq g-book" data-act="book" aria-label="สมุดเป้าหมายและความทรงจำ${waiting ? ` มีรางวัลรอ ${waiting} ข้อ` : ''}">${icon('book')}${waiting ? '<i class="g-dot"></i>' : ''}</button>`;
+export const bookButton = waiting => `<button class="sq lbl g-book" data-act="book" aria-label="สมุดเป้าหมายและความทรงจำ${waiting ? ` มีรางวัลรอ ${waiting} ข้อ` : ''}">${icon('book')}<span>สมุด</span>${waiting ? '<i class="g-dot"></i>' : ''}</button>`;
 
 export const tabs = (on, waiting) => `<div class="g-tabs" role="tablist">${[['goals', 'เป้าหมาย'], ['memories', 'ความทรงจำ'], ['album', 'อัลบั้ม']].map(([id, t]) => `<button role="tab" data-act="bookTab" data-id="${id}" aria-selected="${id === on}">${t}${id === 'goals' && waiting ? `<i class="g-dot"></i><span class="g-sr">มีรางวัลรอ ${waiting} ข้อ</span>` : ''}</button>`).join('')}</div>`;
 
@@ -52,14 +52,14 @@ export function onboarding(steps, now, opensAfter = steps.length) {
   const s = steps[now];
   return `<section class="g-first"><div class="g-first-top"><b>ตั้งต้นวันแรก</b><button class="g-link" data-act="goalSkip">ข้ามทั้งหมด</button></div>
     <ol>${steps.map((x, i) => `<li class="${i < now ? 'done' : i === now ? 'now' : ''}" ${i === now ? 'aria-current="step"' : ''}><i>${i < now ? icon('tick', 16) : i + 1}</i><span class="g-sr">${esc(x.title)}</span></li>`).join('')}</ol>
-    <div class="g-first-now"><div><b>${esc(s.title)}</b><small>${esc(s.hint)}</small></div><span class="g-cash">+${n(s.cash)} บ.</span></div>
+    <div class="g-first-now"><div><b>${esc(s.title)}</b><small>${esc(s.hint)}</small></div><span class="g-cash">+${n(s.cash)}\u00a0บ.</span></div>
     ${now === opensAfter - 1 ? '<small class="g-unlock">จบขั้นนี้แล้วหน้าเป้าหมายชีวิตจะเปิด</small>' : ''}</section>`;
 }
 export const catChips = (on, waiting = {}) => `<div class="g-cats" role="group" aria-label="หมวดเป้าหมาย">${CATS.map(([id, t, ic]) => `<button data-act="goalCat" data-id="${id}" aria-pressed="${id === on}">${icon(ic, 22)}<span>${t}</span>${waiting[id] ? '<i class="g-dot"></i>' : ''}</button>`).join('')}</div>`;
 
 export function goalRow(g, pinned) {
   const side = g.state === 'claimed' ? `<span class="g-stamp">${icon('tick', 18)}ได้แล้ว</span>`
-    : g.state === 'ready' ? `<button class="main" data-act="goalClaim" data-id="${g.id}">รับ<span class="g-sr">รางวัล ${esc(g.title)}</span></button>`
+    : g.state === 'ready' ? `<button class="reward" data-act="goalClaim" data-id="${g.id}">รับ<span class="g-sr">รางวัล ${esc(g.title)}</span></button>`
     : `<button class="sq g-pinbtn" data-act="goalPin" data-id="${g.id}" aria-pressed="${pinned}" aria-label="${pinned ? 'เลิกปักหมุด' : 'ปักหมุด'} ${esc(g.title)}">${icon('pin', 20)}</button>`;
   return `<li class="g-row is-${g.state}"><div class="g-main"><b>${esc(g.title)}</b>${g.classic ? '<span class="g-classic">โหมดคลาสสิก</span>' : ''}<small>${g.state === 'claimed' && g.prize ? `ปลดล็อก ${esc(g.prize)} แล้ว` : esc(g.hint)}</small>${g.state === 'open' && g.need > 1 ? `<span class="g-prog">${bar(g)}<em>${short(g.have)}/${short(g.need)}</em></span>` : ''}<span class="g-prize"><span>${icon('star', 16)}${g.pts} แต้ม</span><span>${prize(g)}</span></span></div>${side}</li>`;
 }
@@ -75,7 +75,7 @@ export const pinWindow = g => `<div class="g-win"><p>${esc(g.hint)}</p><div clas
 // stats = { family, tier, title, days, earned, worth, job, friend, goals, total, over }.
 export const legacy = s => `<div class="g-legacy${s.over ? ' is-over' : ''}"><div class="g-hero">${tierBadge(s.tier, 104)}</div>
   <h2>${s.over ? 'เรื่องเล่าของบ้านนี้' : 'ครบ 100 วันแล้ว'}</h2><p>${String(s.family || '').startsWith('บ้าน') ? esc(s.family) : `บ้าน${esc(s.family)}`} · ${TIERS[s.tier - 1]}</p>${s.title ? `<span class="g-epithet">${esc(s.title)}</span>` : ''}
-  <dl><div><dt>อยู่ด้วยกันมา</dt><dd>${n(s.days)} วัน</dd></div><div><dt>เงินที่หาได้ทั้งหมด</dt><dd>${n(s.earned)} บ.</dd></div><div><dt>มูลค่าสุทธิครอบครัว</dt><dd>${n(s.worth ?? 0)} บ.</dd></div><div><dt>อาชีพสูงสุด</dt><dd>${esc(s.job)}</dd></div><div><dt>เพื่อนบ้านที่สนิทสุด</dt><dd>${esc(s.friend)}</dd></div><div><dt>เป้าหมายที่พิชิต</dt><dd>${s.goals}/${s.total} ข้อ</dd></div></dl>
+  <dl><div><dt>${icon('clock', 18)}อยู่ด้วยกันมา</dt><dd>${n(s.days)} วัน</dd></div><div><dt>${icon('coin', 18)}เงินที่หาได้ทั้งหมด</dt><dd>${n(s.earned)} บ.</dd></div><div><dt>${icon('home', 18)}มูลค่าสุทธิครอบครัว</dt><dd>${n(s.worth ?? 0)} บ.</dd></div><div><dt>${icon('bag', 18)}อาชีพสูงสุด</dt><dd>${esc(s.job)}</dd></div><div><dt>${icon('heart', 18)}เพื่อนบ้านที่สนิทสุด</dt><dd>${esc(s.friend)}</dd></div><div><dt>${icon('star', 18)}เป้าหมายที่พิชิต</dt><dd>${s.goals}/${s.total} ข้อ</dd></div></dl>
   ${s.over ? '' : '<button class="main" data-act="shut">เล่นบ้านนี้ต่อ</button>'}<button class="${s.over ? 'main' : ''}" data-act="legacyNew">เริ่มครอบครัวใหม่ในย่านเดิม</button></div>`;
 
 // Extra line for a reward card on the buy shelf (.shelf button).

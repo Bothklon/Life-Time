@@ -6,6 +6,7 @@ import { createPopup } from '../../core/fx/popup.js';
 import { createStickers } from '../../core/fx/sticker.js';
 import { createThoughtCues } from '../../core/fx/indicator.js';
 import { createPuffs } from '../../core/fx/puff.js';
+import { createAmbientFx } from '../../core/fx/ambient.js';
 import { createBloom } from '../../core/fx/bloom.js';
 import { createRig, POSES } from '../../core/fx/rig.js';
 import { beatAt } from '../../core/fx/puppet.js';
@@ -14,7 +15,7 @@ import { footprint, inBox, iso, turn, turnBox } from '../../core/iso/project.js'
 import { plotView, quarter } from '../../core/iso/plot.js';
 import { isoOrder } from '../../core/iso/order.js';
 import { bakeModel, frame, softPoly } from './kit.js';
-import { model, MODELS } from './furniture.js';
+import { bedHead, model, MODELS } from './furniture.js';
 import { drawFirefly, FIREFLIES, fireflyAt } from './goal-art.js';
 const safeModel = (type, st) => model(MODELS.includes(type) ? type : (type === 'crib' ? 'bed' : 'lamp'), st);
 const NPC_ICON = { maid: 'broom', gardener: 'wateringCan', repairman: 'wrench', burglar: 'burglar', police: 'shield', firefighter: 'fire', grim: 'reaper', ghost: 'ghost', clown: 'clown', repo: 'bill', social: 'baby', boarding: 'school', tutor: 'school', catcher: 'clown' };
@@ -27,12 +28,13 @@ const STAIN_ART = {
   leaf: g => { for (const [x, y, r, c] of [[18, 14, .4, '#d08a3c'], [31, 19, -.5, '#7f9a48'], [41, 13, .9, '#c4643c'], [26, 24, .1, '#b8963e']]) cut(g, oval(x, y, 6.5, 3.2, r), c, { depth: .8, rim: .7 }); },
   news: g => { cut(g, cutPoly([[10, 17], [28, 7], [46, 15], [28, 26]], 5, .3, 9), '#efe8d8', { depth: 1.4, rim: .8 }); line(g, 'M18 17L29 11M22 19.5L33 13.500M26 22L38 15.500', '#7b7687', 1.3, .8); },
 };
-import { bakePart, lookKey, PARTS } from './doll.js';
+import { bakePart, bakeProp, CHILD_PROPORTION, hasBackHair, lookKey, moodForDoll, PARTS, propForAction } from './doll.js';
 import { ICONS } from './icons.js';
 import { chatty } from '../logic/callers.js';
 import { createTraffic } from '../logic/traffic.js';
 import { vehicleKey, vehicleModel } from './vehicles.js';
 import { MAILBOX_SIZE, mailboxKey, mailboxModel, mailboxPos } from './mailbox.js';
+import { LAMP_SIZE, streetLampKey, streetLampModel, streetLampPositions, TRASH_SIZE, trashCanKey, trashCanModel, trashCanPos } from './street-props.js';
 import * as H from './house.js';
 import { bakeTown, LAWN, litPanes, townHalf } from './town.js';
 
@@ -45,6 +47,7 @@ const SEAT = {
   hottub: s => [[.55, .55, .36], [1.45, .55, .36], [.55, 1.45, .36], [1.45, 1.45, .36]][s % 4],
   toilet: () => [.5, .58, .36], toilet_deluxe: () => [.5, .58, .38],
 };
+const LIE = 50; // from a head on a pillow down to where the feet of a standing doll would be
 const JOINT = { hip: { x: 4, y: -16 }, arm: { x: 8.5, y: -33 }, head: { y: -47 } };
 const LIGHT = [[0, 0x737cb6], [320, 0x737cb6], [400, 0xe8b9a6], [490, 0xffffff], [1000, 0xffffff], [1090, 0xffd2a4], [1180, 0xab93c2], [1270, 0x737cb6], [1440, 0x737cb6]];
 const blend = (a, b, t) => [16, 8, 0].reduce((v, s) => v | (Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t) << s), 0);
@@ -52,10 +55,10 @@ const tintOf = (c, l) => [16, 8, 0].reduce((v, s) => v | (Math.round(((c >> s) &
 export const lightAt = min => { const i = LIGHT.findIndex(l => l[0] > min), [a, b] = [LIGHT[i - 1] ?? LIGHT[0], LIGHT[i] ?? LIGHT[LIGHT.length - 1]]; return blend(a[1], b[1], (min - a[0]) / (b[0] - a[0] || 1)); };
 export const darkAt = min => (min < 330 || min > 1230 ? 1 : min < 450 ? (450 - min) / 120 : min > 1080 ? (min - 1080) / 150 : 0);
 
-export async function createScene(host, { sim, prefer, reduced, stopMotion = () => true, isCovered, onPick, onGhost, onLost }) {
+export async function createScene(host, { sim, prefer, reduced, stopMotion = () => true, isCovered, onPick, onGhost, onLost, onRestored }) {
   const data = sim.data, home = data.home;
   let grain = null;
-  const stage = await createStage(host, { prefer, background: '#abc48e', onLost, isCovered, onResize: layout, onQuality: lv => { if (grain) grain.visible = Boolean(lv.grain); } });
+  const stage = await createStage(host, { prefer, background: '#abc48e', onLost, onRestored, isCovered, onResize: layout, onQuality: lv => { if (grain) grain.visible = Boolean(lv.grain); } });
   const tex = createTextures({ maxBytes: 90e6 }), popup = createPopup({ reduced });
   const root = stage.app.stage;
   const cam = new Container({ isRenderGroup: true }), front = new Container({ isRenderGroup: true });
@@ -63,12 +66,12 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const lit = new Container(), island = new Container(), rugs = new Container(), darkOverlay = new Graphics(), marks = new Container(), sorted = new Container(), glow = new Container(), notes = new Container(), fx = new Container();
   lit.addChild(island, rugs, darkOverlay, marks, sorted); const town = new Container(), lawn = new Sprite(Texture.WHITE), ground = new Sprite(Texture.EMPTY), windows = new Graphics(); town.addChild(lawn, ground);
   cam.addChild(town, windows, lit, glow, notes, fx);
-  const stickers = createStickers(fx, { reduced }), puffs = createPuffs(fx, { reduced, stopMotion });
+  const stickers = createStickers(fx, { reduced }), puffs = createPuffs(fx, { reduced, stopMotion }), ambient = createAmbientFx(fx, { max: 56, reduced, stopMotion });
   const view = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1, pads: { top: 110, bottom: 150 }, w: 0, h: 0 };
   let spec = sim.lotSpec();
   let V = plotView(spec.cols, spec.rows); // which corner of the plot we look from; world tiles in, picture out
-  const objs = new Map(), actors = new Map(), glows = new Map(), vehs = new Map();
-  let mb = null;
+  const objs = new Map(), actors = new Map(), glows = new Map(), vehs = new Map(), streetLamps = new Map();
+  let mb = null, trash = null, fxClock = 0, fxTick = 0;
   const traffic = createTraffic(spec);
   let clock = 0, beat = -1, vehClock = 0, selected = 0, ghost = null, order = '', hidden = 0, building = false, alive = true, wallMode = 'cutaway', roomGlow = null;
 
@@ -109,6 +112,8 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       spec = nextSpec;
       curTheme = nextSpec.theme;
       tex.show(lotBase, ...makeBase());
+      drawPanes();
+      if (half > 0) paintTown();
     }
     const fk = floorSig();
     if (fk !== fKey) {
@@ -173,10 +178,10 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     if (o.type === 'paper_disco_ball') return { ...base, on: Boolean(o.on || sim.s.partyDay === sim.s.day) };
     if (o.type === 'firefly_lantern') return { ...base, night: sim.isNight() };
     if (o.type === 'dessert_cart') return { ...base, empty: (o.servings ?? 6) <= 0 };
-    if (o.type.startsWith('bed')) { const p = sim.s.people.find(q => q.on?.obj === o.id && q.cur?.phase === 'do'); return p ? { ...base, sleeper: p.look } : { ...base, messy: Boolean(o.messy) }; }
+    if (o.type.startsWith('bed')) { const looks = []; for (const q of sim.s.people) if (q.on?.obj === o.id && q.cur?.phase === 'do') looks[q.on.slot || 0] = q.look; return looks.length ? { ...base, sleeper: Array.from(looks, l => l || null) } : { ...base, messy: Boolean(o.messy) }; }
     return base;
   };
-  const keyOf = (type, rot, s) => `${type}|${rot}|${s.sleeper ? lookKey(s.sleeper) : ''}${s.stage ?? ''}${s.wet ? 'w' : ''}${s.broken ? 'b' : ''}${s.dirty ? 'd' : ''}${s.fire ? 'f' : ''}${s.alert ? 'a' : ''}${s.baby ? 'y' : ''}${s.crying ? 'c' : ''}${s.messy ? 'm' : ''}${s.burnt ? 'u' : ''}${s.down ? 'l' : ''}${s.on ? 'o' : ''}${s.night ? 'n' : ''}${s.empty ? 'e' : ''}${s.serving ? `|${s.serving}` : ''}`;
+  const keyOf = (type, rot, s) => `${type}|${rot}|${s.sleeper ? s.sleeper.map(l => l ? lookKey(l) : '').join('+') : ''}${s.stage ?? ''}${s.wet ? 'w' : ''}${s.broken ? 'b' : ''}${s.dirty ? 'd' : ''}${s.fire ? 'f' : ''}${s.alert ? 'a' : ''}${s.baby ? 'y' : ''}${s.crying ? 'c' : ''}${s.messy ? 'm' : ''}${s.burnt ? 'u' : ''}${s.down ? 'l' : ''}${s.on ? 'o' : ''}${s.night ? 'n' : ''}${s.empty ? 'e' : ''}${s.serving ? `|${s.serving}` : ''}`;
   const zOff = o => {
     if (o.hostId) {
       const h = sim.obj(o.hostId);
@@ -233,6 +238,113 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     mb.box = V.box([pos.x - hw, pos.y - hd, 0, pos.x + hw, pos.y + hd, MAILBOX_SIZE.h]);
     mb.hitBox = V.box([pos.x - .55, pos.y - .55, 0, pos.x + .55, pos.y + .55, 1.55]);
   }
+  // ---- 4-angle curbside trash bin & vintage streetlamps ----
+  function syncStreetProps() {
+    const rot = V.rot(0), dk = darkAt(sim.s.min), litLamp = dk > .08;
+    // 1. Curbside Trash Bin (paired symmetrically with the front mailbox)
+    const tPos = trashCanPos(spec), tKey = trashCanKey(rot);
+    if (!trash) {
+      const sp = tex.sprite(tKey, () => bakeModel(trashCanModel(), rot, 61));
+      sorted.addChild(sp);
+      trash = { sp, key: '', pos: tPos, box: null };
+    }
+    if (trash.key !== tKey) {
+      trash.key = tKey;
+      const m = trashCanModel(), q = frame(m, rot), [w, d] = footprint(m.w, m.d, rot), [cx, cy] = iso(w / 2, d / 2);
+      trash.sp.anchor.set((-q.x + cx) / q.w, (-q.y + cy) / q.h);
+      tex.show(trash.sp, tKey, () => bakeModel(m, rot, 61));
+    }
+    trash.pos = tPos;
+    trash.sp.position.set(...V.iso(tPos.x, tPos.y, 0));
+    trash.box = V.box([tPos.x - TRASH_SIZE.w / 2, tPos.y - TRASH_SIZE.d / 2, 0, tPos.x + TRASH_SIZE.w / 2, tPos.y + TRASH_SIZE.d / 2, TRASH_SIZE.h]);
+
+    // 2. Front sidewalk streetlamps with warm night lantern glow
+    const lKey = streetLampKey(litLamp, rot), lSpots = streetLampPositions(spec), seen = new Set();
+    for (const lp of lSpots) {
+      seen.add(lp.id);
+      let e = streetLamps.get(lp.id);
+      if (!e) {
+        const sp = tex.sprite(lKey, () => bakeModel(streetLampModel(litLamp), rot, 67));
+        sorted.addChild(sp);
+        const haloSp = new Sprite(lamp); haloSp.anchor.set(.5); haloSp.blendMode = 'add'; haloSp.scale.set(1.55); glow.addChild(haloSp);
+        e = { sp, haloSp, key: '', pos: lp, box: null };
+        streetLamps.set(lp.id, e);
+      }
+      if (e.key !== lKey) {
+        e.key = lKey;
+        const m = streetLampModel(litLamp), q = frame(m, rot), [w, d] = footprint(m.w, m.d, rot), [cx, cy] = iso(w / 2, d / 2);
+        e.sp.anchor.set((-q.x + cx) / q.w, (-q.y + cy) / q.h);
+        tex.show(e.sp, lKey, () => bakeModel(m, rot, 67));
+      }
+      e.pos = lp;
+      e.sp.position.set(...V.iso(lp.x, lp.y, 0));
+      e.box = V.box([lp.x - LAMP_SIZE.w / 2, lp.y - LAMP_SIZE.d / 2, 0, lp.x + LAMP_SIZE.w / 2, lp.y + LAMP_SIZE.d / 2, LAMP_SIZE.h]);
+      e.haloSp.position.set(...V.iso(lp.x, lp.y, 1.82));
+      e.haloSp.visible = litLamp;
+      e.haloSp.alpha = dk * .82;
+    }
+    for (const [id, e] of streetLamps) if (!seen.has(id)) { e.sp.destroy(); e.haloSp.destroy(); streetLamps.delete(id); }
+  }
+  const PLUMBING = new Set(['sink', 'shower', 'shower_deluxe', 'bathtub', 'bathtub_deluxe', 'toilet', 'toilet_deluxe', 'dishwasher', 'hottub']);
+  const STEAM_ACTS = new Set(['cook', 'serve_meal', 'grill_bbq', 'heat_meal', 'drink_coffee', 'drink_espresso']);
+  const BUBBLE_ACTS = new Set(['shower', 'take_bath', 'soak_tub', 'wash']);
+  const MUSIC_ACTS = new Set(['play_piano', 'dance', 'duet']);
+  const NOTE_TINTS = [0xffffff, 0xffe29c, 0xa8e0dc, 0xf4b6c2];
+  function emitAmbient(dt) {
+    fxClock += dt;
+    if (fxClock < .34) return;
+    fxClock = 0;
+    fxTick += 1;
+    // 1. Object status effects (fire sparks, broken drips/sparks, dirty motes, disco notes)
+    for (const o of sim.s.objects) {
+      const e = objs.get(o.id);
+      if (!e || !e.sp.visible) continue;
+      if (o.fire) {
+        ambient.spawn('spark', e.sp.x + ((fxTick * 7) % 15) - 7, e.sp.y - 26, { tint: fxTick % 2 ? 0xffb347 : 0xff6b4a, scale: 1.05 });
+      } else if (o.broken && fxTick % 2 === 0) {
+        const isWet = PLUMBING.has(o.type);
+        ambient.spawn(isWet ? 'drip' : 'spark', e.sp.x + ((fxTick * 5) % 11) - 5, e.sp.y - (isWet ? 20 : 28), { tint: isWet ? 0xffffff : 0xffe066, scale: .9 });
+      } else if (o.dirty && fxTick % 5 === 0) {
+        ambient.spawn('mote', e.sp.x + ((fxTick * 9) % 13) - 6, e.sp.y - 16, { tint: 0x9b8e64, scale: .85, life: 1.8 });
+      }
+      if (o.type === 'paper_disco_ball' && (o.on || sim.s.partyDay === sim.s.day) && fxTick % 2 === 0) {
+        ambient.spawn('note', e.sp.x + ((fxTick * 11) % 21) - 10, e.sp.y - 34, { tint: NOTE_TINTS[fxTick % NOTE_TINTS.length], scale: .9 });
+      }
+    }
+    // 2. Character activity particles (steam, bubbles, Zzz, musical notes, water drips & pool ripples)
+    const cast = [...sim.s.people, ...sim.s.guests];
+    for (const p of cast) {
+      const a = actors.get(p.id);
+      if (!a || p.away) continue;
+      if (p.inPool && fxTick % 2 === 0) {
+        ambient.spawn('ripple', a.px, a.py + 2, { scale: 1.05 });
+      }
+      if (p.cur?.phase !== 'do') continue;
+      const aid = p.cur.action, side = (fxTick >> 1) % 2 ? 1 : -1; // both sides of the head, never over the face or the flower
+      if ((aid === 'sleep' || aid === 'nap') && fxTick % 3 === 0) {
+        ambient.spawn('zzz', a.px + (a.lying ? a.zSide * 26 : -34), a.py - 44, { scale: .92 });
+      } else if (STEAM_ACTS.has(aid) && fxTick % 2 === 0) {
+        ambient.spawn('steam', a.px + (a.handX || 20), a.py - 30, { scale: .92 }); // from the hand, so it never hides the face
+      } else if (BUBBLE_ACTS.has(aid)) {
+        ambient.spawn('bubble', a.px + (fxTick % 2 ? 1 : -1) * (21 + (fxTick * 5) % 6), a.py - 16, { scale: .88 });
+      } else if (MUSIC_ACTS.has(aid) && fxTick % 2 === 0) {
+        ambient.spawn('note', a.px + side * 32, a.py - 34, { tint: NOTE_TINTS[(fxTick + p.id) % NOTE_TINTS.length], scale: .92 });
+      } else if (aid === 'water' && fxTick % 2 === 0) {
+        ambient.spawn('drip', a.px + 8, a.py - 22, { scale: .85 });
+      }
+    }
+    // 3. Fountain lot gentle water ripple & daytime golden sunbeam dust motes
+    if (curTheme === 'fountain' && fxTick % 4 === 0) {
+      const [fx0, fy0] = V.iso(1.4, spec.rows - .48, .05);
+      ambient.spawn('ripple', fx0, fy0 - 1, { scale: .72 });
+    }
+    if (!reduced() && sim.s.min >= 390 && sim.s.min <= 990 && fxTick % 4 === 0) {
+      const mx = ((fxTick * 37) % Math.max(2, spec.cols - 1)) + .5;
+      const my = ((fxTick * 23) % Math.max(2, spec.rows - 2)) + .5;
+      const [sx, sy] = V.iso(mx, my, 1.15);
+      ambient.spawn('mote', sx, sy, { scale: .9 });
+    }
+  }
   // ---- floor stains ----
   const spots = new Map();
   function syncStains() {
@@ -247,7 +359,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   // ---- people ----
   function actor(p) {
     const lk = lookKey(p.look), make = part => { const q = PARTS[part]; return tex.sprite(`doll|${part}|${lk}`, () => bakePart(part, p.look), q.x / q.w, q.y / q.h); };
-    const rig = createRig(make, JOINT), shade = new Sprite(shadeTex); shade.anchor.set(.5); rig.node.addChildAt(shade, 0);
+    const rig = createRig(make, JOINT, { hair: hasBackHair(p.look) }), shade = new Sprite(shadeTex); shade.anchor.set(.5); rig.node.addChildAt(shade, 0);
     const bub = new Container(), disc = tex.sprite('disc', () => bakeCanvas(38, 44, g => cut(g, { path: new Path2D('M19 3a16 16 0 0 1 5 31l-5 6-5-6a16 16 0 0 1 5-31z'), box: [3, 3, 32, 37] }, '#fff6e2', { depth: 2.5, rim: 1, wash: .5 }), 3), .5, .92), ic = new Sprite(Texture.EMPTY); ic.anchor.set(.5); ic.y = -23; ic.scale.set(.8); bub.addChild(disc, ic); notes.addChild(bub);
     sorted.addChild(rig.node);
     const a = { rig, bub, ic, lk, shade, x: p.x, y: p.y, seed: (typeof p.id === 'number' ? p.id : 7) * 1.7, make, icon: '' }; actors.set(p.id, a); return a;
@@ -266,10 +378,10 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     for (let n = 0; n < SPOTS.length; n++) {
       const [dx, dy, r] = SPOTS[n], x = a.px + dx + Math.sin(r) * 23, y = a.py - up + dy - Math.cos(r) * 23;
       let c = n ? n < 3 ? 2 : 4 : 0; if (fresh && n === a.bSpot) c -= 5; // stay, so that it does not flip back and forth
-      if (flower) c += over(x, y, f.px, f.py - (f.lying ? 48 : 90), 34) * 2;
+      if (flower) c += over(x, y, f.px, f.py - 90, 34) * 2;
       for (const [i, o] of actors) {
         if (o.gone) continue;
-        c += over(x, y, o.px, o.py - (o.lying ? 16 : 44), 30) * (i === id ? 1 : 2);
+        c += over(x, y, o.px, o.py - 44, 30) * (i === id ? 1 : 2);
         if (i !== id && now - (o.bAt ?? -1e9) < 250) c += over(x, y, o.bX, o.bY, 30);
       }
       if (c < low) { low = c; best = n; }
@@ -325,17 +437,21 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       a.s = s; a.gone = p.away; a.rig.node.visible = !p.away && !lying; a.lying = lying;
       const [sx, sy] = V.iso(a.x, a.y, a.z), sit = s && !s.o.type.startsWith('shower'), isGhost = p.role === 'ghost'; a.rig.node.tint = isGhost ? GHOST_TINT[p.cause] ?? 0xffffff : 0xffffff;
       const poolBob = p.inPool ? 14 + Math.sin(t * 3 + a.seed) * 1.6 : 0;
-      a.rig.node.position.set(sx, sy + (sit ? 9 : isGhost ? -6 : poolBob)); a.rig.node.scale.set(p.age === 'child' ? 0.78 : 1); a.rig.node.alpha = isGhost ? .76 : Math.max(0, Math.min(1, p.fade ?? 1)); a.shade.visible = !s && !isGhost && !p.inPool;
+      const isChild = p.age === 'child';
+      a.rig.node.position.set(sx, sy + (sit ? 9 : isGhost ? -6 : poolBob)); a.rig.node.scale.set(isChild ? CHILD_PROPORTION.bodyScale : 1); a.rig.node.alpha = isGhost ? .76 : Math.max(0, Math.min(1, p.fade ?? 1)); a.shade.visible = !s && !isGhost && !p.inPool;
       a.px = sx; a.py = sy;
-      if (lying) { const [w, d] = sim.size(sim.obj(p.on.obj)), o = sim.obj(p.on.obj); [a.px, a.py] = V.iso(o.x + w / 2, o.y + d / 2, .3); }
+      if (lying) { // measured from the head on the pillow, as if the feet were below it, so flower, bubble and Zzz sit as they do on a standing doll
+        const o = sim.obj(p.on.obj), t = data.catalog.items[o.type], [lx, ly, lz] = bedHead(o.type, p.on.slot), [hx, hy] = turn(lx, ly, t.w, t.d, o.rot), [w, d] = sim.size(o);
+        const [cx, cy] = V.iso(o.x + w / 2, o.y + d / 2, .3); [a.px, a.py] = V.iso(o.x + hx, o.y + hy, lz); a.py += LIE; const [mx, my] = turn(t.w - lx, ly, t.w, t.d, o.rot), mate = t.w > 1 ? V.iso(o.x + mx, o.y + my, lz)[0] : cx; a.zSide = a.px < mate ? -1 : 1; /* Zzz drifts away from the other pillow */ a.bodyX = cx; a.bodyY = cy;
+      }
       const npcIcon = p.role ? (p.cur?.phase === 'stuck' ? 'routeBlocked' : NPC_ICON[p.role]) : p.mode === 'wagon' && !p.leaving ? (p.basket ? 'basket' : p.ready ? 'bell' : '') : '';
       const crit = !p.role && !p.away && !p.mode ? sim.criticalNeed?.(p) : null;
-      const baseIcon = p.poolTrapped ? 'broken' : (act && p.cur.action !== 'walk' ? act.icon : npcIcon || (crit ? crit.icon : ''));
+      const baseIcon = p.poolTrapped ? 'broken' : (act && p.cur.action !== 'walk' ? (lying && !reduced() ? '' : act.icon) : /* moving Zzz already say it */ npcIcon || (crit ? crit.icon : ''));
       const iconCol = p.poolTrapped || (crit && !act) ? '#a42c22' : '#7a3f34';
       const iconKey = baseIcon ? `${baseIcon}|${iconCol}` : '';
       const hasCue = cues.has(p.id);
       a.bub.visible = Boolean(baseIcon) && !p.away && !hasCue;
-      if (a.bub.visible) { const q = bubbleSpot(a, p.id, lying ? 26 : p.age === 'child' ? 54 : 66); a.bub.position.set(q.x, q.y); a.bub.rotation = q.tilt; }
+      if (a.bub.visible) { const q = bubbleSpot(a, p.id, p.age === 'child' && !lying ? 54 : 66); a.bub.position.set(q.x, q.y); a.bub.rotation = q.tilt; }
       if (baseIcon && iconKey !== a.icon) { const n = iconTex(baseIcon, iconCol); n.y = -23; n.scale.set(.8); a.ic.destroy(); a.bub.addChild(a.ic = n); a.icon = iconKey; }
       a.ic.rotation = -a.bub.rotation;
       if (tick) {
@@ -343,10 +459,23 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
         if (sit && pose !== 'doze') pose = pose === 'eat' ? 'eat' : 'sit';
         const q = reduced() ? POSES[pose === 'walk' || pose === 'lie' ? 'stand' : pose](.2) : (POSES[pose] ?? POSES.stand)(t + a.seed);
         if (sit) { q.ll = -1.1; q.rl = -1; q.legs = 0; }
-        const face = V.dir(p.dir); a.rig.set(q, face === 1 || face === 2);
-        const bk = face >= 2, hk = bk ? 'headBack' : q.asleep ? 'headSleep' : 'head', bd = bk ? 'bodyBack' : 'body';
-        if (a.hk !== hk) { a.hk = hk; tex.show(a.rig.parts.head, `doll|${hk}|${a.lk}`, () => bakePart(hk, renderLook)); }
+        const face = V.dir(p.dir); a.handX = face === 1 || face === 2 ? -20 : 20; a.rig.set(q, face === 1 || face === 2, { headScale: isChild ? CHILD_PROPORTION.headScale : 1, wade: p.inPool });
+        const bk = face >= 2;
+        const mood = !bk && !q.asleep && !p.role ? moodForDoll(p, p.needs ? sim.mood(p) : 60) : 'normal';
+        const hk = bk ? 'headBack' : q.asleep ? 'headSleep' : mood === 'happy' ? 'headHappy' : mood === 'sad' ? 'headSad' : mood === 'angry' ? 'headAngry' : 'head';
+        const bd = bk ? 'bodyBack' : 'body';
+        if (a.hk !== hk) { a.hk = hk; if (a.rig.parts.hair) a.rig.parts.hair.visible = !bk; tex.show(a.rig.parts.head, `doll|${hk}|${a.lk}`, () => bakePart(hk, renderLook)); }
         if (a.bd !== bd) { a.bd = bd; tex.show(a.rig.parts.body, `doll|${bd}|${a.lk}`, () => bakePart(bd, renderLook)); }
+        const propId = !p.away && !lying && p.cur?.phase === 'do' ? propForAction(p.cur.action) : null;
+        if (a.propId !== propId) {
+          a.propId = propId;
+          if (propId) {
+            tex.show(a.rig.parts.prop, `prop|${propId}`, () => bakeProp(propId));
+            a.rig.parts.prop.visible = true;
+          } else {
+            a.rig.parts.prop.visible = false;
+          }
+        }
       }
     }
   }
@@ -400,6 +529,8 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     const list = [...walls];
     for (const e of objs.values()) if (e.sp.parent === sorted) list.push({ node: e.sp, box: e.box, id: e.o.id, rot: V.rot(e.o.rot) });
     if (mb?.box) list.push({ node: mb.sp, box: mb.box });
+    if (trash?.box) list.push({ node: trash.sp, box: trash.box });
+    for (const e of streetLamps.values()) if (e.box) list.push({ node: e.sp, box: e.box });
     for (const e of vehs.values()) if (e.box) list.push({ node: e.sp, box: e.box });
     if (ghost && ghost.sp.parent === sorted) list.push({ node: ghost.sp, box: boxOf(ghost, .1) });
     const riders = [];
@@ -423,14 +554,22 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     tiles.clear().poly(rectOf(g.x, g.y, g.x + w, g.y + d)).fill({ color: g.ok ? 0xbfe6a8 : 0xe0604a, alpha: .6 }).stroke({ width: 2, color: 0xfff8ee });
   }
   // ---- fingers ----
-  const down = new Map(); let gest = null;
+  const down = new Map(); let gest = null, multiAt = -1e9, tapTimer = 0;
+  // two fingers mean zoom: whatever the first finger began is called off, until every finger is up
+  const callOff = () => {
+    const now = performance.now(); multiAt = now; clearTimeout(tapTimer); tapTimer = 0;
+    if (!gest) return;
+    if (gest.from && now - gest.t < 300) onGhost?.(...gest.from); // the pinch had nudged the piece: put it back
+    gest.moved = true; gest.drag = false; gest.from = null;
+  };
+  const onTouches = e => { if (building && e.touches.length > 1) callOff(); }; // counts fingers that rest on the menus too
   const at = e => { const r = host.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const cellUnder = (px, py) => { const [wx, wy] = toWorld(px, py), [x, y] = V.unIso(wx, wy); return [x, y]; };
   const ghostHit = (px, py) => { if (!ghost) return false; const [wx, wy] = toWorld(px, py), b = boxOf(ghost, -.15); return inBox(wx, wy, [b[0], b[1], 0, b[3], b[4], Math.max(.5, b[5])]); };
   function pick(px, py) {
     const [wx, wy] = toWorld(px, py);
     const cast = [...sim.s.people, ...sim.s.guests, ...(sim.s.npcs || []).filter(chatty)];
-    if (!building) for (const p of [...cast].reverse()) { const a = actors.get(p.id); if (a && !p.away && Math.abs(wx - a.px) < 17 && wy < a.py + 8 && wy > a.py - (a.lying ? 44 : 92)) return { person: p.id }; }
+    if (!building) for (const p of [...cast].reverse()) { const a = actors.get(p.id); const on = (x, y, up) => Math.abs(wx - x) < 17 && wy < y && wy > y - up; if (a && !p.away && (a.lying ? on(a.px, a.py - 30, 62) || on(a.bodyX, a.bodyY + 8, 52) : on(a.px, a.py + 8, 100))) return { person: p.id }; }
     const hits = [...objs.values()].filter(e => e.sp.visible && inBox(wx, wy, e.box)).sort((a, b) => sorted.children.indexOf(b.sp) - sorted.children.indexOf(a.sp));
     if (!building && mb?.sp?.visible && (inBox(wx, wy, mb.hitBox) || Math.hypot(wx - mb.sp.x, wy - (mb.sp.y - 24)) < 26)) {
       const frontObj = hits[0] && sorted.children.indexOf(hits[0].sp) > sorted.children.indexOf(mb.sp);
@@ -440,11 +579,11 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     const [x, y] = V.unIso(wx, wy).map(Math.floor);
     return sim.grid.inside(x, y) ? { x, y } : null;
   }
-  const onDown = e => { if (e.button || fade < .6) return; host.setPointerCapture?.(e.pointerId); const [x, y] = at(e); down.set(e.pointerId, [x, y]); if (down.size === 1) { const c = cellUnder(x, y); gest = { x, y, moved: false, drag: ghostHit(x, y) && [c[0] - ghost.x, c[1] - ghost.y] }; } else if (gest) { gest.moved = true; gest.drag = false; } };
+  const onDown = e => { if (e.button || fade < .6) return; host.setPointerCapture?.(e.pointerId); const [x, y] = at(e); down.set(e.pointerId, [x, y]); if (down.size === 1) { const c = cellUnder(x, y), late = tapTimer; gest = { x, y, t: performance.now(), moved: false, drag: ghostHit(x, y) && [c[0] - ghost.x, c[1] - ghost.y] }; if (late) callOff(); } else callOff(); };
   const onMove = e => {
     const old = down.get(e.pointerId); if (!old || !gest) return; const [x, y] = at(e);
     if (down.size === 2) { const other = [...down].find(([id]) => id !== e.pointerId)[1], d0 = Math.hypot(old[0] - other[0], old[1] - other[1]), d1 = Math.hypot(x - other[0], y - other[1]); zoomAt((x + other[0]) / 2, (y + other[1]) / 2, d1 / Math.max(20, d0)); pan((x - old[0]) / 2, (y - old[1]) / 2); }
-    else { if (Math.hypot(x - gest.x, y - gest.y) > 9) gest.moved = true; if (gest.moved) { if (gest.drag) { const c = cellUnder(x, y); onGhost?.(Math.round(c[0] - gest.drag[0]), Math.round(c[1] - gest.drag[1])); } else pan(x - old[0], y - old[1]); } }
+    else if (down.size === 1) { if (Math.hypot(x - gest.x, y - gest.y) > 9) gest.moved = true; if (gest.moved) { if (gest.drag) { const c = cellUnder(x, y); gest.from ||= [ghost.x, ghost.y]; onGhost?.(Math.round(c[0] - gest.drag[0]), Math.round(c[1] - gest.drag[1])); } else pan(x - old[0], y - old[1]); } }
     down.set(e.pointerId, [x, y]);
   };
   const nearestEdge = (cx, cy) => {
@@ -471,11 +610,18 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       tiles.moveTo(...p1).lineTo(...p2).stroke({ width: 5, color: m.bad ? 0xc84232 : 0x2f6b66 });
     }
   }
-  const onUp = e => { const had = down.delete(e.pointerId); if (had && gest && !gest.moved && !down.size && e.type === 'pointerup') { const hit = pick(gest.x, gest.y), c = cellUnder(gest.x, gest.y); if (hit?.obj) popup.press(objs.get(hit.obj).sp, .6); else if (hit?.mailbox && mb?.sp) popup.press(mb.sp, .6); onPick?.(hit, [Math.floor(c[0]), Math.floor(c[1])], nearestEdge(c[0], c[1])); } if (!down.size) gest = null; };
+  const onUp = e => {
+    const had = down.delete(e.pointerId), g = gest; if (!down.size) gest = null;
+    if (!had || !g || g.moved || down.size || e.type !== 'pointerup') return;
+    if (!building || e.pointerType === 'mouse') return tapAt(g.x, g.y);
+    if (performance.now() - multiAt < 250) return; // a finger that bounces at the end of a pinch
+    tapTimer = setTimeout(() => { tapTimer = 0; if (building) tapAt(g.x, g.y); }, 60); // a second finger landing right behind still calls it off
+  };
+  function tapAt(px, py) { const hit = pick(px, py), c = cellUnder(px, py); if (hit?.obj) popup.press(objs.get(hit.obj).sp, .6); else if (hit?.mailbox && mb?.sp) popup.press(mb.sp, .6); onPick?.(hit, [Math.floor(c[0]), Math.floor(c[1])], nearestEdge(c[0], c[1])); }
   const pan = (dx, dy) => { view.tx -= dx / view.z; view.ty -= dy / view.z; clampView(); view.x = view.tx; view.y = view.ty; };
   function zoomAt(px, py, k) { const [wx, wy] = toWorld(px, py); view.tz *= k; clampView(); view.z = view.tz; view.tx = wx - (px - view.w / 2) / view.z; view.ty = wy - (py - mid()) / view.z; clampView(); view.x = view.tx; view.y = view.ty; }
   const onWheel = e => { e.preventDefault(); zoomAt(...at(e), Math.exp(-e.deltaY * .0012)); };
-  host.addEventListener('pointerdown', onDown); host.addEventListener('pointermove', onMove); host.addEventListener('pointerup', onUp); host.addEventListener('pointercancel', onUp); host.addEventListener('wheel', onWheel, { passive: false });
+  window.addEventListener('touchstart', onTouches, { capture: true, passive: true }); host.addEventListener('pointerdown', onDown); host.addEventListener('pointermove', onMove); host.addEventListener('pointerup', onUp); host.addEventListener('pointercancel', onUp); host.addEventListener('wheel', onWheel, { passive: false });
 
   roomGlow = new Sprite(lamp); roomGlow.anchor.set(.5); roomGlow.blendMode = 'add'; roomGlow.scale.set(5.4, 3); roomGlow.position.set(...V.iso((spec.cols - 1) * .45, (spec.rows - 1) * .44, .5)); glow.addChild(roomGlow);
   // ---- walk round the house: fold the light away, set the plot up from the next corner, light up again ----
@@ -486,7 +632,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     [view.tx, view.ty] = V.iso(...at); clampView(); view.x = view.tx; view.y = view.ty;
     tex.show(lotBase, ...makeBase()); putIsland(); drawGrid(); drawPanes(); paintTown();
     routeFlash.clear(); flashT = 0; roomGlow.position.set(...V.iso((spec.cols - 1) * .45, (spec.rows - 1) * .44, .5));
-    order = ''; syncSurfaces(); syncObjects(); syncMailbox(); stepActors(beatAt(clock), 0, true); stepVehicles(0); beat = -1;
+    order = ''; syncSurfaces(); syncObjects(); syncMailbox(); syncStreetProps(); stepActors(beatAt(clock), 0, true); stepVehicles(0); beat = -1;
     if (ghost) setGhost({ type: ghost.type, x: ghost.x, y: ghost.y, rot: ghost.rot, id: ghost.id, ok: ghost.ok, hostId: ghost.hostId }); else drawMark(mark);
     sortAll();
   }
@@ -503,20 +649,21 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     const dt = Math.min(.1, tk.deltaMS / 1000); clock += dt; tex.step();
     if (fade !== fadeTo) { fade += Math.sign(fadeTo - fade) * Math.min(Math.abs(fadeTo - fade), dt / .18); cam.alpha = fade * fade * (3 - 2 * fade); }
     if (fade === fadeTo && fadeDone) { const f = fadeDone; fadeDone = null; f(); }
-    popup.step(dt); stickers.step(dt); puffs.step(dt); bloom.step(dt);
+    popup.step(dt); stickers.step(dt); puffs.step(dt); ambient.step(dt); bloom.step(dt);
+    emitAmbient(dt);
     if (flashT > 0) { flashT = Math.max(0, flashT - dt); routeFlash.alpha = Math.min(1, flashT * 1.6); if (!flashT) routeFlash.clear(); }
     cues.step(dt, pid => {
       const ac = actors.get(pid);
       if (!ac || ac.gone) return null;
       const pp = sim.person(pid);
-      return bubbleSpot(ac, pid, ac.lying ? 28 : pp?.age === 'child' ? 56 : 68);
+      return bubbleSpot(ac, pid, pp?.age === 'child' && !ac.lying ? 56 : 68);
     });
     const b = beatAt(clock), stepped = b !== beat, step = stopMotion(); beat = b;
-    if (stepped) { syncSurfaces(); syncDoors(); syncObjects(); syncMailbox(); syncStains(); }
+    if (stepped) { syncSurfaces(); syncDoors(); syncObjects(); syncMailbox(); syncStreetProps(); syncStains(); }
     stepActors(step ? b : clock, dt, !step || stepped, step);
     if (!step || stepped) { const vdt = Math.min(.2, Math.max(0, clock - vehClock)); vehClock = clock; stepVehicles(vdt); sortAll(); }
     if (stepped) {
-      const min = sim.s.min, l = lightAt(min), dk = darkAt(min); lit.tint = l; ground.tint = l; lawn.tint = tintOf(LAWN, l); windows.visible = dk > .05; windows.alpha = dk * .9; const up = sim.s.people.some(p => !p.away && data.actions[p.cur?.action]?.pose !== 'lie'); roomGlow.alpha += ((up ? dk * .42 : 0) - roomGlow.alpha) * .15; for (const g of glows.values()) g.alpha = dk * .85;
+      const min = sim.s.min, l = lightAt(min), dk = darkAt(min), baseLawn = curTheme === 'fountain' ? 0x9abaa7 : LAWN; const lt = blend(0xffffff, 0xa08cb8, dk), far = dk > 0 ? tintOf(l, lt) : l, near = blend(l, 0xc9a8b4, dk * .8); lit.tint = near; ground.tint = far; lawn.tint = tintOf(baseLawn, far); windows.visible = dk > .05; windows.alpha = dk * .9; const up = sim.s.people.some(p => !p.away && data.actions[p.cur?.action]?.pose !== 'lie'); roomGlow.alpha += ((up ? dk * .5 : 0) - roomGlow.alpha) * .15; for (const g of glows.values()) g.alpha = dk * .85;
       const ms = reduced() ? 0 : clock * 1000, showFf = dk > .15;
       for (const [id, list] of fireflies) {
         const e = objs.get(id);
@@ -536,20 +683,22 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     view.x += dx * sc; view.y += dy * sc; view.z += (view.tz - view.z) * e;
     cam.scale.set(view.z); cam.position.set(view.w / 2 - view.x * view.z, mid() - view.y * view.z);
     const a = actors.get(selected), p = sim.person(selected);
-    ring.visible = Boolean(a) && !p.away && !a.s && !building;
+    ring.visible = Boolean(a) && !p.away && !a.s && !a.lying && !p.inPool && !building;
     if (ring.visible) ring.position.set(a.px, a.py);
-    const headTop = a ? a.py - (a.lying ? 32 : p.age === 'child' ? 60 : 74) : 0;
+    const headTop = a ? a.py - (p.age === 'child' && !a.lying ? 60 : 74) : 0;
     bloom.set(a?.px || 0, headTop, p ? { id: selected, mood: p.inCrisis ? 0 : sim.mood(p), needs: p.needs } : {}, Boolean(a) && !p.away && !building);
   }
   stage.app.ticker.add(tick);
   stage.start();
-  syncDoors(); syncObjects(); syncMailbox(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll();
+  syncDoors(); syncObjects(); syncMailbox(); syncStreetProps(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll();
   return {
-    get kind() { return stage.kind; }, get stopMotion() { return stopMotion(); }, quality: stage.quality, view, ready: () => tex.ready(), stats: () => ({ kind: stage.kind, bytes: tex.bytes, count: tex.count, fps: stage.app.ticker.FPS }),
+    get kind() { return stage.kind; }, get stopMotion() { return stopMotion(); }, quality: stage.quality, view, ready: () => tex.ready(), stats: () => ({ kind: stage.kind, bytes: tex.bytes, count: tex.count, fps: stage.app.ticker.FPS, ambient: ambient.busy }),
+    flower: () => (bloom.node.visible ? [(bloom.node.x - view.x) * view.z + view.w / 2, (bloom.node.y - view.y) * view.z + mid()] : null), // on screen, like screen()
+    streetProps: () => ({ trash: Boolean(trash), lamps: streetLamps.size }),
     select(i) { selected = i; }, focus(i) { const a = actors.get(i); if (a && !a.gone) { view.tx = a.px; view.ty = a.py - 20; clampView(); } },
     build(on) { building = on; grid.visible = on; if (!on) { setGhost(null); drawMark(null); } }, ghost: setGhost, mark: drawMark,
     wallMode(m) { if (m && m !== wallMode) { wallMode = m; syncSurfaces(); sortAll(); } return wallMode; },
-    syncNow() { syncSurfaces(); syncObjects(); syncMailbox(); sortAll(); },
+    syncNow() { syncSurfaces(); syncObjects(); syncMailbox(); syncStreetProps(); sortAll(); },
     pads(top, bottom) { const m = mid(); view.pads = { top, bottom }; const dy = (mid() - m) / view.z; view.y += dy; view.ty += dy; clampView(); }, home: () => reset(false), zoom: k => { view.tz *= k; clampView(); }, limits, rotate, get turn() { return want; }, settled: () => turning ?? Promise.resolve(),
     center: () => V.unIso(...toWorld(view.w / 2, mid())).map(Math.floor),
     unfold(id) { syncObjects(); const e = objs.get(id); if (e) popup.unfold(e.sp); }, screen(x, y, z = 0) { const [a, b] = V.iso(x, y, z); return [(a - view.x) * view.z + view.w / 2, (b - view.y) * view.z + mid()]; },
@@ -603,7 +752,9 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
         return null;
       }
     },
-    reload(next) { sim = next; cues.clear(); puffs.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const list of fireflies.values()) for (const sp of list) sp.destroy(); fireflies.clear(); for (const e of vehs.values()) { e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy(); } vehs.clear(); applyLotGeometry(true); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncSurfaces(); syncDoors(); syncObjects(); syncMailbox(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll(); tex.sweep(36e6, true); tex.ready().then(() => { if (alive) tex.sweep(36e6, true); }); },
-    destroy() { alive = false; stage.destroy(); },
+    reload(next) { sim = next; cues.clear(); puffs.clear(); ambient.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const list of fireflies.values()) for (const sp of list) sp.destroy(); fireflies.clear(); for (const e of vehs.values()) { e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy(); } vehs.clear(); for (const e of streetLamps.values()) { e.sp.destroy(); e.haloSp.destroy(); } streetLamps.clear(); applyLotGeometry(true); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncSurfaces(); syncDoors(); syncObjects(); syncMailbox(); syncStreetProps(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll(); tex.sweep(36e6, true); return tex.ready().then(() => { if (alive) tex.sweep(36e6, true); }); },
+    pause() { stage.pause(); },
+    resume() { stage.resume(); },
+    destroy() { alive = false; clearTimeout(tapTimer); window.removeEventListener('touchstart', onTouches, { capture: true }); ambient.destroy(); stage.destroy(); },
   };
 }

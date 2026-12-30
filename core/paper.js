@@ -80,68 +80,44 @@ export function mix(a, b, t) {
   return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
 }
 
-// ---- one paper piece ----
+// ---- one painted paper piece: gouache strokes that follow the shape, edges read by light and shadow ----
+const rgbOf = c => { if (c[0] !== '#') return [120, 100, 90]; const h = c.length === 4 ? [...c.slice(1)].map(x => x + x).join('') : c.slice(1); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
+const lum = c => { const [r, g, b] = rgbOf(c); return (r * .3 + g * .59 + b * .11) / 255; };
+export const PENCIL = '#2b1d2e';
 export function cut(g, s, color, { depth = 3, rim = 0.85, wash = 1, grain = 0.55, seed, to } = {}) {
-  const [x, y, w, h] = s.box;
-  const r = rng(seed ?? hash(color + (x | 0) + ':' + (y | 0) + ':' + (w | 0)));
-  const scale = g.getTransform().a;
+  const [x, y, w, h] = s.box, r = rng(seed ?? hash(color + (x | 0) + ':' + (y | 0) + ':' + (w | 0))), scale = g.getTransform().a, big = Math.min(w, h);
   g.save();
-  if (depth) { // pre-baked drop shadow, blue-violet
-    g.shadowColor = `rgba(${SHADOW},0.38)`;
-    g.shadowBlur = depth * 1.7 * scale;
-    g.shadowOffsetX = depth * 0.55 * scale;
-    g.shadowOffsetY = depth * scale;
-  }
-  g.fillStyle = color;
-  g.fill(s.path);
-  g.restore();
-
-  g.save();
-  g.clip(s.path);
-  const base = g.createLinearGradient(x, y, x + w * 0.35, y + h);
-  base.addColorStop(0, to ? color : mix(color, RIM, 0.14 * wash));
-  base.addColorStop(1, to ?? mix(color, '#1a1c3a', 0.16 * wash));
-  g.fillStyle = base;
-  g.fillRect(x - 2, y - 2, w + 4, h + 4);
-  if (wash) { // pigment blooms
-    const count = Math.min(26, 5 + Math.round((w * h) / 500));
-    for (let i = 0; i < count; i++) {
-      const cx = x + r() * w, cy = y + r() * h, rad = 4 + r() * Math.max(8, Math.min(w, h) * 0.6);
-      const tone = r() > 0.52 ? '255,246,232' : r() > 0.4 ? '34,30,74' : '126,60,104';
-      const a = (0.05 + r() * 0.09) * wash;
-      const gr = g.createRadialGradient(cx, cy, rad * 0.1, cx, cy, rad);
-      gr.addColorStop(0, `rgba(${tone},${a * 0.6})`);
-      gr.addColorStop(0.82, `rgba(${tone},${a})`); // darker tide line
-      gr.addColorStop(1, `rgba(${tone},0)`);
-      g.fillStyle = gr;
-      g.beginPath(); g.ellipse(cx, cy, rad, rad * (0.55 + r() * 0.6), r() * 3, 0, 7); g.fill();
+  if (depth) { g.shadowColor = `rgba(${SHADOW},0.34)`; g.shadowBlur = depth * .9 * scale; g.shadowOffsetX = depth * .5 * scale; g.shadowOffsetY = depth * .8 * scale; }
+  g.fillStyle = color; g.fill(s.path); g.restore();
+  g.save(); g.clip(s.path);
+  if (to) { const b = g.createLinearGradient(x, y, x, y + h); b.addColorStop(0, color); b.addColorStop(1, to); g.fillStyle = b; g.fillRect(x - 2, y - 2, w + 4, h + 4); }
+  if (wash && big > 5) { // flat brush, one direction per piece, each stroke a slightly different mix of the same paint
+    const flip = h > w * 1.25, L = flip ? h : w, B = flip ? w : h, bw = Math.max(1.6, Math.min(9, B * .2)), n = Math.min(70, Math.ceil(B / bw * 2.1)), lean = (r() - .5) * .22;
+    const tones = [mix(color, '#ffe9b0', .2), mix(color, '#2d3f74', .17), mix(color, '#c0504a', .13)], groups = [], dry = new Path2D(); let dried = 0;
+    for (let i = 0; i < n; i++) { // strokes share 3 tones x 2 widths, so a piece needs at most 7 stroke calls
+      const v = ((i + r()) / n) * B, a0 = r() * .55 - .12, len = .3 + r() * .7, k = r(), t = (k < .4 ? 0 : k < .75 ? 1 : 2) * 2 + (r() < .5 ? 0 : 1);
+      const p0 = [a0 * L, v], p1 = [(a0 + len) * L, v + lean * len * L * .3], m = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2 + (r() - .5) * bw], q = ([a, b]) => flip ? [x + b, y + a] : [x + a, y + b];
+      const draw = d => { d.moveTo(...q(p0)); d.quadraticCurveTo(...q(m), ...q(p1)); };
+      draw(groups[t] ||= new Path2D()); if (big > 14 && r() < .3) { draw(dry); dried = 1; }
     }
-    g.lineCap = 'round';
-    for (let i = 0; i < Math.min(10, (w * h) / 700); i++) { // dry brush
-      const bx = x + r() * w, by = y + r() * h, len = 8 + r() * w * 0.4;
-      g.strokeStyle = r() > 0.5 ? `rgba(255,248,238,${0.1 * wash})` : `rgba(${SHADOW},${0.08 * wash})`;
-      g.lineWidth = 0.8 + r() * 2.4;
-      g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(bx + len / 2, by - 2 + r() * 4, bx + len, by + r() * 3); g.stroke();
-    }
-    g.strokeStyle = `rgba(${SHADOW},${0.14 * wash})`; // edge pooling
-    g.lineWidth = 3.5;
-    g.stroke(s.path);
-  }
-  if (grain) {
-    g.globalCompositeOperation = 'multiply';
-    g.globalAlpha = grain;
-    g.fillStyle = g.createPattern(noiseTile(), 'repeat');
-    g.fillRect(x - 2, y - 2, w + 4, h + 4);
-    g.globalCompositeOperation = 'source-over';
+    g.lineCap = 'butt';
+    groups.forEach((d, t) => { g.strokeStyle = tones[t >> 1]; g.globalAlpha = (t & 1 ? .22 : .34) * Math.min(1, wash); g.lineWidth = bw * (t & 1 ? 1.2 : .7); g.stroke(d); });
+    if (dried) { g.setLineDash([7, 2.2, 3, 1.4]); g.globalAlpha = .24; g.lineWidth = .7; g.strokeStyle = mix(color, '#fff6df', .5); g.stroke(dry); g.setLineDash([]); } // dry bristle
     g.globalAlpha = 1;
   }
-  if (rim) { // warm cut edge on top-left only: stroke shifted down-right inside the clip
-    g.translate(1, 1.1);
-    g.strokeStyle = `rgba(255,248,238,${rim})`;
-    g.lineWidth = 1.3;
-    g.stroke(s.path);
-  }
+  if (grain) { g.globalCompositeOperation = 'multiply'; g.globalAlpha = grain * .55; g.fillStyle = g.createPattern(noiseTile(), 'repeat'); g.fillRect(x - 2, y - 2, w + 4, h + 4); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
   g.restore();
+  if (rim) { // no drawn outline: a lit paper edge inside the shape and a hairline of the paper's own darker tone
+    const base = color.length === 7 ? color : '#776655';
+    g.save(); g.clip(s.path); g.lineJoin = 'round';
+    if (big > 12 && wash) { // flecks: two tones, one stroke call each
+      const n = Math.min(80, w * h / 80), up = h > w * 1.25, tone = [new Path2D(), new Path2D()];
+      for (let i = 0; i < n; i++) { const a = x + r() * w, b = y + r() * h, L = 2 + r() * 3.5, t = tone[r() < .55 ? 0 : 1]; t.moveTo(a, b); t.lineTo(a + (up ? .4 : L), b + (up ? L : .4)); }
+      g.lineCap = 'round'; g.globalAlpha = .26; g.lineWidth = .62; g.strokeStyle = mix(base, '#fff2d2', .32); g.stroke(tone[0]); g.strokeStyle = mix(base, '#2d2a58', .32); g.stroke(tone[1]);
+    }
+    g.globalAlpha = big < 7 ? .5 : .7; g.lineWidth = big < 7 ? .7 : 1.5; g.strokeStyle = mix(base, '#fff8ee', .42); g.stroke(s.path); g.restore();
+    g.save(); g.lineJoin = 'round'; g.globalAlpha = .55; g.lineWidth = big < 7 ? .45 : .6; g.strokeStyle = mix(base, '#1d1838', .5); g.stroke(s.path); g.restore();
+  }
 }
 
 export function line(g, d, color, width = 1, alpha = 1) {

@@ -4,7 +4,7 @@
 // - Every open slot has a token. When a second tab opens or deletes it, the first tab gets 'taken' and must stop saving.
 import { createStorage, DEFAULT_MAX_SAVE_BYTES, byteLength } from './storage.js';
 
-export function createSlots({ backend, gameId, count = 4, maxBytes = DEFAULT_MAX_SAVE_BYTES, maxTotalBytes = maxBytes * count, now = () => Date.now(), ...options }) {
+export function createSlots({ backend, gameId, count = 4, maxBytes = DEFAULT_MAX_SAVE_BYTES, maxTotalBytes = maxBytes * count, extraBytes = () => 0, now = () => Date.now(), ...options }) {
   const base = `papercut:${gameId}`, indexKey = `${base}:slots`;
   let seen = 0, inPlace = -1; // inPlace: the storage had no room for the copy, so that slot uses the old key directly
   const keyOf = i => (i === inPlace ? base : `${base}:slot${i + 1}`);
@@ -33,7 +33,8 @@ export function createSlots({ backend, gameId, count = 4, maxBytes = DEFAULT_MAX
         const text = api.raw(i);
         if (text) sum += byteLength(text);
       }
-      return sum;
+      const extra = Number(extraBytes?.()) || 0;
+      return sum + Math.max(0, extra);
     },
     // 'empty' | 'ok' | 'damaged' | 'newer'. A save that cannot be read is never reported as empty, so nothing is written over it.
     peek(i) {
@@ -67,7 +68,7 @@ export function createSlots({ backend, gameId, count = 4, maxBytes = DEFAULT_MAX
       try {
         const nextBytes = byteLength(JSON.stringify({ v: options.version, game: gameId, data }));
         if (nextBytes > maxBytes) return false;
-        let others = 0;
+        let others = Math.max(0, Number(extraBytes?.()) || 0);
         for (let j = 0; j < count; j++) if (j !== i) { const raw = api.raw(j); if (raw) others += byteLength(raw); }
         if (others + nextBytes > maxTotalBytes) return false;
       } catch { return false; }

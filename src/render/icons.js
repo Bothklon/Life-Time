@@ -73,5 +73,10 @@ export const ICONS = {
   download: 'M12 4v11M8 11.5l4 4 4-4M4.5 18.5h15',
   mailbox: 'M4 14V9.5A4.5 4.5 0 0 1 8.5 5h7A4.5 4.5 0 0 1 20 9.5V14H4zM12.5 14V9.5A4.5 4.5 0 0 0 8.5 5M6.8 10h3M16 9V3.5h3.2V6H16M12 14v6.5M8.5 20.5h7',
   newspaper: 'M4 5h13v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zM17 9h3v10a2 2 0 0 1-2 2h-3M7 8.5h7v3.5H7zM7 15h7M7 17.5h5',
+  dice: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01',
+  map: 'M3 6l6-2.500 6 2.500 6-2.500v14.500L15 20.500 9 18l-6 2.500zM9 3.500V18M15 6v14.500',
+  zoom: 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L21 21M7.500 10.500h6M10.500 7.500v6',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5.500l3.500 2',
+  bed: 'M3 16v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5M3 13h18M6.5 9V7h4.5v2M4 16v3M20 16v3',
 };
 export const icon = (id, size = 22) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${ICONS[id] || ICONS.star}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

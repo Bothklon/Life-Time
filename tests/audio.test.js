@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPaperAudio, periodFromMinute } from '../core/fx/audio.js';
+import { createFoley } from '../core/fx/foley.js';
 
 const foleyMap = JSON.parse(readFileSync(new URL('../data/foley.json', import.meta.url), 'utf8'));
 const sfxConfig = JSON.parse(readFileSync(new URL('../data/sfx-cues.json', import.meta.url), 'utf8'));
@@ -203,4 +204,86 @@ test('Career 10-tier cues (carpool, milestone, demote/fire, phone, hop, job mark
   audio.setSpeed(8);
   assert.equal(audio.getSettings().speed, 8);
   audio.destroy();
+});
+
+const actions = JSON.parse(readFileSync(new URL('../data/actions.json', import.meta.url), 'utf8'));
+
+test('v0.8.22 dedicated cues are mapped, mobile-safe, and every done.<action> key is a real action', () => {
+  const events = ['mailbox.open', 'job.quit', 'bill.paid', 'pool.splash', 'fire.start', 'wedding', 'party', 'disco.toggle', 'clown.arrive', 'clown.annoy', 'clown.sob', 'ghost.arrive', 'ghost.scare'];
+  for (const ev of events) assert.ok(Object.hasOwn(foleyMap, ev), `foley.json maps ${ev}`);
+  for (const [name, cue] of Object.entries(sfxConfig.cues)) {
+    assert.ok(cue.gain <= 0.35, `${name} gain stays mobile-safe`);
+    assert.ok(cue.layers.length <= 6, `${name} leaves room in the polyphony cap`);
+  }
+  const done = Object.keys(foleyMap).filter(k => k.startsWith('done.'));
+  assert.ok(done.length >= 30);
+  const known = JSON.stringify(actions);
+  for (const k of done) assert.ok(known.includes(`"${k.slice(5)}"`), `${k} is a real action`);
+});
+
+test('foley falls back to the shared event when an action has no sound of its own', () => {
+  const played = [];
+  let clock = 0;
+  const foley = createFoley({ map: foleyMap, play: s => played.push(s), now: () => (clock += 1000) });
+  foley.emit('done.cook', 'action.done');
+  foley.emit('done.sleep', 'action.done');
+  foley.emit('action.done');
+  assert.deepEqual(played, ['act_kitchen', 'paper_tick', 'paper_tick']);
+});
+
+test('three loudness steps persist, scale the buses, and survive a mute toggle', () => {
+  const { MockAudioContext } = makeMockAudioContext();
+  const mem = new Map();
+  const storage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const make = () => createPaperAudio({ config: sfxConfig, storage, AudioContextCtor: MockAudioContext });
+  const audio = make();
+  audio.unlock();
+  assert.equal(audio.getLevel('music'), 'normal');
+  const full = audio.getMusicBus().bus.gain.value;
+  assert.equal(audio.setLevel('music', 'soft'), true);
+  assert.ok(Math.abs(audio.getMusicBus().bus.gain.value - full / 2) < 1e-9, 'soft is half of normal');
+  assert.equal(audio.getLevel('sfx'), 'normal', 'sfx is separate');
+  audio.setLevel('music', 'off');
+  assert.equal(audio.isMusicMuted(), true);
+  assert.equal(audio.getLevel('music'), 'off');
+  audio.setMusicMuted(false);
+  assert.equal(audio.getLevel('music'), 'soft', 'unmute returns to the last level');
+  assert.equal(audio.setLevel('music', 'loud'), false);
+  assert.equal(audio.setLevel('voice', 'soft'), false);
+  audio.setLevel('sfx', 'off');
+  audio.destroy();
+  const again = make();
+  assert.equal(again.getLevel('music'), 'soft');
+  assert.equal(again.getLevel('sfx'), 'off');
+  mem.set('papercut:life-time:audio', JSON.stringify({ muted: true, sfxMuted: false, musicMuted: true }));
+  const old = make();
+  assert.equal(old.getLevel('music'), 'off', 'saves from before v0.8.22 still load');
+  assert.equal(old.getLevel('sfx'), 'normal');
+});
+
+test('sparse ambience keeps one timer, stays quiet when it should, and stops when hidden or muted', () => {
+  const { MockAudioContext, created } = makeMockAudioContext();
+  const timers = new Map();
+  let id = 0, clock = 0;
+  const audio = createPaperAudio({
+    config: sfxConfig, AudioContextCtor: MockAudioContext, now: () => clock, random: () => 0.5,
+    setTimer: (fn, ms) => { timers.set(++id, { fn, ms }); return id; }, clearTimer: k => timers.delete(k),
+  });
+  const fire = () => { const [k, t] = [...timers][0]; timers.delete(k); clock += 20000; const n = created.sources.length + created.oscs.length; t.fn(); return created.sources.length + created.oscs.length - n; };
+  audio.unlock(); audio.unlock();
+  assert.equal(timers.size, 1, 'one timer however often the screen is tapped');
+  assert.ok([...timers.values()][0].ms >= 9000);
+  audio.setTimeOfDay(420);
+  assert.ok(fire() > 0, 'plays in the morning');
+  for (const n of [...created.sources, ...created.oscs]) n.onended?.();
+  audio.setSpeed(0); assert.equal(fire(), 0, 'silent when paused');
+  audio.setSpeed(8); assert.equal(fire(), 0, 'silent when fast-forwarding');
+  audio.setSpeed(1); audio.setMusicActive(true); assert.equal(fire(), 0, 'silent under music');
+  audio.setMusicActive(false); assert.ok(fire() > 0);
+  assert.equal(timers.size, 1);
+  audio.handleVisibility(true); assert.equal(timers.size, 0);
+  audio.handleVisibility(false); assert.equal(timers.size, 1);
+  audio.setSfxMuted(true); assert.equal(timers.size, 0);
+  audio.setSfxMuted(false); assert.equal(timers.size, 1);
+  audio.destroy(); assert.equal(timers.size, 0);
 });

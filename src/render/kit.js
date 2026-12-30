@@ -11,7 +11,7 @@ export function softPoly(g, pts, alpha, blur = 5, s = g.getTransform().a) {
   const far = 6000; g.save(); g.shadowColor = `rgba(${SHADOW},${alpha})`; g.shadowBlur = blur * s; g.shadowOffsetX = far * s;
   poly(g, pts.map(([x, y]) => [x - far, y]), '#000'); g.restore();
 }
-export const facePaper = (g, pts, color, seed, opt = {}) => cut(g, cutPoly(pts, seed, .3, 14), color, { depth: 0, rim: .6, grain: .5, wash: .8, seed, ...opt });
+export const facePaper = (g, pts, color, seed, opt = {}) => cut(g, cutPoly(pts, seed, .75, 17), color, { depth: 0, rim: .6, grain: .5, wash: 1, seed, ...opt });
 
 // Draw on a face with plain x/y in U-units: O = its top-left corner, A = top-right, B = bottom-left.
 export function onPlane(g, O, A, B, lenA, lenB, draw) {
