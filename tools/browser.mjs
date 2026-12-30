@@ -30,7 +30,7 @@ export async function open(url, { w = 390, h = 844, dpr = 2, init = '', reduced 
   for (const d of ['Runtime', 'Log', 'Page']) await send(d + '.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: w < 600 });
   if (w < 600) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
-  if (reduced) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }] });
   if (init) await send('Page.addScriptToEvaluateOnNewDocument', { source: init });
   await send('Page.navigate', { url });
   const until = async (x, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(x).catch(() => false)) return; await sleep(60); } throw new Error(`รอไม่ถึง ${x} ${errors.join(' | ')}`); };

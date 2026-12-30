@@ -1781,7 +1781,7 @@ test('v0.8.13 expanded organic neighborhood: 12 varied-size lots, cross-size mov
   assert.ok(walkMin < 30, `farthest walk to carpool takes ${walkMin.toFixed(1)} min (must be < 30 min)`);
 });
 
-test('v0.8.14 player-made members: neutral template, trait follows personality, no job is fine', () => {
+test('v0.8.15 player-made members: neutral template, trait follows personality, no job is fine', () => {
   const made = (name, extra = {}) => ({ ...structuredClone(data.people.newMember), name, ...extra });
   assert.equal(data.people.newMember.name, ''); assert.equal(data.people.newMember.job, null);
   assert.equal(Object.values(data.people.newMember.personality).reduce((a, b) => a + b, 0), data.people.personalityPoints);

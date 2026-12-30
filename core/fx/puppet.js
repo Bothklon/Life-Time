@@ -3,6 +3,8 @@ import { Sprite, Texture } from '../../vendor/pixi.min.mjs';
 
 export const FPS = 12;
 export const beatAt = t => Math.floor(t * FPS) / FPS;
+/** Stop-motion (12 fps) stays on at normal speed, and steps aside for reduced motion or fast-forward (>1x). */
+export const shouldStep = ({ reduced = false, speed = 1 } = {}) => !reduced && !(speed > 1);
 // Pure pose maths: returns { r, sy, y } for a motion at a stepped time.
 export function pose(motion, t, seed = 0) {
   const p = t + seed * .77;

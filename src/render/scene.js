@@ -62,7 +62,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const lit = new Container(), island = new Container(), rugs = new Container(), darkOverlay = new Graphics(), marks = new Container(), sorted = new Container(), glow = new Container(), notes = new Container(), fx = new Container();
   lit.addChild(island, rugs, darkOverlay, marks, sorted); const town = new Container(), lawn = new Sprite(Texture.WHITE), ground = new Sprite(Texture.EMPTY), windows = new Graphics(); town.addChild(lawn, ground);
   cam.addChild(town, windows, lit, glow, notes, fx);
-  const stickers = createStickers(fx, { reduced }), puffs = createPuffs(fx, { reduced });
+  const stickers = createStickers(fx, { reduced }), puffs = createPuffs(fx, { reduced, stopMotion });
   const view = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1, pads: { top: 110, bottom: 150 }, w: 0, h: 0 };
   let spec = sim.lotSpec();
   let V = plotView(spec.cols, spec.rows); // which corner of the plot we look from; world tiles in, picture out
@@ -272,7 +272,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     if (phase !== 'do') return 'stand';
     return kind === 'scold' || kind === 'social' || kind === 'boarding' || kind === 'tutor' || kind === 'clown' ? 'talk' : kind === 'ghost' ? 'wave' : kind === 'wait' || kind === 'mope' ? 'stand' : 'use';
   }
-  function stepActors(t, dt, tick) {
+  function stepActors(t, dt, tick, steppedMove = stopMotion()) {
     const cast = [...sim.s.people, ...sim.s.guests, ...(sim.s.npcs || [])];
     const activeIds = new Set(cast.map(p => p.id));
     for (const [id, old] of actors) if (!activeIds.has(id)) { old.rig.node.destroy({ children: true }); old.bub.destroy({ children: true }); actors.delete(id); }
@@ -293,10 +293,10 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
         const m = /^(\d+),(\d+)$/.exec(pk);
         if (m) { gx = +m[1] + .5; gy = +m[2] + .5; }
       }
-      const steppedMove = stopMotion();
       if (!steppedMove || tick) {
         const effDt = steppedMove ? (1 / 12) : dt;
-        const k = p.cur?.phase === 'walk' ? 1 - Math.exp(-effDt * 14) : 1 - Math.exp(-effDt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5;
+        const walkRate = !steppedMove && !reduced() ? 24 : 14;
+        const k = p.cur?.phase === 'walk' ? 1 - Math.exp(-effDt * walkRate) : 1 - Math.exp(-effDt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5;
         a.x += (gx - a.x) * (far ? 1 : k); a.y += (gy - a.y) * (far ? 1 : k); a.z = (a.z || 0) + ((s ? s.z : 0) - (a.z || 0)) * k;
       }
       a.s = s; a.gone = p.away; a.rig.node.visible = !p.away && !lying; a.lying = lying;
@@ -473,9 +473,9 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   function tick(tk) {
     if (!alive) return;
     const dt = Math.min(.1, tk.deltaMS / 1000); clock += dt; tex.step();
-    if (fade !== fadeTo) { fade += Math.sign(fadeTo - fade) * Math.min(Math.abs(fadeTo - fade), dt / .13); cam.alpha = fade; }
+    if (fade !== fadeTo) { fade += Math.sign(fadeTo - fade) * Math.min(Math.abs(fadeTo - fade), dt / .18); cam.alpha = fade * fade * (3 - 2 * fade); }
     if (fade === fadeTo && fadeDone) { const f = fadeDone; fadeDone = null; f(); }
-     popup.step(dt); stickers.step(dt); puffs.step(dt); bloom.step(dt);
+    popup.step(dt); stickers.step(dt); puffs.step(dt); bloom.step(dt);
     if (flashT > 0) { flashT = Math.max(0, flashT - dt); routeFlash.alpha = Math.min(1, flashT * 1.6); if (!flashT) routeFlash.clear(); }
     cues.step(dt, pid => {
       const ac = actors.get(pid);
@@ -483,12 +483,12 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       const pp = sim.person(pid);
       return bubbleSpot(ac, pid, ac.lying ? 28 : pp?.age === 'child' ? 56 : 68);
     });
-    const b = beatAt(clock), stepped = b !== beat; beat = b;
+    const b = beatAt(clock), stepped = b !== beat, step = stopMotion(); beat = b;
     if (stepped) { syncSurfaces(); syncDoors(); syncObjects(); syncStains(); }
-    stepActors(b, dt, stepped);
-    if (!stopMotion() || stepped) { const vdt = Math.min(.2, Math.max(0, clock - vehClock)); vehClock = clock; stepVehicles(vdt); }
+    stepActors(step ? b : clock, dt, !step || stepped, step);
+    if (!step || stepped) { const vdt = Math.min(.2, Math.max(0, clock - vehClock)); vehClock = clock; stepVehicles(vdt); sortAll(); }
     if (stepped) {
-      sortAll(); const min = sim.s.min, l = lightAt(min), dk = darkAt(min); lit.tint = l; ground.tint = l; lawn.tint = tintOf(LAWN, l); windows.visible = dk > .05; windows.alpha = dk * .9; const up = sim.s.people.some(p => !p.away && data.actions[p.cur?.action]?.pose !== 'lie'); roomGlow.alpha += ((up ? dk * .42 : 0) - roomGlow.alpha) * .15; for (const g of glows.values()) g.alpha = dk * .85;
+      const min = sim.s.min, l = lightAt(min), dk = darkAt(min); lit.tint = l; ground.tint = l; lawn.tint = tintOf(LAWN, l); windows.visible = dk > .05; windows.alpha = dk * .9; const up = sim.s.people.some(p => !p.away && data.actions[p.cur?.action]?.pose !== 'lie'); roomGlow.alpha += ((up ? dk * .42 : 0) - roomGlow.alpha) * .15; for (const g of glows.values()) g.alpha = dk * .85;
       const ms = reduced() ? 0 : clock * 1000, showFf = dk > .15;
       for (const [id, list] of fireflies) {
         const e = objs.get(id);
@@ -504,7 +504,8 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
         if (dCells.length) darkOverlay.fill({ color: 0x161b33, alpha: dk * 0.42 });
       }
     }
-    const e = 1 - Math.exp(-dt * 10); view.x += (view.tx - view.x) * e; view.y += (view.ty - view.y) * e; view.z += (view.tz - view.z) * e;
+    const e = 1 - Math.exp(-dt * 7.5), dx = (view.tx - view.x) * e, dy = (view.ty - view.y) * e, dist = Math.hypot(dx, dy), cap = down.size ? Infinity : 1200 * dt, sc = dist > cap ? cap / dist : 1;
+    view.x += dx * sc; view.y += dy * sc; view.z += (view.tz - view.z) * e;
     cam.scale.set(view.z); cam.position.set(view.w / 2 - view.x * view.z, mid() - view.y * view.z);
     const a = actors.get(selected), p = sim.person(selected);
     ring.visible = Boolean(a) && !p.away && !a.s && !building;
@@ -516,7 +517,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   stage.start();
   syncDoors(); syncObjects(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll();
   return {
-    get kind() { return stage.kind; }, quality: stage.quality, view, ready: () => tex.ready(), stats: () => ({ kind: stage.kind, bytes: tex.bytes, count: tex.count, fps: stage.app.ticker.FPS }),
+    get kind() { return stage.kind; }, get stopMotion() { return stopMotion(); }, quality: stage.quality, view, ready: () => tex.ready(), stats: () => ({ kind: stage.kind, bytes: tex.bytes, count: tex.count, fps: stage.app.ticker.FPS }),
     select(i) { selected = i; }, focus(i) { const a = actors.get(i); if (a && !a.gone) { view.tx = a.px; view.ty = a.py - 20; clampView(); } },
     build(on) { building = on; grid.visible = on; if (!on) { setGhost(null); drawMark(null); } }, ghost: setGhost, mark: drawMark,
     wallMode(m) { if (m && m !== wallMode) { wallMode = m; syncSurfaces(); sortAll(); } return wallMode; },

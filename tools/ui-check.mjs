@@ -358,6 +358,65 @@ async function polish({ b, J, ok, press, audit, shot }) {
   await press('[data-act=shut]');
 }
 
+// หน้าแรก เซฟ 4 ช่อง ตั้งค่า นำเข้า ลบ เซฟไม่ได้ สองแท็บ และย้ายเซฟเดิม
+async function families({ b, J, ok, press, audit, shot, movein }) {
+  const SET = '#title [data-act=settings]', key = i => `papercut:life-time:slot${i}`, raw = i => J(`localStorage.getItem('${key(i)}')`), text = () => J('document.querySelector("dialog").textContent');
+  const load = async () => { await b.send('Page.reload'); await sleep(500); await b.until('window.ready', 20000); await sleep(300); };
+  ok('หน้าแรกครั้งแรกไม่มีคนตัวอย่าง ไม่มีกรอบโฟกัส', await J('life.sim.s.people.length===0&&document.activeElement===document.body&&!document.querySelector("dialog").open&&document.querySelector("#title").textContent.includes("เริ่มจากคนแรกของบ้าน")'));
+  ok('หน้าแรกมีเลขเวอร์ชัน', await J('document.querySelector(".ttl-meta").textContent.includes("v'+VER+'")')); await audit('หน้าแรกครั้งแรก'); await sleep(600); await shot('title-new');
+  await press(SET); await audit('ตั้งค่าหน้าแรก'); await shot('title-settings');
+  ok('ตั้งค่าหน้าแรกมี 3 เรื่อง ไม่มี FPS และโหมดเกม', await J('document.querySelectorAll("dialog .set-row").length===3&&!/FPS|โหมด|Stop/i.test(document.querySelector("dialog").textContent)'));
+  await press('[data-act=quality][data-k=smooth]'); await press('[data-act=mute]'); ok('เลือกภาพและเสียงได้', await J('life.scene.quality.mode==="smooth"&&document.querySelector("[data-act=quality][data-k=smooth]").ariaPressed==="true"&&document.querySelector("dialog [data-act=mute]").getAttribute("aria-checked")==="false"'));
+  await press('[data-act=mute]'); await press('[data-act=shut]');
+  await press('[data-act=quickGuide]'); await audit('คู่มือจากหน้าแรก'); await press('.foot [data-act=shut]'); ok('ปิดคู่มือแล้วอยู่หน้าแรก', await J('!document.querySelector("dialog").open&&!document.querySelector("#title").hidden'));
+  await press('[data-act=new]'); await press('[data-act=cAdd]'); await press('.foot [data-act=cBack]'); await press('[data-act=shut]'); await press('[data-act=new]'); ok('ปิดหน้าสร้างแล้วเปิดใหม่ คนที่สร้างไว้ยังอยู่', await J('document.querySelectorAll(".fam-card").length===1'));
+  await press('[data-act=cDel]'); await press('[data-act=shut]');
+  await movein(); ok('ครอบครัวแรกลงช่อง 1', await J('life.slot===0') && Boolean(await raw(1)));
+  if (await J('!matchMedia("(prefers-reduced-motion: reduce)").matches')) {
+    ok('เวลาปกติเปิดจังหวะหุ่นกระดาษ', await J('life.scene.stopMotion===true'));
+    await press('[data-v="3"]'); ok('เร่งเวลา 3x ปล่อยภาพลื่นอัตโนมัติ', await J('life.scene.stopMotion===false'));
+    await press('[data-v="8"]'); ok('เร่งเวลา 8x ปล่อยภาพลื่นอัตโนมัติ', await J('life.scene.stopMotion===false'));
+    await press('[data-v="1"]'); ok('กลับมา 1x คืนจังหวะหุ่นกระดาษ', await J('life.scene.stopMotion===true'));
+    await press('[data-act=settings]'); await press('[data-act=calm]'); ok('เปิดลดการเคลื่อนไหวแล้วปิดจังหวะภาพกระตุก', await J('life.scene.stopMotion===false'));
+    await press('[data-act=calm]'); await press('[data-act=shut]'); ok('ปิดลดการเคลื่อนไหวแล้วคืนจังหวะเดิม', await J('life.scene.stopMotion===true'));
+  } else {
+    ok('เครื่องตั้งลดการเคลื่อนไหวไว้แล้ว ปิดจังหวะภาพกระตุกให้อัตโนมัติ', await J('life.scene.stopMotion===false'));
+  }
+  await J('life.sim.s.money=1111;life.sim.s.day=12'); await press('[data-act=settings]'); ok('ตั้งค่าในเกมไม่มีคำว่า FPS และไม่มีสวิตช์หุ่นกระดาษ', !/FPS|Stop-Motion/i.test(await text()) && await J('!document.querySelector("[data-act=stopMotion]")')); await audit('ตั้งค่าในเกม');
+  await press('[data-act=goHome]'); await sleep(900); ok('กลับหน้าแรกเห็นครอบครัวล่าสุด', await J('/วันที่ 12/.test(document.querySelector("#title").textContent)&&document.querySelectorAll(".ttl-cast canvas").length===2&&document.querySelector("#dock").hidden&&document.querySelector("#cam").hidden&&!document.querySelector("#toast").children.length')); await audit('หน้าแรกมีครอบครัว'); await shot('title');
+  const one = await raw(1);
+  await press('[data-act=families]'); await audit('ครอบครัวของฉัน 1/4'); await movein(); ok('ครอบครัวที่สองลงช่อง 2 ไม่ทับช่องแรก', await J('life.slot===1') && await raw(1) === one);
+  await J('life.sim.s.money=2222'); await press('[data-act=settings]'); await press('[data-act=families]'); await audit('ครอบครัวของฉัน 2/4'); await shot('families');
+  await press('[data-act=playSlot][data-slot="0"]'); await b.until('!document.querySelector("dialog").open', 4000); ok('สลับไปบ้านแรกได้เงินของบ้านแรก', await J('life.slot===0&&life.sim.s.day===12&&life.sim.s.money===1111'));
+  ok('บ้านที่สองถูกบันทึกก่อนสลับ', JSON.parse(await raw(2)).data.money === 2222);
+  await load(); ok('เปิดเกมใหม่เจอบ้านล่าสุด และจำความคมของภาพ', await J('/วันที่ 12/.test(document.querySelector("#title").textContent)&&life.scene.quality.mode==="smooth"')); await press('[data-act=resume]'); await sleep(300);
+  // นำเข้าลงช่องว่างเท่านั้น
+  const file = body => J(`(()=>{const d=new DataTransfer();d.items.add(new File([${body}],'s.json',{type:'application/json'}));const e=document.querySelector('#saveFile');e.files=d.files;e.dispatchEvent(new Event('change'))})()`);
+  await file('"nope"'); await sleep(200); ok('ไฟล์ผิดบอกเหตุผล', (await text()).includes('นำเข้าเซฟไม่ได้')); await audit('นำเข้าไม่ได้'); await press('[data-act=shut]');
+  await file(`localStorage.getItem('${key(2)}')`); await sleep(200); await audit('ยืนยันนำเข้า'); await press('[data-act=importYes]'); await sleep(200); ok('นำเข้าลงช่อง 3 ไม่แตะบ้านที่เล่นอยู่', await J('life.slot===0&&life.sim.s.day===12') && JSON.parse(await raw(3)).data.money === 2222); await audit('หลังนำเข้า');
+  await J('life.slots.save(3,life.slots.load(2))&&0'); await press('[data-act=shut]'); await press('[data-act=settings]'); await press('[data-act=importSave]'); await audit('ช่องเต็ม'); await shot('families-full'); ok('เต็มแล้วไม่มีปุ่มสร้างเพิ่ม และบอกให้เลือกลบ', await J('!document.querySelector("dialog [data-act=new]")') && (await text()).includes('ลบหนึ่งครอบครัวก่อน'));
+  await press('[data-act=slotMenu][data-slot="1"]'); await audit('จัดการครอบครัว'); await shot('slot-menu'); await press('[data-act=wipe]'); await audit('ยืนยันลบ'); await shot('slot-delete'); ok('ยืนยันลบบอกชื่อและจำนวนวัน', /ลบครอบครัว.+จริงไหม/.test(await text()) && /1 วัน/.test(await text()));
+  await press('[data-act=wipeYes]'); await sleep(150); ok('ลบเฉพาะช่องที่เลือก เกมยังเล่นอยู่', !await raw(2) && Boolean(await raw(1)) && Boolean(await raw(3)) && await J('life.slot===0')); await press('[data-act=shut]');
+  // เซฟไม่ได้ต้องเตือน และไม่ปล่อยให้ออกเงียบๆ
+  await J('window.keepSet=Storage.prototype.setItem,Storage.prototype.setItem=()=>{throw new Error("full")},life.save()'); await sleep(400); ok('บันทึกไม่ได้มีแถบเตือน', await J('Boolean(document.querySelector("#hud [data-act=saveHelp]"))')); await audit('เตือนบันทึกไม่ได้'); await shot('save-fail');
+  await press('[data-act=saveHelp]'); await audit('วิธีเก็บเซฟ'); await press('[data-act=shut]'); await press('[data-act=settings]'); await press('[data-act=goHome]'); await audit('ยังบันทึกไม่ได้'); ok('ออกตอนบันทึกไม่ได้ต้องถามก่อน', await J('life.slot===0&&Boolean(document.querySelector("[data-act=leaveYes]"))'));
+  await J('Storage.prototype.setItem=window.keepSet,0'); await press('.foot [data-act=shut]'); await J('life.save()'); await sleep(400); ok('บันทึกได้แล้วแถบเตือนหายไป', await J('!document.querySelector("#hud [data-act=saveHelp]")'));
+  // อีกแท็บเปิดบ้านเดียวกัน
+  await J('life.slots.claim(0)&&0'); ok('อีกแท็บเปิดบ้านนี้ แท็บนี้หยุดบันทึก', await J('life.save()') === false); await sleep(400); await audit('เปิดอยู่อีกหน้าต่าง'); ok('พากลับหน้าแรก', await J('life.slot===-1&&!document.querySelector("#title").hidden')); await press('.foot [data-act=shut]');
+  // ลบบ้านที่กำลังเล่น
+  await press('[data-act=resume]'); await sleep(300); await press('[data-act=settings]'); await press('[data-act=wipe]'); await press('[data-act=wipeYes]'); await sleep(300); ok('ลบบ้านที่กำลังเล่นแล้วกลับหน้าแรก', await J('life.slot===-1&&!document.querySelector("#title").hidden') && !await raw(1)); await press('[data-act=shut]');
+  // บ้านเต็ม 4 คน นามสกุลยาว
+  await J(`(()=>{const d=JSON.parse(localStorage.getItem('${key(3)}'));for(let i=2;i<4;i++)d.data.people.push({...structuredClone(d.data.people[0]),id:'x'+i,name:'คน'+i});d.data.familyName='วงศ์สุวรรณรุ่งเรืองกิจ';localStorage.setItem('${key(1)}',JSON.stringify(d))})()`);
+  await load(); await press('[data-act=families]'); await press('[data-act=playSlot][data-slot="0"]'); await sleep(300); await press('[data-act=settings]'); await press('[data-act=goHome]'); await sleep(900); await audit('หน้าแรกบ้านเต็ม'); await shot('title-four');
+  ok('หน้าแรกเห็นครบ 4 คน ไม่หลุดจอ', await J('(e=>e.length===4&&e.every(c=>{const r=c.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}))([...document.querySelectorAll(".ttl-cast canvas")])'));
+  await press('[data-act=families]'); await audit('นามสกุลยาว'); await shot('families-long'); await press('[data-act=shut]');
+  // เซฟเสียไม่ถูกมองว่าว่าง และเซฟเดิมย้ายเข้าช่องว่างโดยต้นฉบับอยู่ครบ
+  await J(`(()=>{const old=localStorage.getItem('${key(3)}');localStorage.clear();localStorage.setItem('papercut:life-time',old);localStorage.setItem('${key(2)}','{bad')})()`); const old = await J('localStorage.getItem("papercut:life-time")');
+  await load(); ok('เซฟเดิมย้ายเข้าช่อง 1 ต้นฉบับอยู่ครบ', await raw(1) === old && await J('localStorage.getItem("papercut:life-time")') === old && await J('Boolean(document.querySelector("[data-act=resume]"))'));
+  await press('[data-act=families]'); await audit('มีเซฟเสีย'); await shot('families-bad'); ok('เซฟเสียไม่ถูกทับ', await J('document.querySelectorAll(".sv-card.is-bad").length===1&&document.querySelectorAll(".sv-empty").length===2')); await press('[data-act=shut]');
+  await press('[data-act=resume]'); await sleep(300); await J('life.save()'); ok('เล่นต่อจากเซฟเดิมแล้วต้นฉบับไม่เปลี่ยน', await J('localStorage.getItem("papercut:life-time")') === old);
+}
+
 mkdirSync('shots', { recursive: true });
 const s = await serve(0), u = x => `${s.url.replace(/\/$/, '')}/?debug${x}`;
 const only = process.argv.slice(2), run1 = (name, ...a) => (only.length && !only.includes(name) ? 0 : run(name, ...a)); // node tools/ui-check.mjs goals390 = เฉพาะสถานการณ์นั้น
@@ -376,6 +435,8 @@ const n = await Promise.all([
   run1('callers360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await callers(t); }),
   run1('polish390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await polish(t); }),
   run1('polish360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await polish(t); }),
+  run1('slots390', { reduced: true }, u('&renderer=webgl'), families),
+  run1('slots360', { w: 360, h: 640 }, u('&renderer=webgl'), families),
   run1('desk', { w: 1280, h: 800, dpr: 1 }, u(''), async t => { await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await resume(t); }),
 ]);
 s.close(); const bad = n.reduce((a, b) => a + b, 0); console.log(bad ? `ไม่ผ่าน ${bad} ข้อ` : 'ผ่านทุกข้อ'); process.exit(bad ? 1 : 0);

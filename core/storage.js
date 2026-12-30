@@ -1,7 +1,6 @@
 // PaperCut Core: versioned save with automatic pre-migration backup.
-// The backend (getItem/setItem/removeItem) is injected.
-export function createStorage({ backend, gameId, version, migrations = {}, sanitize, maxBytes = 50000 }) {
-  const key = `papercut:${gameId}`;
+// The backend (getItem/setItem/removeItem) is injected. `key` is for games that keep more than one save (core/slots.js).
+export function createStorage({ backend, gameId, version, migrations = {}, sanitize, maxBytes = 50000, key = `papercut:${gameId}` }) {
   return {
     load() {
       try {
