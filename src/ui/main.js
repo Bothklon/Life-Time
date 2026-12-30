@@ -24,13 +24,15 @@ import * as Goals from '../logic/goals.js';
 import { bookButton, catChips, familyCard, goalList, legacy, onboarding, pinBar, pinWindow, rewardTag, tabs, tierBadge, useTiers } from './goal-ui.js';
 import { mapPinSvg, neighborhoodBgSvg } from './map-art.js';
 import { CAST, familiesHtml, lotOf, pictureSoundHtml, slotMenuHtml, sw, titleHtml, wipeHtml } from './title.js';
+import { createCoach } from './coach-ui.js';
+import { missingBasics } from '../logic/coach.js';
 import { albumDetailHtml, albumGalleryHtml } from './album-ui.js';
 
-const APP_VERSION = '0.8.24';
+const APP_VERSION = '0.8.25';
 
 const $ = id => document.getElementById(id), hud = $('hud'), dock = $('dock'), tray = $('tray'), sheet = $('sheet'), boot = $('boot'), titleEl = $('title'), saveFile = $('saveFile'), milestoneEl = $('milestone');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), baht = n => Math.round(n).toLocaleString('en-US');
-const q = new URLSearchParams(location.search), files = ['home', 'catalog', 'actions', 'balance', 'people', 'memories', 'foley', 'narrative', 'sfx-cues', 'music', 'goals'];
+const q = new URLSearchParams(location.search), files = ['home', 'catalog', 'actions', 'balance', 'people', 'memories', 'foley', 'narrative', 'sfx-cues', 'music', 'goals', 'coach'];
 // Rewrites a panel only when its text changed, and keeps keyboard focus and sideways scrolling where they were.
 const nb = s => String(s).replace(/(\d\)?|\)) บ\./g, '$1\u00a0บ.'); // the number and its บ. never break apart
 const kept = new WeakMap(), ROWS = '.queue,.tabs,.shelf';
@@ -322,9 +324,10 @@ async function main() {
   }
 
   // ---- giving orders ----
-  function onPick(hit, cell, edge) {
+  function onPick(hit, cell, edge, at) {
     if (!playing) return;
     if (build) return buildTap(hit, cell, edge);
+    hit = coach.claims(at) || hit;
     foley.emit('ui.tap');
     if (!hit) return closeTray();
     if (hit.person !== undefined) { if (hit.person === sel) { profTab = 'now'; return profile(); } moreActs = false; target = hit; return actions(); }
@@ -333,10 +336,10 @@ async function main() {
     closeTray();
     const r = sim.floorTap(sel, hit.x, hit.y);
     if (!r.ok) { toast(r.reason, true); events(); }
-    else if (speed === 0) toast('รับคำสั่งแล้ว กดเดินเวลาได้เลย');
+    else { coach.ordered('walk'); if (speed === 0) toast('รับคำสั่งแล้ว กดเดินเวลาได้เลย'); }
     refresh();
   }
-  function give(id, t) { const r = sim.order(sel, id, t); if (!r.ok) toast(r.reason, true); else if (r.note !== undefined) { if (r.note) toast(r.note); events(); save(); } else if (speed === 0) toast('รับคำสั่งแล้ว กดเดินเวลาได้เลย'); refresh(); }
+  function give(id, t) { const r = sim.order(sel, id, t); if (r.ok) coach.ordered(id); if (!r.ok) toast(r.reason, true); else if (r.note !== undefined) { if (r.note) toast(r.note); events(); save(); } else if (speed === 0) toast('รับคำสั่งแล้ว กดเดินเวลาได้เลย'); refresh(); }
   const showTray = html => { tray.classList.toggle('is-profile', Boolean(target?.me)); tray.classList.toggle('is-build', Boolean(build)); put(tray, html); tray.hidden = false; dock.hidden = true; pads(); if (playing) camBar(); };
   function closeTray() { if (tray.hidden) return; tray.hidden = true; kept.delete(tray); target = null; dock.hidden = false; pads(); if (playing) camBar(); }
   const gainText = a => {
@@ -413,6 +416,7 @@ async function main() {
       <button class="sick danger" data-act="quitJobAsk" ${p.away ? 'disabled' : ''}>${icon('close', 18)}<span>ลาออกจากงาน<small>${esc(p.away ? 'กลับจากทำงานก่อนค่อยลาออกนะ' : 'กลับมาเป็นอิสระ สมัครงานใหม่ได้ตลอด')}</small></span></button></section>`;
   }
   function profile() {
+    coach.did('mood');
     const p = sim.person(sel), isChild = p.age === 'child', J = p.job ? data.people.jobs[p.job.id] : null;
     target = { me: true };
     const grade = isChild ? sim.schoolGrade(p) : '';
@@ -463,7 +467,16 @@ async function main() {
     build = { mode: initialMode, group: data.catalog.groups[0]?.id || 'seating', tab: 'wall', tool: initialTool, floorId: 'oak', wallId: 'rose_leaves', extId: 'brick', wallSide: 'in', fill: true, sticky: false, roomA: null, undo: [], g: null, door: null, was: speed };
     speed = 0; if (!opts.camSeen) camTip = true; scene.build(true); buildTray(); scene.home(); syncMusic(); refresh();
   }
-  function endBuild() { keepHints(); seenCam(); speed = build.was; build = null; scene.build(false); closeTray(); scene.home(); save(); syncMusic(); refresh(); nudgeDay1Job(false); }
+  // Before the clock runs: a house without a bed, a fridge or a toilet says so once.
+  const BASIC_WORDS = { sleep: 'เตียง', snack: 'ตู้เย็น', use_toilet: 'ชักโครก' };
+  let basicsTold = '';
+  function leaveBuild() {
+    const gone = missingBasics(sim), key = `${cur}|${sim.s.familyName}|${gone.join()}`;
+    if (!gone.length || basicsTold === key) return endBuild();
+    basicsTold = key;
+    open(`${head('บ้านยังขาดของจำเป็น')}<p>ยังไม่มี<b>${gone.map(a => BASIC_WORDS[a]).join(' ')}</b> ถ้าเริ่มเลย คนในบ้านจะหิว ง่วง หรืออั้นไม่ไหว กลับมาแต่งเพิ่มทีหลังได้เสมอ</p><div class="foot"><button data-act="basicsGo">เริ่มเลย</button><button class="main" data-act="shut">แต่งต่อ</button></div>`);
+  }
+  function endBuild() { coach.did('finish'); keepHints(); seenCam(); speed = build.was; build = null; scene.build(false); closeTray(); scene.home(); save(); syncMusic(); refresh(); nudgeDay1Job(false); }
   // Teaching lines show only until the player has built once; after that the house gets the room.
   const hintSeen = new Set();
   const hint = (k, text) => { if (opts.hints?.[k]) return ''; hintSeen.add(k); return `<p class="note">${text}</p>`; };
@@ -902,7 +915,7 @@ async function main() {
       const picked = lots.find(l => l.id === draft.lotId) || lots[0];
       const occ = freshNpcOccupants(picked);
       const price = picked?.price || 0, canBuy = !occ && price <= fund, left = Math.max(0, fund - price);
-      const badge = occ ? `บ้านเพื่อนบ้าน (${occ.members.length} คน)` : !canBuy ? 'เกินงบตั้งตัว' : picked.kind === 'empty' ? (picked.featured ? 'ที่ดินเปล่า · แนะนำ' : 'ที่ดินเปล่า') : 'บ้านว่างพร้อมขาย';
+      const badge = occ ? `บ้านเพื่อนบ้าน (${occ.members.length} คน)` : !canBuy ? 'เกินงบตั้งตัว' : picked.kind === 'empty' ? 'ที่ดินเปล่า' : picked.featured ? 'บ้านพร้อมอยู่ · แนะนำ' : 'บ้านว่างพร้อมขาย';
       const detail = occ
         ? `<div class="lot-top"><b>${esc(occ.family.name)}</b><span class="lot-badge npc">${badge}</span></div>
            ${lotSizeChip(picked)}
@@ -1243,6 +1256,8 @@ async function main() {
   let jobSource = 'mailbox', day1Hinted = false;
   function nudgeDay1Job(delay = true) {
     if (day1Hinted || !playing || sim.s.day !== 1) return;
+    if (coach.mine()) { day1Hinted = true; return; } // the teaching ring says it
+    const first = sim.s.goals.first; if (first.path === 'empty' && first.step < 2 && !first.skipped) return; // the house comes before the job
     const adult = sim.s.people.find(p => p.age !== 'child' && !p.job && !p.away);
     if (!adult) return;
     day1Hinted = true;
@@ -1259,7 +1274,7 @@ async function main() {
   }
   const JOB_IC = { entertainment: 'star', athlete: 'sport', business: 'bag', crime: 'burglar', science: 'pot', xtreme: 'flame', medicine: 'heart', politics: 'chat', law: 'shield', military: 'home' };
   function jobsSheet(source = jobSource) {
-    jobSource = source || 'mailbox';
+    jobSource = source || 'mailbox'; coach.did('job');
     const p = sim.person(sel), classic = Boolean(sim.s.classicJobMarket), fromPc = jobSource === 'computer' && sim.hasComputer();
     const daily = sim.dailyJobs(p, fromPc ? 'computer' : 'newspaper');
     const srcNote = fromPc
@@ -1277,7 +1292,10 @@ async function main() {
   function quickGuide() {
     const axes = data.people.personalityAxes || [];
     open(`${head('คู่มือฉบับย่อ')}
-      <details class="guide-sec" name="guide" open><summary>${icon('heart', 20)}ดอกไม้ 6 กลีบ (ความต้องการ)</summary>
+      <details class="guide-sec" name="guide" open><summary>${icon('home', 20)}เริ่มเล่นยังไง</summary>
+        <ul>${data.coach.guide.map(t => `<li>${t}</li>`).join('')}</ul>${playing ? `<button class="wide" data-act="coachAgain">${icon('eye', 18)}<span>ดูสอนเล่นอีกครั้ง</span></button>` : ''}
+      </details>
+      <details class="guide-sec" name="guide"><summary>${icon('heart', 20)}ดอกไม้ 6 กลีบ (ความต้องการ)</summary>
         <p>ดอกไม้บนหัวและหลังรูปหน้าบอกความต้องการทั้ง 6 อย่าง กลีบที่ซีดและกระพริบแปลว่าต่ำกว่า 25%:</p>
         <div class="petal-grid">${data.balance.needs.map(n => `<span class="petal-chip"><i style="background:${n.color}"></i>${esc(n.name)}</span>`).join('')}</div>
         <ul><li><b>หมุนช้าๆ:</b> อารมณ์ดีมาก (ทำงานและฝึกทักษะไว)</li><li><b>บานนิ่ง:</b> ปกติ · <b>หุบหม่น:</b> อารมณ์ต่ำ · <b>คอตกสั่น:</b> วิกฤต</li></ul>
@@ -1328,7 +1346,7 @@ async function main() {
     }).join('')}</div>`);
   }
   function maybeEvent(match, pid = sel, chance = 0.5) {
-    if (!playing || sheet.open || build || activeEvent || lastEventDay === sim.s.day) return;
+    if (!playing || sheet.open || build || activeEvent || (coach.mine() && coach.step) || lastEventDay === sim.s.day) return;
     const list = (data.narrative?.events || []).filter(match);
     if (!list.length || Math.random() > chance) return;
     lastEventDay = sim.s.day;
@@ -1337,7 +1355,7 @@ async function main() {
   function enter() { playing = true; sheet.close(); titleEl.hidden = true; titleEl.innerHTML = ''; hud.hidden = dock.hidden = false; refresh(); pads(); scene.home(); scene.select(sel); syncAudioTime(); syncMusic(); save(); }
 
   const act = {
-    speed: d => { speed = +d.v; syncAudioTime(); }, settings, book,
+    speed: d => { speed = +d.v; if (speed) { coach.did('go'); coach.did('speed'); } syncAudioTime(); }, settings, book,
     toggleAlerts: () => { alertsOpen = !alertsOpen; refresh(); },
     dismissMilestone: hideMilestone,
     bookTab: d => { page = d.id; sheet.querySelector('.page').scrollTop = 0; book(); }, goalCat: d => { cat = d.id; book(); },
@@ -1353,6 +1371,7 @@ async function main() {
     goalHide: () => { Goals.hide(sim); save(); sheet.close(); toast('ซ่อนแถบเป้าหมายแล้ว เปิดคืนได้ในสมุดโดยปักหมุดข้อไหนก็ได้'); },
     goalSkip: () => { Goals.skipFirst(sim); save(); book(); },
     neighbors: neighborsSheet, services: servicesSheet, jobs: () => jobsSheet('mailbox'), shut: () => { activeEvent = null; closet = null; sheet.close(); }, close: closeTray,
+    coachAgain: () => { sheet.close(); if (build) endBuild(); closeTray(); coach.replay(); }, basicsGo: () => { sheet.close(); endBuild(); },
     mailboxJobs: () => {
       const p = sim.person(sel);
       if (!p || p.age === 'child') return toast('สำหรับผู้ใหญ่เท่านั้น (วัยเด็กไปโรงเรียนทุกวันธรรมดา)', true);
@@ -1586,7 +1605,7 @@ async function main() {
     leaveYes: () => { const go = leaveTo; leaveTo = null; go?.(); },
     saveHelp: () => open(`${head('บันทึกเกมไม่ได้')}<p>พื้นที่เก็บข้อมูลของเบราว์เซอร์อาจเต็ม หรือเปิดเกมในโหมดส่วนตัว ดาวน์โหลดไฟล์สำรองไว้ก่อน แล้วนำเข้ากลับทีหลังได้</p><div class="sv-acts"><button data-act="exportSave">ดาวน์โหลดไฟล์สำรอง</button><button data-act="saveAgain">ลองบันทึกอีกครั้ง</button></div>`),
     saveAgain: () => { if (save()) { sheet.close(); toast('บันทึกได้แล้ว'); } else if (playing) toast('ยังบันทึกไม่ได้', true); },
-    build: () => startBuild(), endBuild, surfaces: () => surfacesSheet(), surfRoom: d => surfacesSheet(d.id), buyStyle: d => { const r = sim.buyRoomStyle(d.r, d.k, d.id); if (!r.ok) return toast(r.reason, true); events(); save(); surfacesSheet(d.r); if (build) buildTray(); }, doors: doorsSheet, dropDoor: () => { build.door = null; buildTray(); },
+    build: () => startBuild(), endBuild: leaveBuild, surfaces: () => surfacesSheet(), surfRoom: d => surfacesSheet(d.id), buyStyle: d => { const r = sim.buyRoomStyle(d.r, d.k, d.id); if (!r.ok) return toast(r.reason, true); events(); save(); surfacesSheet(d.r); if (build) buildTray(); }, doors: doorsSheet, dropDoor: () => { build.door = null; buildTray(); },
     setDoor: d => { const r = sim.setDoorKind(d.id, d.k); if (!r.ok) return toast(r.reason, true); toast(`เปลี่ยนเป็น${DOOR_LABELS[d.k]}แล้ว`); save(); if (sheet.open) doorsSheet(); else if (build) buildTray(); },
     bMode: d => { build.mode = d.k; build.roomA = null; scene.mark(null); setGhost(null); buildTray(); },
     bTab: d => { build.tab = d.k; build.roomA = null; scene.mark(null); if (d.k === 'wall' && !['wall', 'room', 'demolish'].includes(build.tool)) build.tool = 'wall'; if (d.k === 'open' && !['door', 'archway', 'window', 'clear_open'].includes(build.tool)) build.tool = 'door'; if (d.k === 'pool' && !['dig_pool', 'fill_pool'].includes(build.tool)) build.tool = 'dig_pool'; buildTray(); },
@@ -1766,7 +1785,7 @@ async function main() {
     new: d => { // people made earlier stay in the draft when the sheet was closed by mistake
       const slot = d?.slot === undefined ? slots.free() : +d.slot;
       if (slot < 0) return families(FULL);
-      if (!draft?.list.length) draft = { step: 0, tab: 'look', lookTab: 'hair', lookCat: 'all', i: 0, back: false, preset: 'cozy', lotId: 'lot_empty', familyName: data.people.defaultFamilyName, familyBio: '', list: [] };
+      if (!draft?.list.length) draft = { step: 0, tab: 'look', lookTab: 'hair', lookCat: 'all', i: 0, back: false, preset: 'cozy', lotId: 'lot_starter', familyName: data.people.defaultFamilyName, familyBio: '', list: [] };
       delete draft.townLotId;
       Object.assign(draft, { slot, step: 0, i: 0, adding: false });
       creator();
@@ -1836,8 +1855,10 @@ async function main() {
       if (slot < 0) return families(FULL);
       const state = freshState(data, draft.list, (Date.now() % 1e6) + 1, draft.preset, { familyName: draft.familyName, familyBio: draft.familyBio, lotId: chosen?.id || 'lot_empty' });
       safely(() => {
+        const others = slots.list().some(x => x.slot !== slot && x.state !== 'empty');
         day1Hinted = false;
         start(slot, state);
+        if (q.get('coach') !== '0') coach.welcome(chosen?.kind === 'empty' ? 'empty' : 'built', others);
         if (chosen?.kind === 'empty') {
           startBuild('build', 'room');
           toast(`ลงแปลง "${chosen.name}" แล้ว! เหลืองบ ${baht(sim.s.money)} บ. แตะ 2 มุมเพื่อสร้างห้องได้เลย`);
@@ -1914,7 +1935,7 @@ async function main() {
       if (wheel) { e.preventDefault(); foley.emit('ui.tap'); act[wheel.dataset.stepAct]?.({ k: wheel.dataset.k, d: e.key === 'ArrowRight' ? '1' : '-1' }); }
       return;
     }
-    if (!playing || sheet.open || e.target.closest('input')) return; if (e.key === 'Escape') { if (build) { if (build.g) setGhost(null); else endBuild(); } else closeTray(); } else if (e.key.toLowerCase() === 'r' && build?.g) act.rotate(); else if (CAM_KEYS[e.key.toLowerCase()] && !e.ctrlKey && !e.metaKey && !e.altKey) { act[CAM_KEYS[e.key.toLowerCase()]](); refresh(); } else if (/^[0-3]$/.test(e.key) && !build) { speed = data.balance.speeds[+e.key]; refresh(); }
+    if (!playing || sheet.open || e.target.closest('input')) return; if (e.key === 'Escape') { if (build) { if (build.g) setGhost(null); else leaveBuild(); } else closeTray(); } else if (e.key.toLowerCase() === 'r' && build?.g) act.rotate(); else if (CAM_KEYS[e.key.toLowerCase()] && !e.ctrlKey && !e.metaKey && !e.altKey) { act[CAM_KEYS[e.key.toLowerCase()]](); refresh(); } else if (/^[0-3]$/.test(e.key) && !build) act.speed({ v: data.balance.speeds[+e.key] }), refresh();
   });
 
   // ---- what happened ----
@@ -2130,11 +2151,13 @@ async function main() {
     }
     for (const p of sim.s.people) for (const n of data.balance.needs) { const k = p.id + n.id, low = p.needs[n.id] < 15; if (low && !warned[k] && !p.away) { foley.emit('need.warn'); const line = bark(needLines(data.narrative?.barks?.needLow?.[n.id], p)); toast(`${p.name}: ${line || { hunger: 'หิวมาก', energy: 'ง่วงมาก', clean: 'อยากอาบน้ำมาก', bladder: 'ปวดเข้าห้องน้ำมาก!', fun: 'เบื่อมาก', social: 'เหงามาก' }[n.id]}`, true, 4); } if (low) warned[k] = 1; else if (p.needs[n.id] > 35) warned[k] = 0; }
   }
+  const coach = createCoach({ data, host: $('app'), hud, dock, tray, sheet, scene, opts, saveOpts, toast, still: reduced, sim: () => sim, build: () => build, sel: () => sel, target: () => target, slot: () => cur, crisis: () => crisis, playing: () => playing, footH });
   let last = performance.now(), ui = 0, auto = 0;
   const loop = now => {
     const dt = Math.min(.1, (now - last) / 1000); last = now;
-    if (playing && !hostPaused && !sheet.open && !build && speed) { sim.realTick(dt); sim.advance(dt * data.balance.minutesPerSecond * pace()); events(); }
+    if (playing && !hostPaused && !sheet.open && !build && speed && !coach.holds()) { sim.realTick(dt); sim.advance(dt * data.balance.minutesPerSecond * pace()); events(); }
     if ((ui += dt) > .2) { ui = 0; if (playing && !hostPaused && !sheet.open) { if (build) sim.goalDirty = true; sim.checkGoals(); if (build || !speed) events(); } refresh(); syncAudioTime(); if (target?.me && !tray.hidden && !held) profile(); else if (target?.mailbox && !tray.hidden && !held) mailboxTray(); }
+    coach.frame(now);
     if ((auto += dt) > 10) { auto = 0; save(); }
     requestAnimationFrame(loop);
   };
@@ -2149,7 +2172,7 @@ async function main() {
   addEventListener('unhandledrejection', () => { try { save(); } catch {} });
   scene.quality.setMode(q.get('quality') || opts.quality || 'auto', performance.now());
   title(false);
-  if (q.has('debug')) window.life = { get sim() { return sim; }, scene, slots, town, audio, music, album, get slot() { return cur; }, get speed() { return speed; }, get pace() { return pace(); }, get build() { return build; }, save, showMilestone, ghost: type => setGhost({ type, ...freeSpot(type) }) };
+  if (q.has('debug')) window.life = { coach, get sim() { return sim; }, scene, slots, town, audio, music, album, get slot() { return cur; }, get speed() { return speed; }, get pace() { return pace(); }, get build() { return build; }, save, showMilestone, ghost: type => setGhost({ type, ...freeSpot(type) }) };
   reportLoading(100);
   window.ready = true;
 }

@@ -1,4 +1,4 @@
-// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 24 สถานการณ์ ทีละ 4 ภาพหน้าจอเก็บใน shots/
+// กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 28 สถานการณ์ ทีละ 4 ภาพหน้าจอเก็บใน shots/
 import { mkdirSync, readFileSync } from 'node:fs';
 import { serve } from './serve.mjs';
 import { open, sleep } from './browser.mjs';
@@ -47,7 +47,7 @@ async function run(name, opt, url, play) {
       await press('[data-act=cTab][data-k=traits]'); await press('.foot [data-act=cBack]');
     }
     await press('[data-act=cNextLot]'); await sleep(200); await audit('เลือกที่ดินในย่าน'); await shot('lots');
-    ok('ค่าเริ่มต้นเลือกที่ดินเปล่า', await J('document.querySelector("[data-act=cPickLot][data-id=lot_empty]")?.getAttribute("aria-pressed") === "true"'));
+    ok('ค่าเริ่มต้นเลือกบ้านพร้อมอยู่ที่แนะนำ', await J('/แนะนำ/.test(document.querySelector("dialog .lot-badge").textContent)&&document.querySelector("[data-act=cPickLot][data-id=lot_starter]")?.getAttribute("aria-pressed") === "true"'));
     await press('[data-act=cPickLot][data-id=lot_npc_family]'); await sleep(150); await audit('บ้านเพื่อนบ้านบนแผนที่'); await shot('npc-map');
     if (lotId !== 'lot_empty') await press(`[data-act=cPickLot][data-id=${lotId}]`);
     else await press('[data-act=cPickLot][data-id=lot_empty]');
@@ -333,6 +333,8 @@ async function goalBuild({ J, ok, press, hit, at, audit, shot }) {
   await J('life.sim.s.goals.first.step=3;life.sim.s.goals.n.jobs=1'); await sleep(700); ok('ทำขั้นตั้งต้นสำเร็จได้ระหว่างแต่งบ้าน', await J('life.sim.s.goals.first.step') === 4); await audit('แต่งบ้านตอนมีเป้าหมาย'); await shot('build');
   await press('[data-act=bUndo]'); await sleep(300); ok('ย้อนกลับแล้วเงินรางวัลไม่หาย', await walls() === w && await J('life.sim.s.money') === m + 150, String(await J('life.sim.s.money') - m));
   await J('life.sim.s.goals.first.step=0'); await press('[data-act=endBuild]'); await sleep(400);
+  ok('บ้านไม่มีเตียง ตู้เย็น ชักโครก เตือนก่อนเวลาเดิน', await J('Boolean(life.build)&&/เตียง ตู้เย็น ชักโครก/.test(document.querySelector("dialog[open]")?.textContent)')); await audit('เตือนของจำเป็น'); await shot('basics');
+  await press('dialog[open] .main'); await sleep(200); ok('แต่งต่อได้', await J('Boolean(life.build)&&!document.querySelector("dialog").open')); await press('[data-act=endBuild]'); await sleep(400); ok('เตือนครั้งเดียว ไม่ตามจี้', await J('!life.build&&!document.querySelector("dialog").open'));
 }
 
 // ของรางวัลเป้าหมาย สรุปตำนาน 100 วัน ตู้เสื้อผ้า 4 โหมด กระจก คู่มือย่อ เลขเวอร์ชัน และจุดแก้ UI
@@ -687,12 +689,79 @@ async function alive({ J, ok, press, shot, cam, b }) {
   const l = await J('(()=>{const o=life.sim.s.objects.find(o=>/sink|toilet/.test(o.type));o.broken=true;return [o.x,o.y]})()'); await near(l[0] + .5, l[1] + .5, 'leak');
 }
 
+// สอนเล่นครั้งแรก: แตะตรงกลางวงแหวนจริงทุกครั้ง ถ้าวงแหวนชี้ผิดที่ ขั้นนั้นจะไม่ผ่าน
+const teacher = t => {
+  const { b, J, ok, audit, shot, hit } = t;
+  const box = () => J('(()=>{const r=e=>{const q=document.querySelector(e);if(!q||q.hidden)return null;const b=q.getBoundingClientRect();return {x:b.left,y:b.top,w:b.width,h:b.height}};return {ring:r(".spot-ring"),card:r(".spot-card"),text:document.querySelector(".spot-card p")?.textContent,step:life.coach.step}})()');
+  const wait = async text => { await b.until(`!document.querySelector(".spot-card").hidden&&!document.querySelector(".spot-ring").hidden&&document.querySelector(".spot-card p").textContent.includes(${JSON.stringify(text)})`, 12000).catch(async () => { throw new Error('ไม่ขึ้นคำสอน ' + text + ' ' + JSON.stringify(await box())); }); await sleep(700); };
+  const see = async (name, text) => {
+    await wait(text); const q = await box(), W = await J('innerWidth'), H = await J('innerHeight'), c = q.card, g = q.ring, over = Math.max(0, Math.min(c.x + c.w, g.x + g.w) - Math.max(c.x, g.x)) * Math.max(0, Math.min(c.y + c.h, g.y + g.h) - Math.max(c.y, g.y));
+    ok(`${name}: การ์ดอยู่ในจอ ไม่บังของที่ชี้`, c.x >= 0 && c.x + c.w <= W && c.y >= 0 && c.y + c.h <= H && over < 1, JSON.stringify(q)); ok(`${name}: ไม่เกินสองบรรทัด`, await J('(()=>{const p=document.querySelector(".spot-card p"),r=document.createRange();r.setStart(p,0);const s=p.querySelector("small");s?r.setEndBefore(s):r.setEnd(p,p.childNodes.length);return r.getBoundingClientRect().height<50})()'), q.text);
+    await audit(name); await shot(name); return q;
+  };
+  const tap = async () => { const { ring: g } = await box(); await hit(g.x + g.w / 2, g.y + g.h / 2); await sleep(350); };
+  const four = async lead => {
+    await see('meal', 'กินข้าว'); if (lead) await lead(); await tap(); await see('meal-pick', 'เลือกของกิน'); await tap(); ok('สั่งกินแล้วเวลาเดิน', await J('(async()=>{const a=life.sim.s.min;await new Promise(r=>setTimeout(r,1500));return life.sim.s.min>a})()'));
+    await see('mood', 'กลีบ'); await tap(); ok('แตะหน้าแล้วเปิดหน้าคน', await J('Boolean(document.querySelector("#tray.is-profile:not([hidden])"))')); ok('ระหว่างดูหน้าคน การ์ดหลบ', await J('document.querySelector(".spot-card").hidden')); await t.press('#tray [data-act=close]');
+    await see('speed', 'เร่งเวลา'); await tap(); ok('เร่งเวลาแล้ว', await J('life.speed') === 3); await J('life.sim.s.people.forEach(p=>{for(const k in p.needs)p.needs[k]=90})');
+    await see('job', 'ตู้จดหมาย');
+    // มีคนยืนบังตู้พอดี แตะในวงก็ต้องได้ตู้ (ปิดตัวช่วยก่อนหนึ่งครั้ง ให้แน่ใจว่าคนบังจริง)
+    const block = () => J('(()=>{const m=life.scene.mailbox(),p=life.sim.s.people[1];life.sim.stop(p);p.queue=[];p.path=[];p.x=m.x;p.y=m.y;return 1})()');
+    await J('(life.coach.keep=life.coach.claims,life.coach.claims=()=>null,1)'); await block(); await sleep(250); await tap(); ok('คนบังตู้จริงในการทดสอบ', await J('!document.querySelector("#tray").hidden&&!document.querySelector("#tray [data-act=mailboxJobs]")')); await J('(life.coach.claims=life.coach.keep,1)');
+    await t.press('#tray [data-act=close]'); await wait('ตู้จดหมาย'); await block(); await sleep(250); await tap(); ok('แตะในวงได้ตู้จดหมาย แม้มีคนบัง', await J('Boolean(document.querySelector("#tray:not([hidden]) [data-act=mailboxJobs]"))')); await see('job-open', 'แตะตรงนี้'); await tap(); ok('เปิดหน้าหางาน', await J('Boolean(document.querySelector("dialog[open] [data-act=pickJob]"))')); await sleep(400);
+    await t.press('dialog[open] [data-act=shut]'); await b.until('life.coach.state.end', 4000); await sleep(400); ok('จบแล้วบอกว่าพร้อม', /พร้อมแล้ว/.test(await J('document.querySelector("#toast").textContent'))); ok('จบแล้วไม่มีการ์ดค้าง', await J('document.querySelector(".spot-card").hidden||(Boolean(life.coach.tip)&&!life.coach.step)')); await shot('done');
+  };
+  return { box, wait, see, tap, four };
+};
+async function teachHome(t) {
+  const { b, J, ok, press, audit, shot } = t, T = teacher(t);
+  await t.movein(); const m0 = await J('life.sim.s.min'), cash = await J('life.sim.s.money');
+  await T.four(async () => {
+    ok('เวลาหยุดรอคำสั่งแรก', await J('life.sim.s.min') === m0);
+    for (let i = 0; i < 4; i++) { // หมุนครบรอบและซูม วงแหวนต้องอยู่บนตู้เย็นเสมอ
+      await press('[data-act=camR]'); await J('life.scene.settled()'); await sleep(500);
+      const d = await J('(()=>{const r=document.querySelector(".spot-ring");if(r.hidden)return 999;const o=life.sim.s.objects.find(o=>o.type.startsWith("fridge")),[x,y]=life.scene.screen(o.x+.5,o.y+.5,.6),b=r.getBoundingClientRect();return Math.hypot(b.left+b.width/2-x,b.top+b.height/2-y)})()'); ok('วงแหวนตามตู้เย็น มุม ' + (i + 1), d < 3, String(d)); if (i === 1) await shot('turn');
+    }
+    await J('life.scene.zoom(1.5)'); await sleep(700); await shot('zoom'); await J('life.scene.home()'); await sleep(700);
+  });
+  ok('สอนแล้วไม่แจกเงินเพิ่ม', await J('life.sim.s.money') <= cash + 100, String(await J('life.sim.s.money') - cash)); // 100 คือรางวัลเป้าหมายมื้อแรกเดิม
+  // เรื่องที่เพิ่งเจอครั้งแรก
+  await press('[data-v="0"]'); await J('life.sim.s.life.wagon="done";life.sim.s.guests.length=0;life.sim.s.bills={amount:300,daysLeft:3}'); await sleep(500); await T.see('tip-bill', 'บิล'); await press('.spot-card button'); await sleep(400); ok('อ่านแล้วไม่ขึ้นซ้ำ', await J('document.querySelector(".spot-card").hidden')); await J('life.sim.s.bills=null');
+  await J('life.sim.s.objects.find(o=>o.type==="stove").fire=true'); await sleep(500); await T.see('tip-fire', 'ไฟไหม้'); await J('life.sim.s.objects.find(o=>o.type==="stove").fire=false;life.sim.rebuild()'); await sleep(400);
+  // ดูซ้ำจากคู่มือ แล้วไฟไหม้กลางคัน แล้วข้าม
+  const again = async () => { await press('[data-act=settings]'); await sleep(250); await press('[data-act=quickGuide]'); await sleep(250); await audit('คู่มือ'); await shot('guide'); await press('[data-act=coachAgain]'); await sleep(300); };
+  await again(); await T.see('again', 'กินข้าว'); await J('life.sim.s.objects.find(o=>o.type==="stove").fire=true'); await sleep(600); ok('ไฟไหม้แล้วการ์ดสอนหลบ', !/กินข้าว/.test(await J('document.querySelector(".spot-card").hidden?"":document.querySelector(".spot-card p").textContent')));
+  await J('life.sim.s.objects.find(o=>o.type==="stove").fire=false'); await T.wait('กินข้าว'); ok('แตะที่อื่นได้ ไม่บังคับ', await (async () => { await press('[data-act=neighbors]'); await sleep(300); const o = await J('document.querySelector("dialog").open&&document.querySelector(".spot-card").hidden'); await press('dialog[open] [data-act=shut]'); return o; })());
+  await T.wait('กินข้าว'); await press('.spot-card button'); await sleep(400); ok('ข้ามได้ในแตะเดียว', await J('document.querySelector(".spot-card").hidden&&life.coach.state.off')); await shot('skip');
+  // ทุกข้อความในไฟล์คำสอน รวมจังหวะที่ยังไม่เจอในรอบนี้ ต้องไม่เกินสองบรรทัด
+  const long = await J('(async()=>{const d=await (await fetch("data/coach.json")).json(),p=document.querySelector(".spot-card p"),bad=[];for(const [set,button] of [[d.text,d.skip],[d.tips,d.ok]])for(const k in set){life.coach.spot.show({say:set[k],button,free:{top:0,bottom:innerHeight,left:10,right:innerWidth-10}});if(p.offsetHeight>50)bad.push(k+" "+p.offsetHeight)}life.coach.spot.hide();return bad})()');
+  ok('ทุกคำสอนไม่เกินสองบรรทัด', !long.length, long.join(', '));
+  // เปิดเกมใหม่ แล้วสร้างอีกครอบครัว ต้องไม่สอนซ้ำ
+  await J('life.save()'); await t.b.send('Page.reload'); await sleep(500); await b.until('window.ready', 20000); await press('[data-act=families]'); await t.movein('lot_cozy'); await sleep(3500); ok('ครอบครัวถัดไปไม่ถูกสอนซ้ำ', await J('document.querySelector(".spot-card").hidden&&!life.coach.step&&!life.coach.holds()'));
+}
+async function teachLot(t) {
+  const { b, J, ok, press, shot } = t, T = teacher(t);
+  await t.movein('lot_empty'); await sleep(300); if (await J('Boolean(document.querySelector("#cam .spot"))')) { ok('คำแนะนำหมุนบ้านขึ้นก่อน การ์ดสอนรอคิว', await J('document.querySelector(".spot-card").hidden')); await press('.tip [data-act=camOk]'); }
+  await T.see('room-a', 'มุมแรก'); await T.tap(); await T.see('room-b', 'มุมตรงข้าม'); await T.tap(); ok('ได้ห้อง', await J('life.sim.s.lot.walls.length>8'));
+  await T.see('door-tab', 'ทางเข้า'); await T.tap(); await T.see('door', 'ติดประตู'); await T.tap(); ok('ได้ประตู', await J('Object.values(life.sim.s.lot.openings).includes("door")'), await J('JSON.stringify(life.sim.s.lot.openings)'));
+  await T.see('buy', 'ไปเลือกของ'); await T.tap();
+  for (const [name, text, type] of [['bed', 'เตียง', 'bed_iron'], ['fridge', 'ตู้เย็น', 'fridge'], ['toilet', 'ชักโครก', 'toilet']]) {
+    for (let i = 0; i < 3 && !await J('Boolean(life.build.g)'); i++) { await T.see(name + i, text); await T.tap(); }
+    await T.see(name + '-place', 'แตะวาง'); await T.tap(); ok('วาง ' + name, await J(`life.sim.s.objects.some(o=>o.type==="${type}")`)); if (await J('Boolean(life.build.g)')) { await press('[data-act=drop]').catch(() => 0); await sleep(200); }
+  }
+  await T.see('finish', 'ของจำเป็นครบ'); await T.tap(); ok('ของครบ ออกได้เลยไม่ถูกถาม', await J('!life.build&&!document.querySelector("dialog").open')); await T.four();
+}
+
 mkdirSync('shots', { recursive: true });
-const s = await serve(0), u = x => `${s.url.replace(/\/$/, '')}/?debug${x}`;
+const s = await serve(0), teach = x => `${s.url.replace(/\/$/, '')}/?debug${x}`, u = x => teach(`&coach=0${x}`);
 let busy = 0; const line = []; // เปิดเบราว์เซอร์พร้อมกันไม่เกิน 4 ตัว ไม่งั้นเครื่องสำลักแล้วโหลดเกมไม่ทัน
 const turn = async job => { if (busy >= 4) await new Promise(r => line.push(r)); else busy++; try { return await job(); } finally { const next = line.shift(); if (next) next(); else busy--; } };
 const only = process.argv.slice(2), run1 = (name, ...a) => (only.length && !only.includes(name) ? 0 : turn(() => run(name, ...a))); // node tools/ui-check.mjs goals390 = เฉพาะสถานการณ์นั้น
 const n = await Promise.all([
+  run1('teach390', {}, teach(''), teachHome),
+  run1('teach360', { w: 360, h: 640, reduced: true }, teach('&renderer=webgl'), teachHome),
+  run1('teachlot390', {}, teach('&renderer=webgl'), teachLot),
+  run1('teachlot360', { w: 360, h: 640, reduced: true }, teach('&renderer=webgl'), teachLot),
   run1('mailbox390', {}, u(''), mailboxFlow),
   run1('mailbox360', { w: 360, h: 640 }, u('&renderer=webgl'), mailboxFlow),
   run1('wave1_390', {}, u(''), wave1),

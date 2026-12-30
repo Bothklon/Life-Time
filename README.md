@@ -29,7 +29,7 @@ npm start
 | `npm test` | กติกา เงิน การวางของ เซฟ |
 | `npm run sim:career` | ระบบงาน 30 วัน 3 ฉาก เทียบบ้านที่ใส่ใจกับปล่อยเอง |
 | `npm run sim` | ปล่อยบ้าน 20 หลังอยู่เอง 14 วัน ดูสมดุล |
-| `npm run test:ui` | กดเล่นจริงใน Edge/Chrome 24 สถานการณ์ ทีละ 4 ภาพอยู่ใน `shots/` |
+| `npm run test:ui` | กดเล่นจริงใน Edge/Chrome 28 สถานการณ์ ทีละ 4 ภาพอยู่ใน `shots/` |
 
 ใช้ Node.js 22 ขึ้นไป ไม่ต้องติดตั้งแพ็กเกจ
 เปิด `?debug` เพื่อดูสถานะผ่าน `window.life` และ `?renderer=webgl` เพื่อบังคับ WebGL2

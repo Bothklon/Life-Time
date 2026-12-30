@@ -1,0 +1,14 @@
+/* Paper ring and teaching card: see spotlight.js */
+.spot-ring, .spot-card { position: absolute; left: 0; top: 0; z-index: 4; }
+.spot-ring { pointer-events: none; box-sizing: border-box; border: 4px solid #fff8ee; box-shadow: 0 0 0 3px #f0c25c, 0 0 14px 5px #f0c25c99; }
+.spot-ring.is-dim { box-shadow: 0 0 0 3px #f0c25c, 0 0 14px 5px #f0c25c99, 0 0 0 200vmax #161b3347; }
+.spot-ring::after { content: ''; position: absolute; inset: -9px; border-radius: inherit; border: 3px solid #f0c25c; opacity: 0; animation: spotPulse 1.5s ease-out infinite; }
+.spot-ring.is-still::after { animation: none; }
+@keyframes spotPulse { 0% { transform: scale(.94); opacity: .9; } 80%, 100% { transform: scale(1.16); opacity: 0; } }
+.spot-card { pointer-events: none; display: flex; align-items: center; gap: 8px; width: min(348px, calc(100vw - 20px)); padding: 8px 8px 8px 14px; background: #fffaf0 var(--grain, none); color: var(--ink, #33274a); border-radius: 9px 12px 8px 11px; box-shadow: inset 1px 2px 0 #fff8ee, 0 8px 20px #161b3366; }
+.spot-card p { flex: 1; margin: 0; font-size: 15px; line-height: 1.5; font-weight: 600; text-wrap: balance; }
+.spot-card p > span { display: inline-block; }
+.spot-card small { display: block; font-size: 14px; line-height: 1.45; font-weight: 400; color: var(--soft, #5f5272); }
+.spot-card button { pointer-events: auto; flex: none; }
+.spot-card.is-new > * { animation: spotIn .22s ease-out; }
+@keyframes spotIn { from { opacity: 0; } to { opacity: 1; } }

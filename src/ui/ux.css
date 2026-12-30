@@ -111,7 +111,7 @@ details.guide-sec { padding: 0; margin-bottom: 8px; } .guide-sec summary { list-
 .fx-row { display: flex; flex-wrap: wrap; gap: 5px; } .fx-row i { font-style: normal; font-size: 14px; line-height: 1.5; padding: 0 9px; border-radius: 5px; background: #ece2cc; white-space: nowrap; } .fx-row .up { background: #d5e8d8; color: #1c5136; } .fx-row .down { background: #f5d3c8; color: #8a221b; }
 
 /* ---- build tray ---- */
-.build-row { display: flex; gap: 8px; align-items: center; } .build-row > * { min-width: 0; }
+.build-row { display: flex; gap: 8px; align-items: center; } .build-row > * { min-width: 0; } .build-row > button { padding-inline: 6px; } .guide-sec > button.wide { width: calc(100% - 24px); }
 .turn-big { min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 7px; }
 .toggle-row.one-line { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; } .toggle-row.one-line button { flex: 1 0 auto; font-size: 14px; padding: 4px 9px; white-space: nowrap; }
 i.split { flex: none; width: 2px; height: 26px; align-self: center; background: #cbb48c; }

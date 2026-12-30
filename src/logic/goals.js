@@ -99,8 +99,8 @@ export function tick(sim, dt) {
 
 // ---- reading the house ----
 const luxury = sim => LUXURY.filter(t => sim.s.objects.some(o => o.type === t)).length;
-const has = (sim, action) => sim.s.objects.some(o => sim.item(o).actions.includes(action));
-function rooms(sim) {
+export const hasAction = (sim, action) => sim.s.objects.some(o => sim.item(o).actions.includes(action));
+export function roomsOf(sim) {
   const g = sim.grid, room = new Int16Array(g.cols * g.rows), list = [];
   for (let y = 0; y < g.rows; y++) for (let x = 0; x < g.cols; x++) {
     if (room[g.k(x, y)] || !sim.indoor(x, y)) continue;
@@ -148,7 +148,7 @@ export function progress(sim, d, memo = {}) {
     case 'promoted': return plain(s.stats.promoted || 0, ' ครั้ง');
     case 'rank': return plain(Math.max(0, ...s.people.map(p => p.job?.level || 0)), ' ขั้น');
     case 'room': {
-      const list = (memo.rooms ??= rooms(sim)).map(r => ({ ...r, score: r.score ??= sim.roomScoreAt(r.x, r.y, true) })), fit = r => [r.score >= need, r.lit, r.own];
+      const list = (memo.rooms ??= roomsOf(sim)).map(r => ({ ...r, score: r.score ??= sim.roomScoreAt(r.x, r.y, true) })), fit = r => [r.score >= need, r.lit, r.own];
       const best = list.sort((a, b) => fit(b).filter(Boolean).length - fit(a).filter(Boolean).length || b.score - a.score)[0], f = best ? fit(best) : [false, false, false];
       return night({ have: Math.min(need, best?.score || 0), need, ok: f.every(Boolean), parts: [{ text: `ความสวยห้อง ${best?.score || 0} จาก ${need}`, done: f[0] }, { text: 'มีโคมไฟหรือหน้าต่าง', done: f[1] }, { text: 'มีของที่ซื้อเองอย่างน้อย 1 ชิ้น', done: f[2] }] });
     }
@@ -196,9 +196,9 @@ export function progress(sim, d, memo = {}) {
 // One first step: { have, need, ok }.
 function firstStep(sim, check, memo) {
   const s = sim.s, g = s.goals, all = list => ({ have: list.filter(Boolean).length, need: list.length, ok: list.every(Boolean) });
-  if (check === 'room') return all([(memo.rooms ??= rooms(sim)).length > 0, Object.values(s.lot.openings).some(k => k === 'door' || k === 'archway')]);
-  if (check === 'basics') return all(['sleep', 'snack', 'use_toilet'].map(a => has(sim, a)));
-  if (check === 'light') return all([(memo.rooms ??= rooms(sim)).some(r => r.lit)]);
+  if (check === 'room') return all([(memo.rooms ??= roomsOf(sim)).length > 0, Object.values(s.lot.openings).some(k => k === 'door' || k === 'archway')]);
+  if (check === 'basics') return all(['sleep', 'snack', 'use_toilet'].map(a => hasAction(sim, a)));
+  if (check === 'light') return all([(memo.rooms ??= roomsOf(sim)).some(r => r.lit)]);
   if (check === 'income') return all([g.n.jobs > 0 || s.stats.worked > 0 || g.n.freelance > 0]);
   if (check === 'talk') return all([s.stats.visits > 0]);
   if (check === 'meal') return all([g.acts.some(a => SNACKS.includes(a))]);

@@ -617,7 +617,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     if (performance.now() - multiAt < 250) return; // a finger that bounces at the end of a pinch
     tapTimer = setTimeout(() => { tapTimer = 0; if (building) tapAt(g.x, g.y); }, 60); // a second finger landing right behind still calls it off
   };
-  function tapAt(px, py) { const hit = pick(px, py), c = cellUnder(px, py); if (hit?.obj) popup.press(objs.get(hit.obj).sp, .6); else if (hit?.mailbox && mb?.sp) popup.press(mb.sp, .6); onPick?.(hit, [Math.floor(c[0]), Math.floor(c[1])], nearestEdge(c[0], c[1])); }
+  function tapAt(px, py) { const hit = pick(px, py), c = cellUnder(px, py); if (hit?.obj) popup.press(objs.get(hit.obj).sp, .6); else if (hit?.mailbox && mb?.sp) popup.press(mb.sp, .6); onPick?.(hit, [Math.floor(c[0]), Math.floor(c[1])], nearestEdge(c[0], c[1]), [px, py]); }
   const pan = (dx, dy) => { view.tx -= dx / view.z; view.ty -= dy / view.z; clampView(); view.x = view.tx; view.y = view.ty; };
   function zoomAt(px, py, k) { const [wx, wy] = toWorld(px, py); view.tz *= k; clampView(); view.z = view.tz; view.tx = wx - (px - view.w / 2) / view.z; view.ty = wy - (py - mid()) / view.z; clampView(); view.x = view.tx; view.y = view.ty; }
   const onWheel = e => { e.preventDefault(); zoomAt(...at(e), Math.exp(-e.deltaY * .0012)); };
