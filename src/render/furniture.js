@@ -434,6 +434,43 @@ const M = {
     { b: [.22, .16, 0, .78, .54, .34], c: '#8d5a3b' },
     { b: [.28, .12, .34, .72, .98, .46], c: '#f6ebd4', top: (g, W, H) => { cut(g, rect(3, 3, W - 6, H - 6, 2), '#5aa2b8', flat); line(g, `M4 ${H - 8}H${W - 4}`, '#fff8ee', 2.2, .9); } },
   ] }),
+  stairs_wood: () => {
+    const parts = [];
+    for (let i = 0; i < 8; i++) {
+      const y1 = 2 - i * .25, y0 = y1 - .25, z1 = (i + 1) * (2.19 / 8);
+      parts.push({ b: [.1, y0, 0, .9, y1, z1], c: i % 2 ? '#c49264' : '#b88456', top0: '#e8c99e' });
+    }
+    // Side handrails + newel posts
+    parts.push({ b: [.04, 1.88, 0, .12, 1.98, .85], c: '#8d5a3b', top0: '#e8c99e' });
+    parts.push({ b: [.88, 1.88, 0, .96, 1.98, .85], c: '#8d5a3b', top0: '#e8c99e' });
+    parts.push({ b: [.04, .02, 1.95, .12, .12, 2.75], c: '#8d5a3b', top0: '#e8c99e' });
+    parts.push({ b: [.88, .02, 1.95, .96, .12, 2.75], c: '#8d5a3b', top0: '#e8c99e' });
+    return { w: 1, d: 2, shade: .42, pad: 16, parts };
+  },
+  stairs_modern: () => {
+    const parts = [];
+    for (let i = 0; i < 8; i++) {
+      const y1 = 2 - i * .25, y0 = y1 - .25, z1 = (i + 1) * (2.19 / 8), z0 = Math.max(0, z1 - .14);
+      parts.push({ b: [.1, y0, z0, .9, y1, z1], c: '#dfc094', top0: '#f8eed9' });
+    }
+    parts.push({ b: [.04, 1.88, 0, .11, 1.96, .88], c: '#31456a', top0: '#889bb8' });
+    parts.push({ b: [.89, 1.88, 0, .96, 1.96, .88], c: '#31456a', top0: '#889bb8' });
+    parts.push({ b: [.04, .04, 1.95, .11, .12, 2.78], c: '#31456a', top0: '#889bb8' });
+    parts.push({ b: [.89, .04, 1.95, .96, .12, 2.78], c: '#31456a', top0: '#889bb8' });
+    return { w: 1, d: 2, shade: .35, pad: 16, parts };
+  },
+  stairs_runner: () => {
+    const parts = [];
+    for (let i = 0; i < 8; i++) {
+      const y1 = 2 - i * .25, y0 = y1 - .25, z1 = (i + 1) * (2.19 / 8);
+      parts.push({ b: [.08, y0, 0, .92, y1, z1], c: WALNUT, top: (g, W, H) => { cut(g, rect(W * .22, 0, W * .56, H, 1), '#b84236', flat); line(g, `M${W * .22} 0V${H}M${W * .78} 0V${H}`, '#e6bf62', 1.4, .9); } });
+    }
+    parts.push({ b: [.04, 1.86, 0, .13, 1.98, .92], c: WALNUT, top0: BRASS });
+    parts.push({ b: [.87, 1.86, 0, .96, 1.98, .92], c: WALNUT, top0: BRASS });
+    parts.push({ b: [.04, .02, 1.95, .13, .14, 2.82], c: WALNUT, top0: BRASS });
+    parts.push({ b: [.87, .02, 1.95, .96, .14, 2.82], c: WALNUT, top0: BRASS });
+    return { w: 1, d: 2, shade: .45, pad: 16, parts };
+  },
 };
 // Reusable paper-cut status overlays (broken / dirty / fire / serving platter) baked into the furniture texture.
 export function withStatus(baseModel, { broken = false, dirty = false, fire = false, serving = '', messy = false, burnt = false } = {}) {

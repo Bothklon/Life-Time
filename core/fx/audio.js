@@ -72,6 +72,7 @@ export function createPaperAudio({
     channels: { ...DEFAULT_CHANNELS, ...(config.channels || {}), ...(saved.channels || {}) },
     period: 'day',
     speed: 1,
+    viewFloor: 0,
     hidden: false,
     musicActive: false,
   };
@@ -163,7 +164,8 @@ export function createPaperAudio({
     if (!ctx || !ambientNode) return;
     const preset = ambientPresets[state.period] || ambientPresets.day;
     const speedScale = state.speed === 0 ? 0.25 : state.speed >= 6 ? 0.55 : 1;
-    const freqScale = state.speed >= 6 ? 1.15 : 1;
+    const floorScale = state.viewFloor > 0 && (state.period === 'morning' || state.period === 'day') ? 1.12 : 1;
+    const freqScale = (state.speed >= 6 ? 1.15 : 1) * floorScale;
     const t = ctx.currentTime || 0;
     const g = (state.sfxMuted || state.hidden) ? 0.0001 : clamp(preset.gain * speedScale, 0.0001, 0.4);
     const f = clamp(preset.freq * freqScale, 120, 4000);
@@ -311,6 +313,7 @@ export function createPaperAudio({
     if (!soundName || !Object.hasOwn(cues, soundName)) return false;
     if (state.sfxMuted || state.hidden || !ctx) return false;
     const cue = cues[soundName];
+    if (cue.skipHighSpeed && state.speed >= 8) return false;
     const isUi = cue.channel === 'ui';
     const speedCooldownScale = isUi ? 1 : (state.speed >= 6 ? 2.5 : state.speed >= 3 ? 1.6 : 1);
     const speedGainScale = isUi ? 1 : (state.speed >= 6 ? 0.72 : state.speed >= 3 ? 0.85 : 1);
@@ -471,6 +474,7 @@ export function createPaperAudio({
     setChannelVolume,
     setTimeOfDay,
     setSpeed,
+    setViewFloor: (fl) => { const next = fl ? 1 : 0; if (state.viewFloor === next) return; state.viewFloor = next; updateAmbientNode(); },
     handleVisibility,
     attachWindow,
     destroy,

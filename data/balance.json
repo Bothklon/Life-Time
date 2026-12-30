@@ -82,6 +82,6 @@
     "joint": ["dance", "play_chess", "play_pool", "play_pinball", "splash_pool", "swim", "soak_tub", "watch", "watch_tv", "play_bball"]
   },
   "jobMarket": { "paperMin": 480, "newspaper": 1, "computer": 3 },
-  "build": { "startingFund": 20000, "emptyLotMoney": 15000, "wall": 35, "wallRefund": 25, "door": 90, "archway": 70, "window": 65, "floor": 15, "wallPaint": 15, "windowDecor": 3, "pool": 80, "poolRefund": 50 },
+  "build": { "startingFund": 20000, "emptyLotMoney": 15000, "wall": 35, "wallRefund": 25, "door": 90, "archway": 70, "window": 65, "floor": 15, "floor2": 15, "railing": 25, "railingRefund": 15, "wallPaint": 15, "windowDecor": 3, "pool": 80, "poolRefund": 50 },
   "quirks": { "prankChance": 0.14, "prankStartMin": 1320, "prankEndMin": 180, "windfallChance": 0.08, "windfallMin": 150, "windfallMax": 550, "clownMoodBelow": 25, "clownLeaveMood": 60, "clownRest": 45, "clownJokes": 5, "clownFunDrop": 6, "clownSocialDrop": 5, "clownDismissCost": 250 }
 }

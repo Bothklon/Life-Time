@@ -13,11 +13,20 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const num = (v, d, a = -Infinity, b = Infinity) => (Number.isFinite(v) ? clamp(v, a, b) : d);
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const FRONT = [1, 2, 3, 0]; // object rot -> direction index of its front
-export const VERSION = 20;
+export const VERSION = 21;
 export const MAX_SAVE_BYTES = DEFAULT_MAX_SAVE_BYTES;
 export const MAX_IMPORT_BYTES = DEFAULT_MAX_SAVE_BYTES;
 export const OPENING_KINDS = new Set(['door', 'archway', 'window']);
 export const edgeKey = (dir, x, y) => `${dir}:${x},${y}`;
+export const emptyUpper = () => ({ floors: {}, walls: [], openings: {}, wallPaint: {}, wallExtPaint: {}, railings: [] });
+export const hasUpperData = u => Boolean(u && (Object.keys(u.floors || {}).length || (u.walls || []).length || (u.railings || []).length));
+export function stairGeo(x, y, rot = 0) {
+  const r = ((rot % 4) + 4) % 4;
+  if (r === 1) return { foot: [x, y], head: [x + 1, y], entry: [x - 1, y], landing: [x + 2, y], climbDir: 0, downDir: 2 };
+  if (r === 2) return { foot: [x, y], head: [x, y + 1], entry: [x, y - 1], landing: [x, y + 2], climbDir: 1, downDir: 3 };
+  if (r === 3) return { foot: [x + 1, y], head: [x, y], entry: [x + 2, y], landing: [x - 1, y], climbDir: 2, downDir: 0 };
+  return { foot: [x, y + 1], head: [x, y], entry: [x, y + 2], landing: [x, y - 1], climbDir: 3, downDir: 1 };
+}
 export const parseEdge = k => {
   const m = /^([hv]):(\d+),(\d+)$/.exec(String(k || ''));
   return m ? { dir: m[1], x: +m[2], y: +m[3] } : null;
@@ -301,6 +310,11 @@ export const MIGRATIONS = {
     const day = Number.isFinite(raw.day) ? raw.day : 1;
     return { ...raw, people: raw.people.map(p => (p && typeof p === 'object' && (p.age === 'child' || (Number.isFinite(p.years) && p.years - (day - 1) < 18 && !Number.isInteger(p.spouse))) ? { ...p, raised: true } : p)) };
   },
+  // v21: second floor & stairs. Existing single-floor lots default all items/people to fl: 0 and empty upper layer.
+  20: raw => {
+    if (!raw || typeof raw !== 'object') return raw;
+    return { ...raw, lot: raw.lot && typeof raw.lot === 'object' ? { ...raw.lot, upper: raw.lot.upper || null } : raw.lot };
+  },
 };
 
 const defaultNeighbors = data => Object.fromEntries((data.people.visitors || []).map(v => [v.id, { bond: 10, visited: 0, married: false, lastContactDay: 1 }]));
@@ -421,9 +435,48 @@ export function sanitize(data, raw) {
       for (const [k, v] of Object.entries(raw.lot.wallExtPaint)) if (wSet.has(k) && eIds.has(v)) wallExtPaint[k] = v;
     }
     const pool = Array.isArray(raw.lot.pool) ? [...new Set(raw.lot.pool.filter(k => { const m = /^(\d+),(\d+)$/.exec(k); return m && +m[1] < spec.cols && +m[2] < spec.rows - 1; }))] : [];
-    s.lot = { walls, openings, floors, wallPaint, wallExtPaint, pool };
+    const upper = emptyUpper();
+    const ru = raw.lot.upper;
+    if (ru && typeof ru === 'object') {
+      const uwSet = new Set();
+      if (Array.isArray(ru.walls)) {
+        for (const k of ru.walls.slice(0, 700)) {
+          const e = parseEdge(k);
+          if (!e) continue;
+          const okH = e.dir === 'h' && e.x >= 0 && e.x < spec.cols && e.y >= 0 && e.y <= spec.rows - 2;
+          const okV = e.dir === 'v' && e.x >= 0 && e.x <= spec.cols && e.y >= 0 && e.y <= spec.rows - 2;
+          if ((okH || okV) && !uwSet.has(k)) { uwSet.add(k); upper.walls.push(k); }
+        }
+      }
+      if (ru.openings && typeof ru.openings === 'object') {
+        for (const [k, v] of Object.entries(ru.openings)) if (uwSet.has(k) && OPENING_KINDS.has(v)) upper.openings[k] = v;
+      }
+      if (ru.floors && typeof ru.floors === 'object') {
+        for (const [k, v] of Object.entries(ru.floors)) {
+          const m = /^(\d+),(\d+)$/.exec(k);
+          if (m && +m[1] < spec.cols && +m[2] < spec.rows - 1 && fIds.has(v)) upper.floors[k] = v;
+        }
+      }
+      if (ru.wallPaint && typeof ru.wallPaint === 'object') {
+        for (const [k, v] of Object.entries(ru.wallPaint)) if (uwSet.has(k) && wIds.has(v)) upper.wallPaint[k] = v;
+      }
+      if (ru.wallExtPaint && typeof ru.wallExtPaint === 'object') {
+        for (const [k, v] of Object.entries(ru.wallExtPaint)) if (uwSet.has(k) && eIds.has(v)) upper.wallExtPaint[k] = v;
+      }
+      if (Array.isArray(ru.railings)) {
+        const rSet = new Set();
+        for (const k of ru.railings.slice(0, 700)) {
+          const e = parseEdge(k);
+          if (!e || uwSet.has(k) || rSet.has(k)) continue;
+          const okH = e.dir === 'h' && e.x >= 0 && e.x < spec.cols && e.y >= 0 && e.y <= spec.rows - 2;
+          const okV = e.dir === 'v' && e.x >= 0 && e.x <= spec.cols && e.y >= 0 && e.y <= spec.rows - 2;
+          if (okH || okV) { rSet.add(k); upper.railings.push(k); }
+        }
+      }
+    }
+    s.lot = { walls, openings, floors, wallPaint, wallExtPaint, pool, upper };
   } else {
-    s.lot = defaultLot(data, false, s.rooms, s.doors);
+    s.lot = { ...defaultLot(data, false, s.rooms, s.doors), upper: emptyUpper() };
   }
   const famIds = new Set((P.npcFamilies || []).map(f => f.id));
   s.evictedFamilies = Array.isArray(raw.evictedFamilies) ? [...new Set(raw.evictedFamilies.filter(id => famIds.has(id)))] : [];
@@ -455,10 +508,11 @@ export function sanitize(data, raw) {
     for (const o of ordered) {
       const t = Object.hasOwn(catalog.items, o?.type) && catalog.items[o.type];
       if (!t || ![o.x, o.y, o.rot].every(Number.isInteger) || o.rot < 0 || o.rot > 3) continue;
-      const fit = probe.fits(o.type, o.x, o.y, o.rot);
+      const fl = o.fl === 1 && !t.groundOnly ? 1 : 0;
+      const fit = probe.fits(o.type, o.x, o.y, o.rot, 0, fl);
       if (!fit.ok) continue;
       const mappedHost = o.hostId ? (idMap.get(o.hostId) ?? fit.hostId ?? null) : (fit.hostId ?? null);
-      const c = { id: s.objects.length + 1, type: o.type, x: o.x, y: o.y, rot: o.rot, boughtDay: Math.floor(num(o.boughtDay, s.day, 1, 1e6)) };
+      const c = { id: s.objects.length + 1, type: o.type, x: o.x, y: o.y, rot: o.rot, ...(fl ? { fl: 1 } : {}), boughtDay: Math.floor(num(o.boughtDay, s.day, 1, 1e6)) };
       if (mappedHost) c.hostId = mappedHost;
       if (o.own) c.own = true;
       if (o.freeReward && (t.rewardGoal || t.rewardGoals)) c.freeReward = true;
@@ -540,8 +594,8 @@ export function sanitize(data, raw) {
     p.parents = cleanParents(r.parents); p.raised = Boolean(r.raised); p.expecting = cleanExpecting(data, p, r.expecting);
     for (const k of Object.keys(p.needs)) p.needs[k] = num(r.needs?.[k], 60, 0, 100);
     for (const k of Object.keys(p.skills)) p.skills[k] = num(r.skills?.[k], 0, 0, b.skillMax);
-    if (r.away && (p.job || p.age === 'child')) { p.x = spec.gate.x; p.y = spec.gate.y; p.away = true; p.shift = num(r.shift, 0, 0, 1440); }
-    else { p.x = Math.round(num(r.x, Math.min(p.x, spec.cols - 1), 0, spec.cols - 1)); p.y = Math.round(num(r.y, Math.min(p.y, spec.rows - 1), 0, spec.rows - 1)); }
+    if (r.away && (p.job || p.age === 'child')) { p.x = spec.gate.x; p.y = spec.gate.y; p.fl = 0; p.away = true; p.shift = num(r.shift, 0, 0, 1440); }
+    else { p.x = Math.round(num(r.x, Math.min(p.x, spec.cols - 1), 0, spec.cols - 1)); p.y = Math.round(num(r.y, Math.min(p.y, spec.rows - 1), 0, spec.rows - 1)); p.fl = r.fl === 1 && Boolean(s.lot?.upper?.floors?.[`${p.x},${p.y}`]) ? 1 : 0; }
   });
   if (s.people.length && s.people.every(p => p.age === 'child')) { s.people[0].age = 'adult'; s.people[0].school = null; s.people[0].years = b.life.start.adult; }
   s.goals = sanitizeGoals(data, raw.goals, idOf);
@@ -550,6 +604,7 @@ export function sanitize(data, raw) {
 const SAVE_DAY_FIELDS = ['maidDay', 'gardenerDay', 'burglarDay', 'ghostDay', 'prankDay', 'clownDay', 'theftDay', 'lotDay'];
 function serializeObject(o) {
   const c = { id: o.id, type: o.type, x: o.x, y: o.y, rot: o.rot, boughtDay: o.boughtDay };
+  if (o.fl === 1) c.fl = 1;
   if (o.hostId != null) c.hostId = o.hostId;
   if (o.own) c.own = true;
   if (o.freeReward) c.freeReward = true;
@@ -631,7 +686,10 @@ export function toSave(s) {
     memorials: structuredClone(s.memorials || []),
     doors: { ...(s.doors || {}) },
     rooms: structuredClone(s.rooms || {}),
-    lot: s.lot ? { walls: [...(s.lot.walls || [])], openings: { ...(s.lot.openings || {}) }, floors: { ...(s.lot.floors || {}) }, wallPaint: { ...(s.lot.wallPaint || {}) }, wallExtPaint: { ...(s.lot.wallExtPaint || {}) }, pool: [...(s.lot.pool || [])] } : null,
+    lot: s.lot ? {
+      walls: [...(s.lot.walls || [])], openings: { ...(s.lot.openings || {}) }, floors: { ...(s.lot.floors || {}) }, wallPaint: { ...(s.lot.wallPaint || {}) }, wallExtPaint: { ...(s.lot.wallExtPaint || {}) }, pool: [...(s.lot.pool || [])],
+      ...(hasUpperData(s.lot.upper) ? { upper: { walls: [...(s.lot.upper.walls || [])], openings: { ...(s.lot.upper.openings || {}) }, floors: { ...(s.lot.upper.floors || {}) }, wallPaint: { ...(s.lot.upper.wallPaint || {}) }, wallExtPaint: { ...(s.lot.upper.wallExtPaint || {}) }, railings: [...(s.lot.upper.railings || [])] } } : {}),
+    } : null,
     memories: { ...(s.memories || {}) },
     stats: { ...(s.stats || {}) },
     wardrobe: [...(s.wardrobe || [])],
@@ -644,7 +702,8 @@ export function toSave(s) {
     nextId: s.nextId ?? ((s.objects?.length || 0) + 1),
     goals: structuredClone(s.goals ?? null),
     objects: (s.objects || []).map(serializeObject),
-    people: (s.people || []).map(({ id, name, trait, gender, age, years, lifespan, farewellDay, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, parents, raised, expecting, x, y, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({
+    people: (s.people || []).map(({ id, name, trait, gender, age, years, lifespan, farewellDay, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, parents, raised, expecting, x, y, fl, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({
+      ...(fl === 1 ? { fl: 1 } : {}),
       parents: [...(parents || [])],
       raised: Boolean(raised),
       expecting: expecting ? { ...expecting, look: expecting.look ? { ...expecting.look } : null } : null,
@@ -728,9 +787,11 @@ export class Sim {
     for (const r of data.home.rooms || []) state.rooms[r.id] ??= { floor: r.defaultFloor || 'oak', wall: r.defaultWall || 'rose_leaves' };
     state.lot ??= defaultLot(data, false, state.rooms, state.doors);
     state.lot.walls ??= []; state.lot.openings ??= {}; state.lot.floors ??= {}; state.lot.wallPaint ??= {}; state.lot.wallExtPaint ??= {}; state.lot.pool ??= [];
+    state.lot.upper ??= emptyUpper();
+    state.lot.upper.walls ??= []; state.lot.upper.openings ??= {}; state.lot.upper.floors ??= {}; state.lot.upper.wallPaint ??= {}; state.lot.upper.wallExtPaint ??= {}; state.lot.upper.railings ??= [];
     state.neighbors ??= defaultNeighbors(data);
     for (const v of data.people.visitors || []) { state.neighbors[v.id] ??= { bond: 10, visited: 0, married: false }; state.neighbors[v.id].lastContactDay ??= state.day; state.neighbors[v.id].married = Boolean(state.neighbors[v.id].married); }
-    for (const p of state.people) { p.years ??= startYears(data, p.age); p.lifespan ??= lifespanOf(data, p.name); p.farewellDay ??= null; p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; for (const k of DAY_KEYS) p[k] ??= 0; p.boardMood ??= null; p.freelance ??= { day: 0, earned: 0 }; p.hopOffer ??= null; p.spouse ??= null; p.parents ??= []; p.raised ??= false; p.expecting ??= null; p.gender ??= 'n'; p.age ??= 'adult'; p.ageDays ??= 0; p.personality ??= normalizePersonality(data, null, p.trait); p.zodiac ??= calcZodiac(data, p.personality); p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; p.inPool = Boolean(p.inPool && state.lot.pool.length); p.poolTrapped = false; }
+    for (const p of state.people) { p.fl = p.fl === 1 ? 1 : 0; p.stair = null; p.years ??= startYears(data, p.age); p.lifespan ??= lifespanOf(data, p.name); p.farewellDay ??= null; p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; for (const k of DAY_KEYS) p[k] ??= 0; p.boardMood ??= null; p.freelance ??= { day: 0, earned: 0 }; p.hopOffer ??= null; p.spouse ??= null; p.parents ??= []; p.raised ??= false; p.expecting ??= null; p.gender ??= 'n'; p.age ??= 'adult'; p.ageDays ??= 0; p.personality ??= normalizePersonality(data, null, p.trait); p.zodiac ??= calcZodiac(data, p.personality); p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; p.inPool = Boolean(p.inPool && state.lot.pool.length); p.poolTrapped = false; }
     state.goals ??= sanitizeGoals(data, null);
     this.goalT = 0; this.goalDirty = true;
     this.rebuild();
@@ -780,10 +841,32 @@ export class Sim {
   }
   size(o) { const t = this.item(o); return footprint(t.w, t.d, o.rot); }
   cells(o) { const [w, d] = this.size(o), out = []; for (let y = o.y; y < o.y + d; y++) for (let x = o.x; x < o.x + w; x++) out.push([x, y]); return out; }
-  indoor(x, y) {
+  indoor(x, y, fl = 0) {
+    if (fl === 1) {
+      if (!this.grid || !this.indoorMask2 || !this.grid.inside(x, y)) return false;
+      return this.indoorMask2[this.grid.k(x, y, 0)] === 1;
+    }
     if (!this.grid || !this.indoorMask) return x < this.data.home.house.w && y < this.data.home.house.h;
     if (!this.grid.inside(x, y)) return false;
-    return this.indoorMask[this.grid.k(x, y)] === 1;
+    return this.indoorMask[this.grid.k(x, y, 0)] === 1;
+  }
+  lotLayer(fl = 0) {
+    this.s.lot.upper ??= emptyUpper();
+    return fl === 1 ? this.s.lot.upper : this.s.lot;
+  }
+  wallSetOf(fl = 0) { return fl === 1 ? (this.wallSet2 || new Set()) : (this.wallSet || new Set()); }
+  stairsList() { return (this.s.objects || []).filter(o => this.item(o)?.stairs); }
+  hasUpperFloor() {
+    return this.stairsList().length > 0 || hasUpperData(this.s.lot?.upper) || (this.s.objects || []).some(o => o.fl === 1);
+  }
+  stairwellSet() {
+    const out = new Set();
+    for (const o of this.stairsList()) {
+      const g = stairGeo(o.x, o.y, o.rot);
+      out.add(`${g.foot[0]},${g.foot[1]}`);
+      out.add(`${g.head[0]},${g.head[1]}`);
+    }
+    return out;
   }
   doorKind(id) {
     const d = (this.data.home.doors || []).find(x => x.id === id);
@@ -813,12 +896,14 @@ export class Sim {
     this.emit('doorChanged', { id, name: d.name, kind });
     return { ok: true, id, kind };
   }
-  doorAtEdge(ax, ay, bx, by) {
+  doorAtEdge(ax, ay, bx, by, fl = 0) {
     if (Math.abs(ax - bx) + Math.abs(ay - by) !== 1) return null;
     const dir = ax === bx ? 'h' : 'v', ex = ax === bx ? ax : Math.max(ax, bx), ey = ax === bx ? Math.max(ay, by) : ay;
     const k = edgeKey(dir, ex, ey);
-    const kind = this.s.lot?.openings?.[k];
+    const layer = this.lotLayer(fl);
+    const kind = layer?.openings?.[k];
     if (kind === 'door' || kind === 'archway') return { dir, x: ex, y: ey, kind };
+    if (fl === 1) return null;
     const list = this.data.home.doors || [];
     const d = list.find(q => q.dir === dir && q.x === ex && q.y === ey);
     return d ? { ...d, kind: this.doorKind(d.id) } : null;
@@ -828,37 +913,41 @@ export class Sim {
     const start = cfg.darkStartMin ?? 1140, end = cfg.darkEndMin ?? 300;
     return this.s.min >= start || this.s.min < end;
   }
-  roomScoreAt(x, y, byDay = false) {
-    const g = this.grid, rx = Math.round(x), ry = Math.round(y);
+  roomScoreAt(x, y, byDay = false, fl = 0) {
+    const g = this.grid, rx = Math.round(x), ry = Math.round(y), f = fl === 1 ? 1 : 0;
     if (!g || !g.inside(rx, ry)) return 0;
-    const seen = new Uint8Array(g.cols * g.rows), q = [g.k(rx, ry)];
+    const layer = this.lotLayer(f);
+    if (f === 1 && !layer.floors?.[`${rx},${ry}`]) return 0;
+    const seen = new Uint8Array(g.cols * g.rows), q = [g.k(rx, ry, 0)];
     seen[q[0]] = 1;
     for (let i = 0; i < q.length; i++) {
       const [cx, cy] = g.xy(q[i]);
-      for (const [nx, ny] of g.around(cx, cy)) {
-        const nk = g.k(nx, ny);
+      for (const [nx, ny] of g.around(cx, cy, f)) {
+        const nk = g.k(nx, ny, 0);
         if (seen[nk]) continue;
-        if (this.doorAtEdge(cx, cy, nx, ny)?.kind === 'door') continue;
+        if (f === 1 && !layer.floors?.[`${nx},${ny}`]) continue;
+        if (this.doorAtEdge(cx, cy, nx, ny, f)?.kind === 'door') continue;
         seen[nk] = 1; q.push(nk);
       }
     }
     const cfg = this.data.balance.roomScore || { max: 80, brokenPenalty: 18, dirtyPenalty: 12, firePenalty: 40, darkPenalty: 32 };
-    const fMap = Object.fromEntries((this.data.home.roomStyles?.floors || []).map(f => [f.id, f.decor || 0]));
+    const fMap = Object.fromEntries((this.data.home.roomStyles?.floors || []).map(st => [st.id, st.decor || 0]));
     const wMap = Object.fromEntries((this.data.home.roomStyles?.walls || []).map(w => [w.id, w.decor || 0]));
     let pts = 0, hasLight = false;
     const seenFloorStyles = new Set(), seenWallStyles = new Set(), seenWin = new Set();
     for (let cy = 0; cy < g.rows; cy++) for (let cx = 0; cx < g.cols; cx++) {
-      if (!seen[g.k(cx, cy)]) continue;
-      const fid = this.s.lot?.floors?.[`${cx},${cy}`];
+      if (!seen[g.k(cx, cy, 0)]) continue;
+      const fid = layer?.floors?.[`${cx},${cy}`];
       if (fid && !seenFloorStyles.has(fid)) { seenFloorStyles.add(fid); pts += fMap[fid] || 0; }
       for (const ek of [edgeKey('h', cx, cy), edgeKey('h', cx, cy + 1), edgeKey('v', cx, cy), edgeKey('v', cx + 1, cy)]) {
-        const wid = this.s.lot?.wallPaint?.[ek];
+        const wid = layer?.wallPaint?.[ek];
         if (wid && !seenWallStyles.has(wid)) { seenWallStyles.add(wid); pts += wMap[wid] || 0; }
-        if (this.s.lot?.openings?.[ek] === 'window' && !seenWin.has(ek)) { seenWin.add(ek); pts += this.data.balance.build?.windowDecor ?? 6; }
+        if (layer?.openings?.[ek] === 'window' && !seenWin.has(ek)) { seenWin.add(ek); pts += this.data.balance.build?.windowDecor ?? 6; }
       }
     }
     for (const o of this.s.objects) {
-      if (!seen[g.k(o.x, o.y)]) continue;
+      if ((o.fl || 0) !== f) continue;
+      if (!seen[g.k(o.x, o.y, 0)]) continue;
       const t = this.item(o);
       if (t.light && !o.broken) hasLight = true;
       if (o.fire) pts -= (cfg.firePenalty ?? 40);
@@ -866,33 +955,33 @@ export class Sim {
       else pts += (t.decor || 0);
       if (o.dirty) pts -= (cfg.dirtyPenalty ?? 12);
     }
-    if (!this.indoor(rx, ry)) {
+    if (f === 0 && !this.indoor(rx, ry, 0)) {
       const lotDef = (this.data.home.neighborhood || []).find(l => l.id === (this.s.lotId || 'lot_starter'));
       if (lotDef?.outdoorBonus) pts += lotDef.outdoorBonus;
     }
-    if (!byDay && this.indoor(rx, ry) && this.isNight() && !hasLight) pts -= (cfg.darkPenalty ?? 32);
+    if (!byDay && this.indoor(rx, ry, f) && this.isNight() && !hasLight) pts -= (cfg.darkPenalty ?? 32);
     return clamp(Math.round((Math.max(0, pts) / (cfg.max || 80)) * 100));
   }
-  darkIndoorCells() {
+  darkIndoorCells(fl = 0) {
     if (!this.grid || !this.isNight()) return [];
-    const g = this.grid, visited = new Uint8Array(g.cols * g.rows), dark = [];
+    const g = this.grid, f = fl === 1 ? 1 : 0, visited = new Uint8Array(g.cols * g.rows), dark = [];
     for (let y = 0; y < g.rows; y++) for (let x = 0; x < g.cols; x++) {
-      const k = g.k(x, y);
-      if (visited[k] || !this.indoor(x, y)) continue;
+      const k = g.k(x, y, 0);
+      if (visited[k] || !this.indoor(x, y, f)) continue;
       const q = [k], cells = [];
       visited[k] = 1;
       for (let i = 0; i < q.length; i++) {
         const [cx, cy] = g.xy(q[i]);
         cells.push([cx, cy]);
-        for (const [nx, ny] of g.around(cx, cy)) {
-          const nk = g.k(nx, ny);
-          if (visited[nk] || !this.indoor(nx, ny)) continue;
-          if (this.doorAtEdge(cx, cy, nx, ny)?.kind === 'door') continue;
+        for (const [nx, ny] of g.around(cx, cy, f)) {
+          const nk = g.k(nx, ny, 0);
+          if (visited[nk] || !this.indoor(nx, ny, f)) continue;
+          if (this.doorAtEdge(cx, cy, nx, ny, f)?.kind === 'door') continue;
           visited[nk] = 1; q.push(nk);
         }
       }
       const inRoom = new Set(q);
-      const lit = this.s.objects.some(o => !o.broken && this.item(o).light && inRoom.has(g.k(o.x, o.y)));
+      const lit = this.s.objects.some(o => (o.fl || 0) === f && !o.broken && this.item(o).light && inRoom.has(g.k(o.x, o.y, 0)));
       if (!lit) dark.push(...cells);
     }
     return dark;
@@ -901,7 +990,7 @@ export class Sim {
     let a = 0, b = 0;
     for (const n of this.data.balance.needs) { a += p.needs[n.id] * n.weight; b += n.weight; }
     const low = Math.min(...Object.values(p.needs));
-    const roomBonus = !p.away && this.grid ? (this.roomScoreAt(p.x, p.y) / 100) * (this.data.balance.roomScore?.moodBonus ?? 12) : 0;
+    const roomBonus = !p.away && this.grid ? (this.roomScoreAt(p.x, p.y, false, p.fl || 0) / 100) * (this.data.balance.roomScore?.moodBonus ?? 12) : 0;
     return Math.min(100, a / b + roomBonus - (low < 15 ? (15 - low) * 1.5 : 0));
   }
   criticalNeed(p) {
@@ -1511,97 +1600,157 @@ export class Sim {
   lotSpec(lotId = this.s?.lotId) { return lotSpec(this.data, lotId); }
   rebuild() {
     const h = this.lotSpec(), lot = this.s.lot || defaultLot(this.data, false, this.s.rooms, this.s.doors);
+    lot.upper ??= emptyUpper();
+    lot.upper.walls ??= []; lot.upper.openings ??= {}; lot.upper.floors ??= {}; lot.upper.wallPaint ??= {}; lot.upper.wallExtPaint ??= {}; lot.upper.railings ??= [];
     this.s.lot = lot;
-    const wSet = new Set(lot.walls || []);
-    this.wallSet = wSet;
+    const wSet = new Set(lot.walls || []), wSet2 = new Set(lot.upper.walls || []), rSet2 = new Set(lot.upper.railings || []);
+    this.wallSet = wSet; this.wallSet2 = wSet2; this.railSet2 = rSet2;
     const solidWalls = [];
     for (const k of wSet) {
       const op = lot.openings?.[k];
       if (op === 'door' || op === 'archway') continue;
       const e = parseEdge(k);
-      if (e) solidWalls.push({ dir: e.dir, x: e.x, y: e.y, len: 1 });
+      if (e) solidWalls.push({ dir: e.dir, x: e.x, y: e.y, len: 1, fl: 0 });
     }
-    const g = new IsoGrid(h.cols, h.rows, solidWalls);
+    for (const k of wSet2) {
+      const op = lot.upper.openings?.[k];
+      if (op === 'door' || op === 'archway') continue;
+      const e = parseEdge(k);
+      if (e) solidWalls.push({ dir: e.dir, x: e.x, y: e.y, len: 1, fl: 1 });
+    }
+    for (const k of rSet2) {
+      const e = parseEdge(k);
+      if (e) solidWalls.push({ dir: e.dir, x: e.x, y: e.y, len: 1, fl: 1 });
+    }
+    const g = new IsoGrid(h.cols, h.rows, solidWalls, 2);
     const pSet = new Set(lot.pool || []);
     this.poolSet = pSet;
     for (const pk of pSet) {
       const m = /^(\d+),(\d+)$/.exec(pk);
-      if (m && g.inside(+m[1], +m[2])) g.solid[g.k(+m[1], +m[2])] = 1;
+      if (m && g.inside(+m[1], +m[2], 0)) g.solid[g.k(+m[1], +m[2], 0)] = 1;
     }
-    for (const o of this.s.objects) if (!this.item(o).flat) for (const [x, y] of this.cells(o)) if (g.inside(x, y)) g.solid[g.k(x, y)] = 1;
-    this.grid = g;
-    // Automatic Indoor Detection: flood-fill from sidewalk (y = rows - 1) across edges with NO wall at all
-    const outdoor = new Uint8Array(h.cols * h.rows), q = [];
-    for (let x = 0; x < h.cols; x++) {
-      const k = g.k(x, h.rows - 1);
-      outdoor[k] = 1; q.push(k);
+    // Upper floor: cells without 2F floor tiles are solid (non-walkable void)
+    for (let y = 0; y < h.rows; y++) for (let x = 0; x < h.cols; x++) {
+      if (!lot.upper.floors[`${x},${y}`]) g.solid[g.k(x, y, 1)] = 1;
     }
-    for (let i = 0; i < q.length; i++) {
-      const [cx, cy] = g.xy(q[i]);
-      for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-        const nx = cx + dx, ny = cy + dy;
-        if (!g.inside(nx, ny)) continue;
-        const nk = g.k(nx, ny);
-        if (outdoor[nk]) continue;
-        const ek = cx === nx ? edgeKey('h', cx, Math.max(cy, ny)) : edgeKey('v', Math.max(cx, nx), cy);
-        if (wSet.has(ek)) continue;
-        outdoor[nk] = 1; q.push(nk);
-      }
+    const stairwells = this.stairwellSet();
+    for (const sk of stairwells) {
+      const [sx, sy] = sk.split(',').map(Number);
+      if (g.inside(sx, sy, 1)) g.solid[g.k(sx, sy, 1)] = 1;
     }
-    const mask = new Uint8Array(h.cols * h.rows);
-    for (let i = 0; i < mask.length; i++) mask[i] = outdoor[i] ? 0 : 1;
-    this.indoorMask = mask;
-  }
-  buildableEdge(dir, x, y) {
-    const h = this.lotSpec();
-    if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
-    if (dir === 'h') return x >= 0 && x < h.cols && y >= 0 && y <= h.rows - 2;
-    if (dir === 'v') return x >= 0 && x <= h.cols && y >= 0 && y <= h.rows - 2;
-    return false;
-  }
-  edgeSplitsObject(dir, x, y) {
     for (const o of this.s.objects) {
       if (this.item(o).flat) continue;
+      const ofl = o.fl === 1 ? 1 : 0;
+      for (const [x, y] of this.cells(o)) if (g.inside(x, y, ofl)) g.solid[g.k(x, y, ofl)] = 1;
+    }
+    // Stair portals connecting fl:0 entry <-> fl:1 landing
+    for (const o of this.stairsList()) {
+      const sg = stairGeo(o.x, o.y, o.rot);
+      const [ex, ey] = sg.entry, [fx, fy] = sg.foot, [hx, hy] = sg.head, [lx, ly] = sg.landing;
+      if (!g.inside(ex, ey, 0) || !g.inside(lx, ly, 1)) continue;
+      if (g.solid[g.k(ex, ey, 0)] || g.solid[g.k(lx, ly, 1)]) continue;
+      if (!g.open(fx, fy, ex, ey, 0) || !g.open(hx, hy, lx, ly, 1)) continue;
+      g.addPortal(ex, ey, 0, lx, ly, 1, 3, o.id);
+    }
+    this.grid = g;
+    // Automatic Indoor Detection for floor 0 and floor 1
+    const calcIndoor = (wallS) => {
+      const outdoor = new Uint8Array(h.cols * h.rows), q = [];
+      for (let x = 0; x < h.cols; x++) { const k = g.k(x, h.rows - 1, 0); outdoor[k] = 1; q.push(k); }
+      for (let i = 0; i < q.length; i++) {
+        const [cx, cy] = g.xy(q[i]);
+        for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+          const nx = cx + dx, ny = cy + dy;
+          if (!g.inside(nx, ny, 0)) continue;
+          const nk = g.k(nx, ny, 0);
+          if (outdoor[nk]) continue;
+          const ek = cx === nx ? edgeKey('h', cx, Math.max(cy, ny)) : edgeKey('v', Math.max(cx, nx), cy);
+          if (wallS.has(ek)) continue;
+          outdoor[nk] = 1; q.push(nk);
+        }
+      }
+      const mask = new Uint8Array(h.cols * h.rows);
+      for (let i = 0; i < mask.length; i++) mask[i] = outdoor[i] ? 0 : 1;
+      return mask;
+    };
+    this.indoorMask = calcIndoor(wSet);
+    this.indoorMask2 = calcIndoor(wSet2);
+  }
+  directSupport1F(x, y) {
+    const h = this.lotSpec();
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= h.cols || y >= h.rows - 1) return false;
+    if (this.isPool(x, y)) return false;
+    return this.indoor(x, y, 0) || Boolean(this.s.lot?.floors?.[`${x},${y}`]);
+  }
+  canSupportUpper(x, y) {
+    const h = this.lotSpec();
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= h.cols || y >= h.rows - 1) return false;
+    if (this.isPool(x, y)) return false;
+    if (this.s.objects.some(o => (o.fl || 0) === 0 && o.type === 'tree' && this.cells(o).some(c => c[0] === x && c[1] === y))) return false;
+    if (this.directSupport1F(x, y)) return true;
+    // Allow 1-tile balcony overhang from any directly supported 1F cell
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => this.directSupport1F(x + dx, y + dy));
+  }
+  buildableEdge(dir, x, y, fl = 0) {
+    const h = this.lotSpec();
+    if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
+    const inBounds = dir === 'h'
+      ? (x >= 0 && x < h.cols && y >= 0 && y <= h.rows - 2)
+      : (dir === 'v' && x >= 0 && x <= h.cols && y >= 0 && y <= h.rows - 2);
+    if (!inBounds) return false;
+    if (fl === 1) {
+      const uf = this.lotLayer(1).floors || {};
+      const adj = dir === 'h' ? [[x, y], [x, y - 1]] : [[x, y], [x - 1, y]];
+      return adj.some(([cx, cy]) => Boolean(uf[`${cx},${cy}`]));
+    }
+    return true;
+  }
+  edgeSplitsObject(dir, x, y, fl = 0) {
+    for (const o of this.s.objects) {
+      if ((o.fl || 0) !== fl || this.item(o).flat) continue;
       const [w, d] = this.size(o);
       if (dir === 'h' && y > o.y && y < o.y + d && x >= o.x && x < o.x + w) return true;
       if (dir === 'v' && x > o.x && x < o.x + w && y >= o.y && y < o.y + d) return true;
     }
     return false;
   }
-  buildWall(dir, x, y, paintId = null) {
-    if (!this.buildableEdge(dir, x, y)) return { ok: false, reason: 'อยู่นอกเขตสร้างบ้าน (เว้นทางเท้าหน้าบ้าน)' };
-    const k = edgeKey(dir, x, y);
-    if (this.wallSet.has(k)) return { ok: false, reason: 'มีผนังตรงนี้อยู่แล้ว' };
-    if (this.edgeSplitsObject(dir, x, y)) return { ok: false, reason: 'ติดเฟอร์นิเจอร์ที่วางอยู่' };
+  buildWall(dir, x, y, paintId = null, fl = 0) {
+    const f = fl === 1 ? 1 : 0;
+    if (!this.buildableEdge(dir, x, y, f)) return { ok: false, reason: f === 1 ? 'ต้องปูพื้นชั้น 2 ติดกับแนวผนังก่อน' : 'อยู่นอกเขตสร้างบ้าน (เว้นทางเท้าหน้าบ้าน)' };
+    const k = edgeKey(dir, x, y), wSet = this.wallSetOf(f), layer = this.lotLayer(f);
+    if (wSet.has(k)) return { ok: false, reason: 'มีผนังตรงนี้อยู่แล้ว' };
+    if (this.edgeSplitsObject(dir, x, y, f)) return { ok: false, reason: 'ติดเฟอร์นิเจอร์ที่วางอยู่' };
     const cost = this.data.balance.build?.wall ?? 35;
     if (this.s.money < cost) return { ok: false, reason: `เงินไม่พอ (ต้องใช้ ${cost} บ.)` };
     this.s.money -= cost;
-    this.s.lot.walls.push(k);
-    if (paintId) this.s.lot.wallPaint[k] = paintId;
+    layer.walls.push(k);
+    if (f === 1 && layer.railings?.includes(k)) layer.railings = layer.railings.filter(r => r !== k);
+    if (paintId) layer.wallPaint[k] = paintId;
     this.settle();
-    this.emit('wallBuilt', { dir, x, y, cost });
+    this.emit('wallBuilt', { dir, x, y, fl: f, cost });
     return { ok: true, key: k, cost };
   }
-  removeWall(dir, x, y) {
-    const k = edgeKey(dir, x, y);
-    if (!this.wallSet.has(k)) return { ok: false, reason: 'ไม่มีผนังตรงนี้' };
+  removeWall(dir, x, y, fl = 0) {
+    const f = fl === 1 ? 1 : 0, k = edgeKey(dir, x, y), wSet = this.wallSetOf(f), layer = this.lotLayer(f);
+    if (!wSet.has(k)) return { ok: false, reason: 'ไม่มีผนังตรงนี้' };
     const cfg = this.data.balance.build || {};
     let refund = cfg.wallRefund ?? 25;
-    const op = this.s.lot.openings?.[k];
+    const op = layer.openings?.[k];
     if (op === 'door') refund += Math.round((cfg.door ?? 90) * 0.7);
     else if (op === 'archway') refund += Math.round((cfg.archway ?? 70) * 0.7);
     else if (op === 'window') refund += Math.round((cfg.window ?? 65) * 0.7);
-    this.s.lot.walls = this.s.lot.walls.filter(w => w !== k);
-    delete this.s.lot.openings[k];
-    delete this.s.lot.wallPaint[k];
-    if (this.s.lot.wallExtPaint) delete this.s.lot.wallExtPaint[k];
+    layer.walls = layer.walls.filter(w => w !== k);
+    delete layer.openings[k];
+    delete layer.wallPaint[k];
+    if (layer.wallExtPaint) delete layer.wallExtPaint[k];
     this.rebuild();
     const wallMountTypes = new Set(['poster', 'painting_water', 'painting_oil', 'wall_lamp', 'mirror', 'alarm', 'smoke_alarm', 'honor_certificate', 'secret_plaque']);
     const adjCells = dir === 'h' ? [[x, y], [x, y - 1]] : [[x, y], [x - 1, y]];
-    const hasAnyWall = (cx, cy) => [edgeKey('h', cx, cy), edgeKey('h', cx, cy + 1), edgeKey('v', cx, cy), edgeKey('v', cx + 1, cy)].some(ek => this.wallSet.has(ek));
+    const wAfter = this.wallSetOf(f);
+    const hasAnyWall = (cx, cy) => [edgeKey('h', cx, cy), edgeKey('h', cx, cy + 1), edgeKey('v', cx, cy), edgeKey('v', cx + 1, cy)].some(ek => wAfter.has(ek));
     const removedObjs = [];
     for (const o of this.s.objects) {
-      if (!wallMountTypes.has(o.type)) continue;
+      if ((o.fl || 0) !== f || !wallMountTypes.has(o.type)) continue;
       if (!adjCells.some(([cx, cy]) => o.x === cx && o.y === cy)) continue;
       if (!hasAnyWall(o.x, o.y)) removedObjs.push(o);
     }
@@ -1613,169 +1762,229 @@ export class Sim {
     }
     this.s.money += refund;
     this.settle();
-    this.emit('wallRemoved', { dir, x, y, refund, removedItems: removedObjs.length });
+    this.emit('wallRemoved', { dir, x, y, fl: f, refund, removedItems: removedObjs.length });
     return { ok: true, key: k, refund, removedItems: removedObjs.length };
   }
-  buildRoom(x1, y1, x2, y2, paintId = null) {
-    const h = this.lotSpec();
+  buildRoom(x1, y1, x2, y2, paintId = null, fl = 0) {
+    const h = this.lotSpec(), f = fl === 1 ? 1 : 0, layer = this.lotLayer(f), wSet = this.wallSetOf(f);
     const ax = clamp(Math.min(x1, x2), 0, h.cols - 1), bx = clamp(Math.max(x1, x2), 0, h.cols - 1);
     const ay = clamp(Math.min(y1, y2), 0, h.rows - 2), by = clamp(Math.max(y1, y2), 0, h.rows - 2);
+    const newFloors = [];
+    if (f === 1) {
+      const sw = this.stairwellSet();
+      for (let y = ay; y <= by; y++) for (let x = ax; x <= bx; x++) {
+        const ck = `${x},${y}`;
+        if (sw.has(ck)) continue;
+        if (!layer.floors[ck]) {
+          if (!this.canSupportUpper(x, y)) return { ok: false, reason: 'พื้นชั้น 2 ต้องมีห้องหรือผนังชั้น 1 รองรับด้านล่าง' };
+          newFloors.push(ck);
+        }
+      }
+    }
     const edges = [];
     for (let x = ax; x <= bx; x++) { edges.push(['h', x, ay]); if (by + 1 <= h.rows - 2) edges.push(['h', x, by + 1]); }
     for (let y = ay; y <= by; y++) { edges.push(['v', ax, y]); if (bx + 1 <= h.cols) edges.push(['v', bx + 1, y]); }
-    const todo = edges.filter(([d, x, y]) => this.buildableEdge(d, x, y) && !this.wallSet.has(edgeKey(d, x, y)) && !this.edgeSplitsObject(d, x, y));
-    if (!todo.length) return { ok: false, reason: 'ไม่มีขอบผนังใหม่ให้สร้างในกรอบนี้' };
-    const unit = this.data.balance.build?.wall ?? 35, total = todo.length * unit;
+    const todo = edges.filter(([d, x, y]) => (f === 1 || this.buildableEdge(d, x, y, 0)) && !wSet.has(edgeKey(d, x, y)) && !this.edgeSplitsObject(d, x, y, f));
+    if (!todo.length && !newFloors.length) return { ok: false, reason: 'ไม่มีขอบผนังใหม่ให้สร้างในกรอบนี้' };
+    const unit = this.data.balance.build?.wall ?? 35, floorUnit = this.data.balance.build?.floor2 ?? 15;
+    const total = todo.length * unit + newFloors.length * floorUnit;
     if (this.s.money < total) return { ok: false, reason: `เงินไม่พอ (ต้องใช้ ${total} บ.)` };
     this.s.money -= total;
+    for (const ck of newFloors) layer.floors[ck] = 'oak';
     for (const [d, x, y] of todo) {
       const k = edgeKey(d, x, y);
-      this.s.lot.walls.push(k);
-      if (paintId) this.s.lot.wallPaint[k] = paintId;
+      layer.walls.push(k);
+      if (f === 1 && layer.railings?.includes(k)) layer.railings = layer.railings.filter(r => r !== k);
+      if (paintId) layer.wallPaint[k] = paintId;
     }
     this.settle();
-    this.emit('roomBuilt', { built: todo.length, cost: total });
+    this.emit('roomBuilt', { built: todo.length, fl: f, cost: total });
     return { ok: true, built: todo.length, cost: total };
   }
-  setOpening(dir, x, y, kind) {
-    const k = edgeKey(dir, x, y);
-    if (!this.wallSet.has(k)) return { ok: false, reason: 'ต้องมีผนังก่อนถึงจะติดประตูหรือหน้าต่างได้' };
-    const cur = this.s.lot.openings?.[k] || null;
+  setOpening(dir, x, y, kind, fl = 0) {
+    const f = fl === 1 ? 1 : 0, k = edgeKey(dir, x, y), wSet = this.wallSetOf(f), layer = this.lotLayer(f);
+    if (!wSet.has(k)) return { ok: false, reason: 'ต้องมีผนังก่อนถึงจะติดประตูหรือหน้าต่างได้' };
+    const cur = layer.openings?.[k] || null;
     if (kind === cur) return { ok: false, reason: 'ติดแบบนี้อยู่แล้ว' };
     const cfg = this.data.balance.build || {};
     if (!kind) {
       const refund = Math.round((cfg[cur] ?? 65) * 0.7);
-      delete this.s.lot.openings[k];
+      delete layer.openings[k];
       this.s.money += refund;
       this.settle();
-      this.emit('openingChanged', { key: k, kind: null, refund });
+      this.emit('openingChanged', { key: k, kind: null, fl: f, refund });
       return { ok: true, key: k, kind: null, refund };
     }
     if (!OPENING_KINDS.has(kind)) return { ok: false, reason: 'ชนิดช่องเปิดไม่ถูกต้อง' };
     const cost = cfg[kind] ?? 70;
     if (this.s.money < cost) return { ok: false, reason: `เงินไม่พอ (ต้องใช้ ${cost} บ.)` };
     this.s.money -= cost;
-    this.s.lot.openings[k] = kind;
+    layer.openings[k] = kind;
     this.settle();
-    this.emit('openingChanged', { key: k, kind, cost });
+    this.emit('openingChanged', { key: k, kind, fl: f, cost });
     return { ok: true, key: k, kind, cost };
   }
-  roomCellsAt(x, y) {
-    const g = this.grid;
+  roomCellsAt(x, y, fl = 0) {
+    const g = this.grid, f = fl === 1 ? 1 : 0, wSet = this.wallSetOf(f);
     if (!g || !g.inside(x, y)) return [];
-    const seen = new Uint8Array(g.cols * g.rows), q = [g.k(x, y)], out = [[x, y]];
+    const seen = new Uint8Array(g.cols * g.rows), q = [g.k(x, y, 0)], out = [[x, y]];
     seen[q[0]] = 1;
-    const isIn = this.indoor(x, y);
+    const isIn = this.indoor(x, y, f);
     for (let i = 0; i < q.length; i++) {
       const [cx, cy] = g.xy(q[i]);
       for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
         const nx = cx + dx, ny = cy + dy;
         if (!g.inside(nx, ny) || ny >= g.rows - 1) continue;
-        const nk = g.k(nx, ny);
-        if (seen[nk] || this.indoor(nx, ny) !== isIn) continue;
+        const nk = g.k(nx, ny, 0);
+        if (seen[nk] || this.indoor(nx, ny, f) !== isIn) continue;
         const ek = cx === nx ? edgeKey('h', cx, Math.max(cy, ny)) : edgeKey('v', Math.max(cx, nx), cy);
-        if (this.wallSet.has(ek)) continue;
+        if (wSet.has(ek)) continue;
         seen[nk] = 1; q.push(nk); out.push([nx, ny]);
       }
     }
     return out;
   }
-  paintFloor(x, y, styleId, fillRoom = false) {
-    const sp = this.lotSpec(), h = this.data.home;
+  paintFloor(x, y, styleId, fillRoom = false, fl = 0) {
+    const sp = this.lotSpec(), h = this.data.home, f = fl === 1 ? 1 : 0, layer = this.lotLayer(f);
     if (x < 0 || y < 0 || x >= sp.cols || y >= sp.rows - 1) return { ok: false, reason: 'ปูพื้นได้เฉพาะในเขตที่ดิน (เว้นทางเท้า)' };
     const fList = h.roomStyles?.floors || [];
-    if (styleId && !fList.some(f => f.id === styleId)) return { ok: false, reason: 'ไม่พบลายพื้นนี้' };
-    const cells = fillRoom ? this.roomCellsAt(x, y) : [[x, y]];
-    const todo = cells.filter(([cx, cy]) => (this.s.lot.floors[`${cx},${cy}`] || '') !== (styleId || ''));
-    if (!todo.length) return { ok: false, reason: 'ใช้ลายพื้นนี้อยู่แล้ว' };
-    const unit = styleId ? (this.data.balance.build?.floor ?? 15) : 0, cost = todo.length * unit;
+    if (styleId && !fList.some(st => st.id === styleId)) return { ok: false, reason: 'ไม่พบลายพื้นนี้' };
+    const cells = (fillRoom && (f === 0 || this.indoor(x, y, 1))) ? this.roomCellsAt(x, y, f) : [[x, y]];
+    if (f === 1) {
+      const sw = this.stairwellSet();
+      if (styleId) {
+        for (const [cx, cy] of cells) {
+          if (sw.has(`${cx},${cy}`)) return { ok: false, reason: 'ช่องนี้เป็นช่องเจาะบันได ปูพื้นทับไม่ได้' };
+          if (!this.canSupportUpper(cx, cy)) return { ok: false, reason: 'พื้นชั้น 2 ต้องมีห้องหรือผนังชั้น 1 รองรับด้านล่าง' };
+        }
+      } else {
+        // Removing 2F floor slab
+        for (const [cx, cy] of cells) {
+          if (!layer.floors[`${cx},${cy}`]) continue;
+          if (this.s.objects.some(o => o.fl === 1 && this.cells(o).some(c => c[0] === cx && c[1] === cy))) return { ok: false, reason: 'มีเฟอร์นิเจอร์วางอยู่บนพื้นช่องนี้' };
+          if ([...this.s.people, ...this.s.guests, ...(this.s.npcs || [])].some(p => !p.away && (p.fl || 0) === 1 && Math.round(p.x) === cx && Math.round(p.y) === cy)) return { ok: false, reason: 'มีคนยืนอยู่บนพื้นช่องนี้' };
+          if (this.stairsList().some(st => { const sg = stairGeo(st.x, st.y, st.rot); return sg.landing[0] === cx && sg.landing[1] === cy; })) return { ok: false, reason: 'เป็นชานพักหัวบันได ลบพื้นช่องนี้ไม่ได้' };
+        }
+      }
+    }
+    const todo = cells.filter(([cx, cy]) => (layer.floors[`${cx},${cy}`] || '') !== (styleId || ''));
+    if (!todo.length) return { ok: false, reason: styleId ? 'ใช้ลายพื้นนี้อยู่แล้ว' : 'ไม่มีพื้นชั้น 2 ตรงนี้' };
+    const unit = styleId ? (f === 1 ? (this.data.balance.build?.floor2 ?? 15) : (this.data.balance.build?.floor ?? 15)) : 0, cost = todo.length * unit;
     if (this.s.money < cost) return { ok: false, reason: `เงินไม่พอ (ต้องใช้ ${cost} บ.)` };
     this.s.money -= cost;
     for (const [cx, cy] of todo) {
-      if (styleId) this.s.lot.floors[`${cx},${cy}`] = styleId;
-      else delete this.s.lot.floors[`${cx},${cy}`];
+      if (styleId) layer.floors[`${cx},${cy}`] = styleId;
+      else delete layer.floors[`${cx},${cy}`];
     }
-    this.emit('floorPainted', { count: todo.length, styleId, cost });
+    if (f === 1) this.settle();
+    this.emit('floorPainted', { count: todo.length, styleId, fl: f, cost });
     return { ok: true, count: todo.length, cost };
   }
-  paintWall(dir, x, y, styleId, fillRoom = false) {
-    const h = this.data.home, wList = h.roomStyles?.walls || [], wDef = wList.find(w => w.id === styleId);
+  buildRailing(dir, x, y) {
+    if (!this.buildableEdge(dir, x, y, 1)) return { ok: false, reason: 'วางราวกันตกได้เฉพาะขอบพื้นชั้น 2' };
+    const k = edgeKey(dir, x, y), layer = this.lotLayer(1);
+    if (this.wallSetOf(1).has(k)) return { ok: false, reason: 'มีผนังตรงนี้อยู่แล้ว' };
+    if ((layer.railings || []).includes(k)) return { ok: false, reason: 'มีราวกันตกตรงนี้อยู่แล้ว' };
+    const cost = this.data.balance.build?.railing ?? 25;
+    if (this.s.money < cost) return { ok: false, reason: `เงินไม่พอ (ต้องใช้ ${cost} บ.)` };
+    this.s.money -= cost;
+    layer.railings.push(k);
+    this.settle();
+    this.emit('railingBuilt', { dir, x, y, cost });
+    return { ok: true, key: k, cost };
+  }
+  removeRailing(dir, x, y) {
+    const k = edgeKey(dir, x, y), layer = this.lotLayer(1);
+    if (!(layer.railings || []).includes(k)) return { ok: false, reason: 'ไม่มีราวกันตกตรงนี้' };
+    const refund = this.data.balance.build?.railingRefund ?? 15;
+    layer.railings = layer.railings.filter(r => r !== k);
+    this.s.money += refund;
+    this.settle();
+    this.emit('railingRemoved', { dir, x, y, refund });
+    return { ok: true, key: k, refund };
+  }
+  paintWall(dir, x, y, styleId, fillRoom = false, fl = 0) {
+    const h = this.data.home, f = fl === 1 ? 1 : 0, wSet = this.wallSetOf(f), layer = this.lotLayer(f);
+    const wList = h.roomStyles?.walls || [], wDef = wList.find(w => w.id === styleId);
     if (!wDef) return { ok: false, reason: 'ไม่พบลายวอลเปเปอร์นี้' };
     if (!this.isRewardUnlocked(wDef)) return { ok: false, reason: 'ปลดล็อกจากเป้าหมายชีวิตก่อนนะ' };
     const k0 = edgeKey(dir, x, y);
-    if (!this.wallSet.has(k0)) return { ok: false, reason: 'แตะตรงเส้นผนังเพื่อทาวอลเปเปอร์' };
+    if (!wSet.has(k0)) return { ok: false, reason: 'แตะตรงเส้นผนังเพื่อทาวอลเปเปอร์' };
     let keys = [k0];
     if (fillRoom) {
       const seedCell = dir === 'h'
-        ? (this.indoor(x, y) ? [x, y] : this.indoor(x, y - 1) ? [x, y - 1] : [x, y])
-        : (this.indoor(x, y) ? [x, y] : this.indoor(x - 1, y) ? [x - 1, y] : [x, y]);
-      const cells = this.roomCellsAt(seedCell[0], seedCell[1]);
+        ? (this.indoor(x, y, f) ? [x, y] : this.indoor(x, y - 1, f) ? [x, y - 1] : [x, y])
+        : (this.indoor(x, y, f) ? [x, y] : this.indoor(x - 1, y, f) ? [x - 1, y] : [x, y]);
+      const cells = this.roomCellsAt(seedCell[0], seedCell[1], f);
       const s = new Set([k0]);
       for (const [cx, cy] of cells) {
         for (const ek of [edgeKey('h', cx, cy), edgeKey('h', cx, cy + 1), edgeKey('v', cx, cy), edgeKey('v', cx + 1, cy)]) {
-          if (this.wallSet.has(ek)) s.add(ek);
+          if (wSet.has(ek)) s.add(ek);
         }
       }
       keys = [...s];
     }
-    const todo = keys.filter(k => this.s.lot.wallPaint[k] !== styleId);
+    const todo = keys.filter(k => layer.wallPaint[k] !== styleId);
     if (!todo.length) return { ok: false, reason: 'ใช้วอลเปเปอร์ลายนี้อยู่แล้ว' };
     const isRewardWall = Boolean(wDef.rewardGoal || wDef.rewardGoals);
     const unit = isRewardWall ? 0 : (this.data.balance.build?.wallPaint ?? 15), cost = todo.length * unit;
     if (this.s.money < cost) return { ok: false, reason: `เงินไม่พอ (ต้องใช้ ${cost} บ.)` };
     this.s.money -= cost;
-    for (const k of todo) this.s.lot.wallPaint[k] = styleId;
-    this.emit('wallPainted', { count: todo.length, styleId, cost });
+    for (const k of todo) layer.wallPaint[k] = styleId;
+    this.emit('wallPainted', { count: todo.length, styleId, fl: f, cost });
     return { ok: true, count: todo.length, cost };
   }
-  exteriorWalls() {
-    const out = [];
-    for (const k of this.s.lot?.walls || []) {
+  exteriorWalls(fl = 0) {
+    const f = fl === 1 ? 1 : 0, layer = this.lotLayer(f), out = [];
+    for (const k of layer?.walls || []) {
       const e = parseEdge(k); if (!e) continue;
       const ext = e.dir === 'h'
-        ? (!this.indoor(e.x, e.y) || !this.indoor(e.x, e.y - 1))
-        : (!this.indoor(e.x, e.y) || !this.indoor(e.x - 1, e.y));
+        ? (!this.indoor(e.x, e.y, f) || !this.indoor(e.x, e.y - 1, f))
+        : (!this.indoor(e.x, e.y, f) || !this.indoor(e.x - 1, e.y, f));
       if (ext) out.push(k);
     }
     return out;
   }
-  exteriorAllCost(styleId) {
+  exteriorAllCost(styleId, fl = 0) {
+    const f = fl === 1 ? 1 : 0, layer = this.lotLayer(f);
     const eList = this.data.home.roomStyles?.exterior || [];
     const st = eList.find(w => w.id === styleId);
     if (!st) return 0;
-    const ext = this.exteriorWalls();
-    const todo = ext.filter(k => (this.s.lot.wallExtPaint?.[k] || '') !== styleId);
+    const ext = this.exteriorWalls(f);
+    const todo = ext.filter(k => (layer.wallExtPaint?.[k] || '') !== styleId);
     return todo.length * (st.price ?? this.data.balance.build?.wallPaint ?? 15);
   }
-  paintExterior(dir, x, y, styleId) {
+  paintExterior(dir, x, y, styleId, fl = 0) {
+    const f = fl === 1 ? 1 : 0, wSet = this.wallSetOf(f), layer = this.lotLayer(f);
     const eList = this.data.home.roomStyles?.exterior || [];
     const st = eList.find(w => w.id === styleId);
     if (!st) return { ok: false, reason: 'ไม่พบลายผนังนอกบ้านนี้' };
     const k = edgeKey(dir, x, y);
-    if (!this.wallSet.has(k)) return { ok: false, reason: 'แตะตรงเส้นผนังเพื่อทาลายผนังนอกบ้าน' };
-    this.s.lot.wallExtPaint ??= {};
-    if (this.s.lot.wallExtPaint[k] === styleId) return { ok: false, reason: 'ใช้ลายผนังนอกบ้านนี้อยู่แล้ว' };
+    if (!wSet.has(k)) return { ok: false, reason: 'แตะตรงเส้นผนังเพื่อทาลายผนังนอกบ้าน' };
+    layer.wallExtPaint ??= {};
+    if (layer.wallExtPaint[k] === styleId) return { ok: false, reason: 'ใช้ลายผนังนอกบ้านนี้อยู่แล้ว' };
     const cost = st.price ?? this.data.balance.build?.wallPaint ?? 15;
     if (this.s.money < cost) return { ok: false, reason: `เงินไม่พอ (ต้องใช้ ${cost} บ.)` };
     this.s.money -= cost;
-    this.s.lot.wallExtPaint[k] = styleId;
-    this.emit('exteriorPainted', { count: 1, styleId, cost });
+    layer.wallExtPaint[k] = styleId;
+    this.emit('exteriorPainted', { count: 1, styleId, fl: f, cost });
     return { ok: true, count: 1, cost };
   }
-  paintExteriorAll(styleId) {
+  paintExteriorAll(styleId, fl = 0) {
+    const f = fl === 1 ? 1 : 0, layer = this.lotLayer(f);
     const eList = this.data.home.roomStyles?.exterior || [];
     const st = eList.find(w => w.id === styleId);
     if (!st) return { ok: false, reason: 'ไม่พบลายผนังนอกบ้านนี้' };
-    const ext = this.exteriorWalls();
+    const ext = this.exteriorWalls(f);
     if (!ext.length) return { ok: false, reason: 'ยังไม่มีผนังรอบนอกตัวบ้าน' };
-    this.s.lot.wallExtPaint ??= {};
-    const todo = ext.filter(k => this.s.lot.wallExtPaint[k] !== styleId);
+    layer.wallExtPaint ??= {};
+    const todo = ext.filter(k => layer.wallExtPaint[k] !== styleId);
     if (!todo.length) return { ok: false, reason: 'ผนังนอกบ้านใช้ลายนี้ครบทุกด้านแล้ว' };
     const cost = todo.length * (st.price ?? this.data.balance.build?.wallPaint ?? 15);
     if (this.s.money < cost) return { ok: false, reason: `เงินไม่พอ (ต้องใช้ ${cost} บ.)` };
     this.s.money -= cost;
-    for (const k of todo) this.s.lot.wallExtPaint[k] = styleId;
-    this.emit('exteriorPainted', { count: todo.length, styleId, cost });
+    for (const k of todo) layer.wallExtPaint[k] = styleId;
+    this.emit('exteriorPainted', { count: todo.length, styleId, fl: f, cost });
     return { ok: true, count: todo.length, cost };
   }
   hasPoolLadder() { return this.s.objects.some(o => this.item(o).poolLadder); }
@@ -1789,13 +1998,14 @@ export class Sim {
     return { x: gate.x, y: Math.max(0, gate.y - 1) };
   }
   houseValue() {
-    const cfg = this.data.balance.build || {};
-    const wallsVal = (this.s.lot?.walls?.length || 0) * (cfg.wall ?? 35) * 0.5;
-    const floorsVal = Object.keys(this.s.lot?.floors || {}).length * (cfg.floor ?? 15) * 0.5;
+    const cfg = this.data.balance.build || {}, u = this.s.lot?.upper;
+    const wallsVal = ((this.s.lot?.walls?.length || 0) + (u?.walls?.length || 0)) * (cfg.wall ?? 35) * 0.5;
+    const floorsVal = (Object.keys(this.s.lot?.floors || {}).length + Object.keys(u?.floors || {}).length) * (cfg.floor ?? 15) * 0.5;
+    const railsVal = (u?.railings?.length || 0) * (cfg.railing ?? 25) * 0.5;
     const poolVal = (this.s.lot?.pool?.length || 0) * (cfg.pool ?? 80) * 0.5;
-    const opsVal = Object.values(this.s.lot?.openings || {}).reduce((a, k) => a + (cfg[k] ?? 70) * 0.5, 0);
+    const opsVal = [...Object.values(this.s.lot?.openings || {}), ...Object.values(u?.openings || {})].reduce((a, k) => a + (cfg[k] ?? 70) * 0.5, 0);
     const objsVal = this.s.objects.reduce((a, o) => a + this.sellPrice(o), 0);
-    return Math.round(wallsVal + floorsVal + poolVal + opsVal + objsVal);
+    return Math.round(wallsVal + floorsVal + railsVal + poolVal + opsVal + objsVal);
   }
   isPool(x, y) { return Boolean(this.poolSet?.has(`${x},${y}`)); }
   adjPool(x, y) {
@@ -1881,7 +2091,7 @@ export class Sim {
     this.s.people.forEach((p, i) => {
       this.stop(p); p.queue = [];
       p.away = false; p.shift = 0; p.inPool = false; p.poolTrapped = false; p.inCrisis = false; p.crisisMin = 0;
-      p.x = xs[i] ?? nextSpec.gate.x; p.y = nextSpec.rows - 2;
+      p.x = xs[i] ?? nextSpec.gate.x; p.y = nextSpec.rows - 2; p.fl = 0; p.stair = null;
     });
     this.settle();
     this.emit('lotMoved', { lotId: target.id, name: target.name, equity, billsPaid: billsDue, price: target.price || 0, up, money: this.s.money });
@@ -1894,7 +2104,7 @@ export class Sim {
     for (const o of this.s.objects) refund += this.sellPrice(o);
     this.s.objects = [];
     this.s.money += refund;
-    for (const p of this.s.people) { this.stop(p); p.queue = []; p.inPool = false; p.poolTrapped = false; }
+    for (const p of this.s.people) { this.stop(p); p.queue = []; p.inPool = false; p.poolTrapped = false; p.fl = 0; p.stair = null; }
     this.s.npcs = []; this.s.stains = []; this.s.fireLoss = 0;
     this.settle();
     this.emit('evicted', { refund });
@@ -1903,43 +2113,51 @@ export class Sim {
   bulldoze() {
     if (this.s.objects.some(o => o.baby)) return { ok: false, reason: 'มีทารกในเปลอยู่ ทุบบ้านไม่ได้' };
     if (this.s.bills?.late || this.repoLock) return { ok: false, reason: 'มีบิลเกินกำหนด จ่ายก่อนนะ' };
-    const cfg = this.data.balance.build || {};
+    const cfg = this.data.balance.build || {}, u = this.s.lot?.upper;
     let refund = 0;
     for (const o of this.s.objects) refund += this.sellPrice(o);
-    refund += (this.s.lot?.walls?.length || 0) * (cfg.wallRefund ?? 25);
-    refund += Object.values(this.s.lot?.openings || {}).reduce((a, k) => a + Math.round((cfg[k] ?? 70) * 0.7), 0);
-    refund += Object.keys(this.s.lot?.floors || {}).length * Math.round((cfg.floor ?? 15) * 0.6);
+    refund += ((this.s.lot?.walls?.length || 0) + (u?.walls?.length || 0)) * (cfg.wallRefund ?? 25);
+    refund += [...Object.values(this.s.lot?.openings || {}), ...Object.values(u?.openings || {})].reduce((a, k) => a + Math.round((cfg[k] ?? 70) * 0.7), 0);
+    refund += (Object.keys(this.s.lot?.floors || {}).length + Object.keys(u?.floors || {}).length) * Math.round((cfg.floor ?? 15) * 0.6);
+    refund += (u?.railings?.length || 0) * (cfg.railingRefund ?? 15);
     refund += (this.s.lot?.pool?.length || 0) * (cfg.poolRefund ?? 50);
     this.s.objects = []; this.s.npcs = []; this.s.stains = []; this.s.fireLoss = 0;
-    this.s.lot = defaultLot(this.data, true);
+    this.s.lot = { ...defaultLot(this.data, true), upper: emptyUpper() };
     this.s.money += refund;
     const curSpec = this.lotSpec(), xs = yardSpawns(curSpec);
-    this.s.people.forEach((p, i) => { p.inPool = false; p.poolTrapped = false; if (!p.away) { p.x = xs[i] ?? curSpec.gate.x; p.y = curSpec.rows - 2; } });
+    this.s.people.forEach((p, i) => { p.inPool = false; p.poolTrapped = false; p.fl = 0; p.stair = null; if (!p.away) { p.x = xs[i] ?? curSpec.gate.x; p.y = curSpec.rows - 2; } });
     this.settle();
     this.emit('bulldozed', { refund });
     return { ok: true, refund };
   }
   unstick(p) {
-    p.x = Math.round(p.x); p.y = Math.round(p.y);
-    if (!this.grid.solid[this.grid.k(p.x, p.y)]) return;
+    p.x = Math.round(p.x); p.y = Math.round(p.y); p.fl = p.fl === 1 ? 1 : 0; p.stair = null;
+    if (this.grid.inside(p.x, p.y, p.fl) && !this.grid.solid[this.grid.k(p.x, p.y, p.fl)]) return;
     let best = null;
-    for (let y = 0; y < this.grid.rows; y++) for (let x = 0; x < this.grid.cols; x++) if (!this.grid.solid[this.grid.k(x, y)]) { const d = Math.abs(x - p.x) + Math.abs(y - p.y); if (!best || d < best[2]) best = [x, y, d]; }
-    if (best) [p.x, p.y] = best;
+    for (let y = 0; y < this.grid.rows; y++) for (let x = 0; x < this.grid.cols; x++) if (!this.grid.solid[this.grid.k(x, y, p.fl)]) { const d = Math.abs(x - p.x) + Math.abs(y - p.y); if (!best || d < best[2]) best = [x, y, d]; }
+    if (best) { p.x = best[0]; p.y = best[1]; return; }
+    if (p.fl === 1) {
+      p.fl = 0;
+      const g = this.lotSpec().gate;
+      p.x = g.x; p.y = g.y;
+      if (this.grid.solid[this.grid.k(p.x, p.y, 0)]) this.unstick(p);
+    }
   }
   /** cells next to an object from which it can be used; the front comes first */
   access(o) {
+    const fl = o.fl === 1 ? 1 : 0;
     const own = this.cells(o), [fx, fy] = DIRS[FRONT[o.rot]], out = [];
-    for (const [x, y] of own) for (const [nx, ny] of this.grid.around(x, y)) {
-      if (own.some(c => c[0] === nx && c[1] === ny) || this.grid.solid[this.grid.k(nx, ny)]) continue;
-      out.push({ x: nx, y: ny, front: nx - x === fx && ny - y === fy, dir: DIRS.findIndex(d => d[0] === x - nx && d[1] === y - ny) });
+    for (const [x, y] of own) for (const [nx, ny] of this.grid.around(x, y, fl)) {
+      if (own.some(c => c[0] === nx && c[1] === ny) || this.grid.solid[this.grid.k(nx, ny, fl)]) continue;
+      out.push({ x: nx, y: ny, fl, front: nx - x === fx && ny - y === fy, dir: DIRS.findIndex(d => d[0] === x - nx && d[1] === y - ny) });
     }
     return out;
   }
-  surfaceHostAt(type, x, y, ignore = 0) {
-    const t = this.data.catalog.items[type];
+  surfaceHostAt(type, x, y, ignore = 0, fl = 0) {
+    const t = this.data.catalog.items[type], f = fl === 1 ? 1 : 0;
     if (!t?.onSurface) return null;
     for (const o of this.s.objects) {
-      if (o.id === ignore) continue;
+      if (o.id === ignore || (o.fl || 0) !== f) continue;
       const ot = this.item(o);
       if (!ot.surface) continue;
       if (t.surfaceTarget && ot.surfaceKind && !t.surfaceTarget.includes(ot.surfaceKind)) continue;
@@ -1949,76 +2167,108 @@ export class Sim {
     }
     return null;
   }
-  fits(type, x, y, rot, ignore = 0) {
+  fits(type, x, y, rot, ignore = 0, fl = 0) {
+    const f = fl === 1 ? 1 : 0;
     const t = this.data.catalog.items[type], [w, d] = footprint(t.w, t.d, rot), g = this.grid, gate = this.lotSpec().gate, no = reason => ({ ok: false, reason });
+    if (f === 1 && t.groundOnly) return no('ของชิ้นนี้วางได้เฉพาะชั้น 1');
     if (x < 0 || y < 0 || x + w > g.cols || y + d > g.rows) return no('เลยขอบบ้าน');
+    if (f === 1 && y + d > g.rows - 1) return no('เลยขอบบ้าน (เว้นทางเท้าหน้าบ้าน)');
+    if (t.stairs) {
+      if (f !== 0) return no('บันไดวางได้จากชั้น 1 เท่านั้น');
+      if (y + d > g.rows - 1) return no('วางบันไดทับทางเท้าหน้าบ้านไม่ได้');
+      const sg = stairGeo(x, y, rot);
+      const [ex, ey] = sg.entry, [fx, fy] = sg.foot, [hx, hy] = sg.head, [lx, ly] = sg.landing;
+      if (!g.inside(ex, ey, 0) || ey >= g.rows - 1) return no('ตีนบันไดชนขอบบ้าน ลองขยับหรือหมุน');
+      if (!g.inside(lx, ly, 1) || ly >= g.rows - 1) return no('หัวบันไดชนขอบบ้าน ลองขยับหรือหมุน');
+      if (this.isPool(ex, ey) || this.isPool(lx, ly)) return no('หัวหรือตีนบันไดติดสระว่ายน้ำ');
+      if (!g.open(fx, fy, ex, ey, 0)) return no('ตีนบันไดติดผนัง ลองขยับหรือหมุน');
+      if (!g.open(hx, hy, lx, ly, 1)) return no('หัวบันไดติดผนังชั้น 2 ลองขยับหรือหมุน');
+      if (this.s.objects.some(o => o.id !== ignore && o.fl === 1 && this.cells(o).some(c => (c[0] === fx && c[1] === fy) || (c[0] === hx && c[1] === hy) || (c[0] === lx && c[1] === ly)))) return no('ชั้น 2 มีของขวางช่องบันไดอยู่');
+    }
     if (t.onSurface && w === 1 && d === 1) {
-      const host = this.surfaceHostAt(type, x, y, ignore);
+      const host = this.surfaceHostAt(type, x, y, ignore, f);
       if (host) {
-        const inn = this.indoor(x, y);
+        const inn = this.indoor(x, y, f);
         if ((t.place === 'in' && !inn) || (t.place === 'out' && inn)) return no(t.place === 'in' ? 'วางได้เฉพาะในบ้าน' : 'วางได้เฉพาะในสวน');
         return { ok: true, hostId: host.id };
       }
     }
+    const uf = f === 1 ? (this.lotLayer(1).floors || {}) : null;
+    const sw = f === 1 ? this.stairwellSet() : null;
     for (let j = y; j < y + d; j++) for (let i = x; i < x + w; i++) {
-      const inn = this.indoor(i, j);
-      if ((t.place === 'in' && !inn) || (t.place === 'out' && inn)) return no(t.place === 'in' ? 'วางได้เฉพาะในบ้าน' : 'วางได้เฉพาะในสวน');
-      if (this.isPool(i, j)) return no('วางทับสระว่ายน้ำไม่ได้');
-      if ((i > x && !g.open(i - 1, j, i, j)) || (j > y && !g.open(i, j - 1, i, j))) return no('ติดผนัง');
-      if (!t.flat && i === gate.x && j === gate.y) return no('ขวางทางเข้าบ้าน');
-      for (const o of this.s.objects) if (o.id !== ignore && !o.hostId && Boolean(this.item(o).flat) === Boolean(t.flat) && this.cells(o).some(c => c[0] === i && c[1] === j)) return no('มีของวางอยู่แล้ว');
-      if (!t.flat) for (const p of this.s.people) if (!p.away && Math.round(p.x) === i && Math.round(p.y) === j) return no('มีคนยืนอยู่');
+      if (f === 1) {
+        if (!uf[`${i},${j}`]) return no('ต้องปูพื้นชั้น 2 ก่อนวางของ');
+        if (sw.has(`${i},${j}`)) return no('วางของทับช่องเจาะบันไดไม่ได้');
+      }
+      const inn = this.indoor(i, j, f);
+      if ((t.place === 'in' && !inn) || (t.place === 'out' && inn)) return no(t.place === 'in' ? (f === 1 ? 'วางได้เฉพาะในห้องชั้น 2 (ก่อผนังล้อมก่อน)' : 'วางได้เฉพาะในบ้าน') : (f === 1 ? 'วางได้เฉพาะตรงระเบียงนอกห้อง' : 'วางได้เฉพาะในสวน'));
+      if (f === 0 && this.isPool(i, j)) return no('วางทับสระว่ายน้ำไม่ได้');
+      if ((i > x && !g.open(i - 1, j, i, j, f)) || (j > y && !g.open(i, j - 1, i, j, f))) return no('ติดผนัง');
+      if (f === 0 && !t.flat && i === gate.x && j === gate.y) return no('ขวางทางเข้าบ้าน');
+      for (const o of this.s.objects) if (o.id !== ignore && (o.fl || 0) === f && !o.hostId && Boolean(this.item(o).flat) === Boolean(t.flat) && this.cells(o).some(c => c[0] === i && c[1] === j)) return no('มีของวางอยู่แล้ว');
+      if (!t.flat) for (const p of this.s.people) if (!p.away && (p.fl || 0) === f && Math.round(p.x) === i && Math.round(p.y) === j) return no('มีคนยืนอยู่');
     }
     if ((t.poolLadder || t.poolBoard) && !this.adjPool(x, y)) return no('ต้องวางติดขอบสระว่ายน้ำ');
     return { ok: true };
   }
   /** full check: it fits, and nobody or nothing gets walled in */
-  canPlace(type, x, y, rot, ignore = 0) {
-    const f = this.fits(type, x, y, rot, ignore);
+  canPlace(type, x, y, rot, ignore = 0, fl = 0) {
+    const f0 = fl === 1 ? 1 : 0;
+    const f = this.fits(type, x, y, rot, ignore, f0);
     if (!f.ok || this.data.catalog.items[type].flat || f.hostId) return f;
+    if (f0 === 1 && !this.stairsList().length) return { ok: false, reason: 'ชั้น 2 ยังไม่มีบันได คนเดินขึ้นไม่ได้', fix: 'stairs' };
     const keep = this.s.objects, grid = this.grid, gate = this.lotSpec().gate;
-    this.s.objects = [...keep.filter(o => o.id !== ignore), { id: -1, type, x, y, rot }];
+    this.s.objects = [...keep.filter(o => o.id !== ignore), { id: -1, type, x, y, rot, ...(f0 ? { fl: 1 } : {}) }];
     this.rebuild();
     // what cannot be walked to from the gate right now: "me" is the new piece, the rest are ids
     const cut = () => {
-      const reach = this.grid.flood(gate.x, gate.y).dist, ok = c => reach[this.grid.k(c.x, c.y)] >= 0;
+      const reach = this.grid.flood(gate.x, gate.y, 0).dist, ok = c => reach[this.grid.k(c.x, c.y, c.fl || 0)] >= 0;
       return new Set([...this.s.objects.filter(o => this.item(o).slots && this.item(o).actions.length && !this.access(o).some(ok)).map(o => (o.id === -1 ? 'me' : `o${o.id}`)),
-        ...this.s.people.filter(p => !p.away && !ok({ x: Math.round(p.x), y: Math.round(p.y) })).map(p => `p${p.id}`)]);
+        ...this.s.people.filter(p => !p.away && !ok({ x: Math.round(p.x), y: Math.round(p.y), fl: p.fl || 0 })).map(p => `p${p.id}`)]);
     };
     const now = cut(), me = this.s.objects[this.s.objects.length - 1], spots = now.has('me') ? this.access(me) : [];
     let no = null;
     if (now.size) { // only what this piece itself cuts off counts: a room shut in earlier must not stop building elsewhere
       this.s.objects = keep.filter(o => o.id !== ignore); this.rebuild();
-      const before = cut(), reach = this.grid.flood(gate.x, gate.y).dist;
-      if (now.has('me') && !this.walledOff(x, y)) no = !spots.length ? 'ไม่มีช่องให้ยืนใช้ ลองขยับหรือหมุน' : spots.some(c => reach[this.grid.k(c.x, c.y)] >= 0) ? 'วางตรงนี้แล้วทางเดินตัน ลองขยับหรือหมุน' : 'มีของขวางทางเข้ามาตรงนี้ ย้ายของที่ขวางออกก่อน';
+      const before = cut(), reach = this.grid.flood(gate.x, gate.y, 0).dist;
+      if (now.has('me') && !this.walledOff(x, y, f0)) no = !spots.length ? 'ไม่มีช่องให้ยืนใช้ ลองขยับหรือหมุน' : spots.some(c => reach[this.grid.k(c.x, c.y, c.fl || 0)] >= 0) ? 'วางตรงนี้แล้วทางเดินตัน ลองขยับหรือหมุน' : 'มีของขวางทางเข้ามาตรงนี้ ย้ายของที่ขวางออกก่อน';
       else if (now.has('me')) no = 'door';
       else if ([...now].some(k => !before.has(k))) no = 'วางตรงนี้แล้วทางเดินตัน ลองขยับหรือหมุน';
     }
     this.s.objects = keep; this.grid = grid;
-    return !no ? f : no === 'door' ? { ok: false, reason: 'ห้องนี้ยังเข้าไม่ได้ ต้องมีประตูที่เดินไปถึงหน้าบ้าน', fix: 'door' } : { ok: false, reason: no };
+    return !no ? f : no === 'door' ? { ok: false, reason: f0 === 1 ? 'ห้องชั้น 2 ยังเข้าไม่ได้ ต้องมีประตูที่เดินไปถึงบันได' : 'ห้องนี้ยังเข้าไม่ได้ ต้องมีประตูที่เดินไปถึงหน้าบ้าน', fix: 'door', fl: f0 } : { ok: false, reason: no };
   }
   /** walls alone (furniture and pools aside) keep this cell from the gate: only a door can help */
-  walledOff(x, y) {
-    const gate = this.lotSpec().gate, bare = Object.create(this.grid);
+  walledOff(x, y, fl = 0) {
+    const f = fl === 1 ? 1 : 0, gate = this.lotSpec().gate, bare = Object.create(this.grid);
     bare.solid = new Uint8Array(this.grid.solid.length);
-    return bare.flood(gate.x, gate.y).dist[bare.k(x, y)] < 0;
+    if (f === 1) {
+      const uf = this.lotLayer(1).floors || {};
+      for (let yy = 0; yy < bare.rows; yy++) for (let xx = 0; xx < bare.cols; xx++) if (!uf[`${xx},${yy}`]) bare.solid[bare.k(xx, yy, 1)] = 1;
+    }
+    return bare.flood(gate.x, gate.y, 0).dist[bare.k(x, y, f)] < 0;
   }
   /** the wall where a door would open the closed room around this cell, nearest to the gate */
-  doorSpot(x, y) {
-    const g = this.grid, gate = this.lotSpec().gate, bare = Object.create(g);
+  doorSpot(x, y, fl = 0) {
+    const f = fl === 1 ? 1 : 0, g = this.grid, gate = this.lotSpec().gate, bare = Object.create(g);
     bare.solid = new Uint8Array(g.solid.length);
-    const room = bare.flood(x, y).dist, out = g.flood(gate.x, gate.y).dist;
+    if (f === 1) {
+      const uf = this.lotLayer(1).floors || {};
+      for (let yy = 0; yy < bare.rows; yy++) for (let xx = 0; xx < bare.cols; xx++) if (!uf[`${xx},${yy}`]) bare.solid[bare.k(xx, yy, 1)] = 1;
+    }
+    const room = bare.flood(x, y, f).dist, out = g.flood(gate.x, gate.y, 0).dist;
+    const wSet = this.wallSetOf(f), ops = this.lotLayer(f).openings || {};
     let best = null;
-    for (const key of this.wallSet) {
+    for (const key of wSet) {
       const e = parseEdge(key); if (!e) continue;
       const a = [e.x, e.y], b = e.dir === 'h' ? [e.x, e.y - 1] : [e.x - 1, e.y];
-      if (!g.inside(...a) || !g.inside(...b)) continue;
-      const [ka, kb] = [g.k(...a), g.k(...b)];
+      if (!g.inside(a[0], a[1], f) || !g.inside(b[0], b[1], f)) continue;
+      const [ka, kb] = [g.k(a[0], a[1], f), g.k(b[0], b[1], f)];
       if (g.solid[ka] || g.solid[kb] || !((room[ka] >= 0 && out[kb] >= 0) || (room[kb] >= 0 && out[ka] >= 0))) continue;
-      const d = Math.min(...[ka, kb].map(k => out[k]).filter(v => v >= 0)) + (this.s.lot.openings?.[key] ? 100 : 0);
-      if (!best || d < best.d) best = { dir: e.dir, x: e.x, y: e.y, d };
+      const d = Math.min(...[ka, kb].map(k => out[k]).filter(v => v >= 0)) + (ops[key] ? 100 : 0);
+      if (!best || d < best.d) best = { dir: e.dir, x: e.x, y: e.y, fl: f, d };
     }
-    return best && { dir: best.dir, x: best.x, y: best.y };
+    return best && { dir: best.dir, x: best.x, y: best.y, fl: best.fl };
   }
   hasAlarm() { return this.s.objects.some(o => this.item(o).alarm); }
   hasFireAlarm() { return this.s.objects.some(o => this.item(o).fireAlarm); }
@@ -2151,28 +2401,42 @@ export class Sim {
     return true;
   }
   settle() { this.rebuild(); for (const p of this.s.people) { if (p.cur) this.stop(p, true); this.unstick(p); } for (const g of this.s.guests) { if (g.cur?.mate !== undefined) { const m = this.person(g.cur.mate); if (m) this.stop(m); } g.cur = null; g.on = null; if (g.leaving) g.gone = true; else this.unstick(g); } for (const n of this.s.npcs || []) { n.cur = null; this.unstick(n); } }
-  buy(type, x, y, rot) {
+  buy(type, x, y, rot, fl = 0) {
     if (this.repoLock) return { ok: false, reason: this.repoLock };
-    const t = this.data.catalog.items[type];
+    const t = this.data.catalog.items[type], f0 = fl === 1 ? 1 : 0;
     if (!t) return { ok: false, reason: 'ไม่พบสินค้าชิ้นนี้' };
     if ((t.rewardGoal || t.rewardGoals) && !this.isRewardUnlocked(t)) return { ok: false, reason: 'ปลดล็อกจากเป้าหมายชีวิตก่อนนะ' };
-    const f = this.canPlace(type, x, y, rot);
+    const f = this.canPlace(type, x, y, rot, 0, f0);
     if (!f.ok) return f;
     const free = this.isFreeReward(type), cost = free ? 0 : t.price;
     if (this.s.money < cost) return { ok: false, reason: 'เงินไม่พอ' };
-    const o = { id: this.s.nextId++, type, x, y, rot, boughtDay: this.s.day, own: true, ...(free ? { freeReward: true } : {}), ...(type === 'dessert_cart' ? { servings: 6 } : {}), ...(f.hostId ? { hostId: f.hostId } : {}), ...(t.grows ? { grow: 0, wet: 0, sown: false } : {}) };
-    this.s.objects.push(o); this.s.money -= cost; this.stat('bought'); this.settle(); this.emit('placed', { id: o.id, reward: Boolean(t.rewardGoal || t.rewardGoals) });
+    const o = { id: this.s.nextId++, type, x, y, rot, ...(f0 ? { fl: 1 } : {}), boughtDay: this.s.day, own: true, ...(free ? { freeReward: true } : {}), ...(type === 'dessert_cart' ? { servings: 6 } : {}), ...(f.hostId ? { hostId: f.hostId } : {}), ...(t.grows ? { grow: 0, wet: 0, sown: false } : {}) };
+    this.s.objects.push(o); this.s.money -= cost; this.stat('bought');
+    if (t.stairs) {
+      const sg = stairGeo(x, y, rot), u = this.lotLayer(1);
+      u.floors[`${sg.landing[0]},${sg.landing[1]}`] ||= 'oak';
+      delete u.floors[`${sg.foot[0]},${sg.foot[1]}`];
+      delete u.floors[`${sg.head[0]},${sg.head[1]}`];
+    }
+    this.settle(); this.emit('placed', { id: o.id, fl: f0, stairs: Boolean(t.stairs), reward: Boolean(t.rewardGoal || t.rewardGoals) });
     return { ok: true, id: o.id, free };
   }
-  move(id, x, y, rot) {
+  move(id, x, y, rot, fl = null) {
     if (this.repoLock) return { ok: false, reason: this.repoLock };
-    const o = this.obj(id), f = this.canPlace(o.type, x, y, rot, id);
+    const o = this.obj(id), f0 = fl === null ? (o.fl === 1 ? 1 : 0) : (fl === 1 ? 1 : 0), f = this.canPlace(o.type, x, y, rot, id, f0);
     if (f.ok) {
       const dx = x - o.x, dy = y - o.y;
       Object.assign(o, { x, y, rot });
+      if (f0) o.fl = 1; else delete o.fl;
       if (f.hostId) o.hostId = f.hostId; else delete o.hostId;
-      for (const ch of this.s.objects) if (ch.hostId === id) { ch.x += dx; ch.y += dy; }
-      this.settle(); this.emit('placed', { id });
+      for (const ch of this.s.objects) if (ch.hostId === id) { ch.x += dx; ch.y += dy; if (f0) ch.fl = 1; else delete ch.fl; }
+      if (this.item(o).stairs) {
+        const sg = stairGeo(x, y, rot), u = this.lotLayer(1);
+        u.floors[`${sg.landing[0]},${sg.landing[1]}`] ||= 'oak';
+        delete u.floors[`${sg.foot[0]},${sg.foot[1]}`];
+        delete u.floors[`${sg.head[0]},${sg.head[1]}`];
+      }
+      this.settle(); this.emit('placed', { id, fl: f0, stairs: Boolean(this.item(o).stairs) });
     }
     return f;
   }
@@ -2196,6 +2460,14 @@ export class Sim {
     if (this.repoLock) { this.emit('fail', { pid: 0, why: this.repoLock }); return 0; }
     if (o.baby) { this.emit('fail', { pid: 0, why: 'ขายเปลที่มีทารกอยู่ไม่ได้' }); return 0; }
     if (this.item(o).memorial) { this.emit('fail', { pid: 0, why: 'ขายป้ายหลุมศพไม่ได้' }); return 0; }
+    if (this.item(o).stairs && this.stairsList().length <= 1) {
+      if ([...this.s.people, ...this.s.guests, ...(this.s.npcs || [])].some(p => !p.away && (p.fl || 0) === 1)) {
+        this.emit('fail', { pid: 0, why: 'ยังมีคนอยู่ชั้น 2 พาลงมาก่อนค่อยรื้อบันได' }); return 0;
+      }
+      if (this.s.objects.some(q => q.fl === 1)) {
+        this.emit('fail', { pid: 0, why: 'ยังมีเฟอร์นิเจอร์อยู่ชั้น 2 ย้ายหรือขายก่อนค่อยรื้อบันได' }); return 0;
+      }
+    }
     const children = this.s.objects.filter(q => q.hostId === id);
     const toRemove = [o, ...children];
     const removeIds = new Set(toRemove.map(q => q.id));
@@ -2302,24 +2574,25 @@ export class Sim {
     if (p.cur?.auto) this.stop(p);
     return { ok: true };
   }
-  floorTap(pid, x, y) {
-    if (!this.grid.inside(x, y)) return { ok: false, reason: 'อยู่นอกพื้นที่บ้าน' };
-    if (this.isPool(x, y)) {
+  floorTap(pid, x, y, fl = 0) {
+    const f = fl === 1 ? 1 : 0;
+    if (!this.grid.inside(x, y, f)) return { ok: false, reason: 'อยู่นอกพื้นที่บ้าน' };
+    if (f === 0 && this.isPool(x, y)) {
       const entry = this.s.objects.find(o => !o.broken && (o.type === 'pool_ladder' || o.type === 'diving_board'));
       if (!entry) return { ok: false, reason: 'วางบันไดสระหรือสปริงบอร์ดก่อนลงว่ายน้ำ' };
       return { ...this.order(pid, entry.type === 'diving_board' ? 'dive_pool' : 'swim', { obj: entry.id }), kind: 'pool', obj: entry.id };
     }
-    const mess = this.s.objects.find(o => o.x === x && o.y === y && (o.serving?.spoiled || o.dirty));
+    const mess = this.s.objects.find(o => (o.fl || 0) === f && o.x === x && o.y === y && (o.serving?.spoiled || o.dirty));
     if (mess) {
       const act = mess.serving?.spoiled ? 'clear_spoiled' : 'clean';
       return { ...this.order(pid, act, { obj: mess.id }), kind: 'clean', obj: mess.id };
     }
-    if (stainAt(this, x, y)) return { ...this.order(pid, 'mop', { x, y }), kind: 'clean' };
-    if (this.grid.solid[this.grid.k(x, y)]) {
-      this.emit('routeFail', { pid, x, y, why: 'ทางเดินติดขัด' });
+    if (f === 0 && stainAt(this, x, y)) return { ...this.order(pid, 'mop', { x, y, fl: f }), kind: 'clean' };
+    if (this.grid.solid[this.grid.k(x, y, f)]) {
+      this.emit('routeFail', { pid, x, y, fl: f, why: 'ทางเดินติดขัด' });
       return { ok: false, reason: 'ทางเดินติดขัด' };
     }
-    return { ...this.order(pid, 'walk', { x, y }), kind: 'walk' };
+    return { ...this.order(pid, 'walk', { x, y, fl: f }), kind: 'walk' };
   }
   // Every task keeps one id from the queue until it ends, so a button always means the same task. Ids live only in memory.
   taskId(task) { return task.tid ??= this.lastTid = (this.lastTid || 0) + 1; }
@@ -2369,37 +2642,37 @@ export class Sim {
   }
   route(p, flood, o, front) {
     let best = null;
-    for (const c of this.access(o)) { const d = flood.dist[this.grid.k(c.x, c.y)]; if (d < 0) continue; const cost = d + (front && !c.front ? 100 : 0); if (!best || cost < best.cost) best = { ...c, cost, d }; }
+    for (const c of this.access(o)) { const d = flood.dist[this.grid.k(c.x, c.y, c.fl || 0)]; if (d < 0) continue; const cost = d + (front && !c.front ? 100 : 0); if (!best || cost < best.cost) best = { ...c, cost, d }; }
     return best;
   }
   begin(p, q) {
-    const a = this.data.actions[q.action], flood = this.grid.flood(Math.round(p.x), Math.round(p.y)), fail = why => { if (!q.auto) this.emit('fail', { pid: p.id, why }); return false; };
+    const a = this.data.actions[q.action], flood = this.grid.flood(Math.round(p.x), Math.round(p.y), p.fl || 0), fail = why => { if (!q.auto) this.emit('fail', { pid: p.id, why }); return false; };
     if (p.inPool && !this.hasPoolLadder() && !a.poolEnter) return fail('ไม่มีบันไดสระ! วางบันไดสระก่อนถึงจะขึ้นได้');
     if (p.inPool && this.hasPoolLadder() && !a.poolEnter) { p.inPool = false; p.poolTrapped = false; }
     if (pairLost(this, p, q.pair)) return false; // the other one had to go
     const go = { ...q, phase: 'walk', t: 0 };
     let to;
-    if (a.gate) { to = { ...this.lotSpec().gate, dir: 1 }; this.wearSlot(p.id, 'work', true); }
+    if (a.gate) { to = { ...this.lotSpec().gate, fl: 0, dir: 1 }; this.wearSlot(p.id, 'work', true); }
     else if (q.person !== undefined) {
       const m = this.person(q.person); if (m?.cur?.duo) breakDuo(this, m); // the player comes before small talk
       if (!m || m.away || m.leaving || (m.cur && (!m.cur.auto || m.cur.mate !== undefined))) return fail(!m || m.away || m.leaving ? 'ไม่อยู่บ้าน' : `${m.name} ยังไม่ว่าง`);
       const why = this.blocked(p, q.action, null, q.person); if (why) return fail(why);
-      const mx = Math.round(m.x), my = Math.round(m.y);
+      const mx = Math.round(m.x), my = Math.round(m.y), mfl = m.fl || 0;
       if (isGuestId(m.id) || isNpcId(m.id)) { m.cur = null; m.on = null; m.idle = 0; m.x = mx; m.y = my; } else this.stop(m);
       m.cur = { action: q.action, phase: 'wait', t: 0, auto: true, mate: p.id, lead: true };
       go.mate = m.id;
-      to = this.grid.around(mx, my).filter(([x, y]) => flood.dist[this.grid.k(x, y)] >= 0 && !this.grid.solid[this.grid.k(x, y)]).map(([x, y]) => ({ x, y, d: flood.dist[this.grid.k(x, y)], dir: DIRS.findIndex(d => d[0] === mx - x && d[1] === my - y) })).sort((u, v) => u.d - v.d)[0];
-      if (!to) { m.cur = null; this.emit('routeFail', { pid: p.id, x: mx, y: my, why: 'เดินไปไม่ถึง' }); return fail('เดินไปไม่ถึง'); }
+      to = this.grid.around(mx, my, mfl).filter(([x, y]) => flood.dist[this.grid.k(x, y, mfl)] >= 0 && !this.grid.solid[this.grid.k(x, y, mfl)]).map(([x, y]) => ({ x, y, fl: mfl, d: flood.dist[this.grid.k(x, y, mfl)], dir: DIRS.findIndex(d => d[0] === mx - x && d[1] === my - y) })).sort((u, v) => u.d - v.d)[0];
+      if (!to) { m.cur = null; this.emit('routeFail', { pid: p.id, x: mx, y: my, fl: mfl, why: 'เดินไปไม่ถึง' }); return fail('เดินไปไม่ถึง'); }
     } else if (q.obj !== undefined) {
       const o = this.obj(q.obj); if (!o) return false;
       const why = this.blocked(p, q.action, o); if (why) return fail(why);
       go.slot = a.share ? 0 : this.slot(o); if (go.slot < 0) return fail('มีคนใช้อยู่');
       to = this.route(p, flood, o, !a.on);
-      if (!to) { this.emit('routeFail', { pid: p.id, x: o.x, y: o.y, objId: o.id, why: 'เดินไปไม่ถึง' }); return fail('เดินไปไม่ถึง'); }
-    } else if (q.x !== undefined) { to = { x: q.x, y: q.y, dir: p.dir }; if (this.grid.solid[this.grid.k(q.x, q.y)] || flood.dist[this.grid.k(q.x, q.y)] < 0) { this.emit('routeFail', { pid: p.id, x: q.x, y: q.y, why: 'เดินไปไม่ถึง' }); return fail('เดินไปไม่ถึง'); } }
-    else to = { x: Math.round(p.x), y: Math.round(p.y), dir: p.dir };
+      if (!to) { this.emit('routeFail', { pid: p.id, x: o.x, y: o.y, fl: o.fl || 0, objId: o.id, why: 'เดินไปไม่ถึง' }); return fail('เดินไปไม่ถึง'); }
+    } else if (q.x !== undefined) { const qfl = q.fl === 1 ? 1 : 0; to = { x: q.x, y: q.y, fl: qfl, dir: p.dir }; if (this.grid.solid[this.grid.k(q.x, q.y, qfl)] || flood.dist[this.grid.k(q.x, q.y, qfl)] < 0) { this.emit('routeFail', { pid: p.id, x: q.x, y: q.y, fl: qfl, why: 'เดินไปไม่ถึง' }); return fail('เดินไปไม่ถึง'); } }
+    else to = { x: Math.round(p.x), y: Math.round(p.y), fl: p.fl || 0, dir: p.dir };
     p.x = Math.round(p.x); p.y = Math.round(p.y);
-    go.path = this.grid.path(flood, to.x, to.y); go.face = to.dir;
+    go.path = this.grid.path(flood, to.x, to.y, to.fl || 0); go.face = to.dir;
     p.cur = go;
     if (q.auto && q.action !== 'walk' && !q.lead && a?.icon) this.emit('autoHint', { pid: p.id, action: q.action, icon: a.icon });
     return true;
@@ -2648,14 +2921,14 @@ export class Sim {
     const quality = a.then ? (1 + p.skills.cook * 0.05) * objMult : 1;
     this.stop(p);
     if (a.then) { // carry the plate to the nearest free seat, or eat standing
-      const flood = this.grid.flood(p.x, p.y);
+      const flood = this.grid.flood(Math.round(p.x), Math.round(p.y), p.fl || 0);
       const seat = s.objects.filter(q => this.item(q).seat && this.slot(q) >= 0).map(q => ({ q, r: this.route(p, flood, q, false) })).filter(x => x.r).sort((x, y) => x.r.d - y.r.d)[0];
       this.begin(p, { action: a.then, obj: seat?.q.id, auto: c.auto, quality });
     }
   }
   // ---- thinking for themselves ----
   think(p) {
-    const { needs } = this.data.balance, flood = this.grid.flood(Math.round(p.x), Math.round(p.y)), night = this.s.min > 1290 || this.s.min < 360, opts = [];
+    const { needs } = this.data.balance, flood = this.grid.flood(Math.round(p.x), Math.round(p.y), p.fl || 0), night = this.s.min > 1290 || this.s.min < 360, opts = [];
     const score = (a, min) => { let v = 0; for (const n of needs) { const g = a.gain[n.id]; if (!g) continue; const lack = (100 - p.needs[n.id]) / 100; v += Math.sign(g) * lack * lack * n.weight * Math.min(Math.abs(g) * min, 100 - p.needs[n.id] + 4); } return v; };
     for (const o of this.s.objects) {
       const t = this.item(o); if (!t.actions.length || this.slot(o) < 0) continue;
@@ -2954,11 +3227,38 @@ export class Sim {
       if (c.lastX === undefined) { c.lastX = Math.round(p.x); c.lastY = Math.round(p.y); }
       let left = b.walk * (0.85 + (per.active ?? 5) * 0.035) * (this.data.actions[c.action]?.run ? 1.7 : 1) * (p.age === 'elder' ? b.elder?.walk ?? 1 : 1) * (bellyOf(this.data, p) === 2 ? b.baby.expecting.walk : 1) * dt;
       while (left > 0 && c.path.length) {
-        const [x, y] = c.path[0];
+        const [x, y, nfl = 0] = c.path[0], curFl = p.fl || 0;
+        if (nfl !== curFl) {
+          // Stair portal traversal: fixed 3-tile walk distance with smooth z interpolation
+          if (!p.stair) {
+            const st = this.stairsList().find(s => {
+              const sg = stairGeo(s.x, s.y, s.rot);
+              return (curFl === 0 && sg.entry[0] === Math.round(p.x) && sg.entry[1] === Math.round(p.y) && sg.landing[0] === x && sg.landing[1] === y)
+                || (curFl === 1 && sg.landing[0] === Math.round(p.x) && sg.landing[1] === Math.round(p.y) && sg.entry[0] === x && sg.entry[1] === y);
+            });
+            const sg = st ? stairGeo(st.x, st.y, st.rot) : null;
+            p.stair = { id: st?.id || 0, up: nfl > curFl, dist: 0, total: 3, from: [p.x, p.y], to: [x, y], foot: sg?.foot || [p.x, p.y], head: sg?.head || [x, y] };
+            p.dir = sg ? (nfl > curFl ? sg.climbDir : sg.downDir) : p.dir;
+            this.emit('stairStep', { pid: p.id, up: nfl > curFl, fl: nfl });
+          }
+          const need = p.stair.total - p.stair.dist;
+          if (need <= left) {
+            p.x = x; p.y = y; p.fl = nfl; p.stair = null;
+            c.lastX = x; c.lastY = y;
+            left -= need; c.path.shift();
+          } else {
+            p.stair.dist += left;
+            const prog = p.stair.dist / p.stair.total;
+            p.x = p.stair.from[0] + (p.stair.to[0] - p.stair.from[0]) * prog;
+            p.y = p.stair.from[1] + (p.stair.to[1] - p.stair.from[1]) * prog;
+            left = 0;
+          }
+          continue;
+        }
         const dx = x - p.x, dy = y - p.y, d = Math.abs(dx) + Math.abs(dy);
         if (d > 1e-6) p.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3;
         if (d <= left) {
-          const crossed = this.doorAtEdge(c.lastX, c.lastY, x, y);
+          const crossed = this.doorAtEdge(c.lastX, c.lastY, x, y, curFl);
           c.lastX = x; c.lastY = y;
           p.x = x; p.y = y; left -= d; c.path.shift();
           if (crossed?.kind === 'door') { c.doorWait = b.doors?.doorDelay ?? 3.5; break; }
@@ -3003,11 +3303,11 @@ export class Sim {
     if (c.lead) return; // the one who asked ends the scene
     if (a.until ? c.t >= a.min && p.needs[a.until] >= 98 : c.t >= a.min) this.finish(p);
   }
-  wander(p) { const f = this.grid.flood(Math.round(p.x), Math.round(p.y)), near = []; f.dist.forEach((d, k) => { if (d > 0 && d < 6) near.push(k); }); if (near.length) { const [x, y] = this.grid.xy(near[Math.floor(this.rand() * near.length)]); this.begin(p, { action: 'walk', x, y, auto: true }); } }
+  wander(p) { const f = this.grid.flood(Math.round(p.x), Math.round(p.y), p.fl || 0), near = []; f.dist.forEach((d, k) => { if (d > 0 && d < 6) near.push(k); }); if (near.length) { const [x, y, fl] = this.grid.xyf(near[Math.floor(this.rand() * near.length)]); this.begin(p, { action: 'walk', x, y, fl, auto: true }); } }
   comeHome(p) {
     const shift = p.shift;
     const gate = this.lotSpec().gate;
-    p.away = false; p.shift = 0; p.x = gate.x; p.y = gate.y; p.dir = 3; p.idle = 0; this.agesDue = true;
+    p.away = false; p.shift = 0; p.x = gate.x; p.y = gate.y; p.fl = 0; p.stair = null; p.dir = 3; p.idle = 0; this.agesDue = true;
     if (p.outfitSlot === 'party' || p.outfitSlot === 'work') this.wearSlot(p.id, 'everyday', true);
     if (p.age === 'child' && p.school) {
       const sc = this.data.balance.school || {}, mood = this.mood(p);

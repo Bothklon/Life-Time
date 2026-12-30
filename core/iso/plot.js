@@ -22,7 +22,26 @@ export function plotView(cols, rows, by = 0) {
     box: b => turnBox(b, cols, rows, q),
     rot: r => quarter(r + q), // furniture: 0 faces +y, 1 -x, 2 -y, 3 +x
     dir: d => quarter(d + q), // people: 0 walks +x, 1 +y, 2 -x, 3 -y
-    lot: l => (l && q ? { ...l, floors: keys(l.floors, cellKey), pool: (l.pool || []).map(cellKey), walls: (l.walls || []).map(edgeKey), openings: keys(l.openings, edgeKey), wallPaint: keys(l.wallPaint, edgeKey), wallExtPaint: keys(l.wallExtPaint, edgeKey) } : l),
+    lot: l => (l && q ? {
+      ...l,
+      floors: keys(l.floors, cellKey),
+      pool: (l.pool || []).map(cellKey),
+      walls: (l.walls || []).map(edgeKey),
+      openings: keys(l.openings, edgeKey),
+      wallPaint: keys(l.wallPaint, edgeKey),
+      wallExtPaint: keys(l.wallExtPaint, edgeKey),
+      ...(l.upper ? {
+        upper: {
+          ...l.upper,
+          floors: keys(l.upper.floors, cellKey),
+          walls: (l.upper.walls || []).map(edgeKey),
+          openings: keys(l.upper.openings, edgeKey),
+          wallPaint: keys(l.upper.wallPaint, edgeKey),
+          wallExtPaint: keys(l.upper.wallExtPaint, edgeKey),
+          railings: (l.upper.railings || []).map(edgeKey),
+        },
+      } : {}),
+    } : l),
     mask(m) { // one number per tile, row by row
       if (!m || !q) return m;
       const out = m.slice();

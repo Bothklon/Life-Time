@@ -80,28 +80,28 @@ export function stepYard(sim) { // once a day: a few leaves, now and then an old
 }
 
 // ---- moving about ----
-const flood = (sim, n) => sim.grid.flood(...cell(n));
+const flood = (sim, n) => sim.grid.flood(...cell(n), n.fl || 0);
 const go = (n, path, phase = 'walk') => { n.cur = { action: 'walk', phase, t: 0, path, auto: true }; };
 const act = (n, kind, min, extra = {}) => { n.cur = { action: n.role, phase: 'do', kind, t: 0, min, auto: true, ...extra }; };
 export function sendOut(sim, n) {
   n.leaving = true; n.targetId = null; n.targetPid = null; n.fight = false;
   const g = sim.lotSpec().gate;
-  if (n.role === 'ghost') { go(n, [[n.homeX ?? g.x, n.homeY ?? g.y]]); return; }
-  go(n, sim.grid.path(flood(sim, n), g.x, g.y));
+  if (n.role === 'ghost') { go(n, [[n.homeX ?? g.x, n.homeY ?? g.y, 0]]); return; }
+  go(n, sim.grid.path(flood(sim, n), g.x, g.y, 0));
 }
 /** nearest cell a caller can stand on next to (or, with far, anywhere near) a place */
-function spotBy(sim, f, x, y, anywhere = false) {
+function spotBy(sim, f, x, y, anywhere = false, fl = 0) {
   x = Math.round(x); y = Math.round(y);
-  const g = sim.grid, ok = (a, b) => g.inside(a, b) && f.dist[g.k(a, b)] >= 0 && !g.solid[g.k(a, b)];
-  const near = g.around(x, y).filter(([a, b]) => ok(a, b)).sort((a, b) => f.dist[g.k(...a)] - f.dist[g.k(...b)])[0];
-  if (near) return near; if (ok(x, y)) return [x, y];
+  const g = sim.grid, ok = (a, b, ff = fl) => g.inside(a, b, ff) && f.dist[g.k(a, b, ff)] >= 0 && !g.solid[g.k(a, b, ff)];
+  const near = g.around(x, y, fl).filter(([a, b]) => ok(a, b, fl)).sort((a, b) => f.dist[g.k(...a, fl)] - f.dist[g.k(...b, fl)])[0];
+  if (near) return [near[0], near[1], fl]; if (ok(x, y, fl)) return [x, y, fl];
   if (!anywhere) return null;
   let best = null;
-  for (let b = 0; b < g.rows; b++) for (let a = 0; a < g.cols; a++) if (ok(a, b)) { const d = Math.abs(a - x) + Math.abs(b - y); if (!best || d < best[2]) best = [a, b, d]; }
-  return best && [best[0], best[1]];
+  for (let b = 0; b < g.rows; b++) for (let a = 0; a < g.cols; a++) if (ok(a, b, fl)) { const d = Math.abs(a - x) + Math.abs(b - y); if (!best || d < best[2]) best = [a, b, d]; }
+  return best && [best[0], best[1], fl];
 }
 const face = (n, x, y) => { const dx = x - n.x, dy = y - n.y; if (dx || dy) n.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3; };
-function toPerson(sim, n, p) { const at = spotBy(sim, flood(sim, n), p.x, p.y, true); if (!at) return false; n.targetPid = p.id; go(n, sim.grid.path(flood(sim, n), at[0], at[1])); return true; }
+function toPerson(sim, n, p) { const f = flood(sim, n), at = spotBy(sim, f, p.x, p.y, true, p.fl || 0); if (!at) return false; n.targetPid = p.id; go(n, sim.grid.path(f, at[0], at[1], at[2])); return true; }
 const homeFolk = s => s.people.filter(p => !p.away);
 const inDo = p => p.cur?.phase === 'do' && p.cur.action === 'sleep';
 const asleep = p => inDo(p);
@@ -467,7 +467,15 @@ function done(sim, n) {
 function walk(sim, n, dt) {
   const c = n.cur; let left = sim.data.balance.walk * (RESCUE.includes(n.role) ? 1.5 : 1) * dt;
   while (left > 0 && c.path.length) {
-    const [x, y] = c.path[0], dx = x - n.x, dy = y - n.y, d = Math.hypot(dx, dy); if (d > 1e-6) face(n, x, y);
+    const [x, y, nfl = 0] = c.path[0], curFl = n.fl || 0;
+    if (nfl !== curFl) {
+      if (!n.stair) n.stair = { up: nfl > curFl, dist: 0, total: 3, from: [n.x, n.y], to: [x, y] };
+      const need = n.stair.total - n.stair.dist;
+      if (need <= left) { n.x = x; n.y = y; n.fl = nfl; n.stair = null; left -= need; c.path.shift(); }
+      else { n.stair.dist += left; const prog = n.stair.dist / n.stair.total; n.x = n.stair.from[0] + (n.stair.to[0] - n.stair.from[0]) * prog; n.y = n.stair.from[1] + (n.stair.to[1] - n.stair.from[1]) * prog; left = 0; }
+      continue;
+    }
+    const dx = x - n.x, dy = y - n.y, d = Math.hypot(dx, dy); if (d > 1e-6) face(n, x, y);
     if (d <= left) { n.x = x; n.y = y; left -= d; c.path.shift(); } else { n.x += dx / d * left; n.y += dy / d * left; left = 0; }
   }
 }

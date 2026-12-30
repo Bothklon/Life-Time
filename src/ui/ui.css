@@ -350,3 +350,40 @@ fieldset { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; } legend { fon
 .combo-card b { font-size: 14px; line-height: 1.4; }
 .combo-card small { font-size: 14px; line-height: 1.4; font-weight: 400; color: var(--teal); }
 .combo-card.poor small { color: var(--bad); }
+
+/* ---- 2nd Floor Controls & Badges (v0.8.32) ---- */
+#cam .fl-pill {
+  min-width: 56px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--navy, #31456a);
+  color: #fff3d1;
+  font-size: 14px;
+  font-weight: 700;
+  border: 2px solid #fff8ee;
+  box-shadow: 0 3px 0 rgba(22, 27, 51, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+#cam .fl-pill.is-up {
+  background: #2f7d4f;
+  color: #fff8ee;
+}
+#dock .chip .fl-tag {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  background: #31456a;
+  color: #fff3d1;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 8px;
+  border: 1.5px solid #fff8ee;
+  pointer-events: none;
+}

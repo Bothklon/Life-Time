@@ -17,6 +17,8 @@ test('plan: shows the real price and changes nothing until it is confirmed', () 
     paintFloor: () => [1, 1, data.home.roomStyles.floors.at(-1).id, true], paintWall: s => [...wall(s), data.home.roomStyles.walls[1].id, false],
     paintExterior: null, paintExteriorAll: () => [data.home.roomStyles.exterior.at(-1).id],
     digPool: s => { for (let y = 0; y < s.lotSpec().rows - 1; y++) for (let x = 0; x < s.lotSpec().cols; x++) if (planBuild(s, 'digPool', [x, y]).ok) return [x, y]; }, fillPool: null,
+    buildRailing: s => { s.paintFloor(2, 2, 'oak', false, 1); return ['h', 2, 2]; },
+    removeRailing: s => { s.paintFloor(2, 2, 'oak', false, 1); s.buildRailing('h', 2, 2); return ['h', 2, 2]; },
   };
   assert.deepEqual(Object.keys(cases).sort(), [...PLAN_ACTIONS].sort());
   let good = 0;

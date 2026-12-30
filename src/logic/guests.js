@@ -119,12 +119,13 @@ export function edgeSpawn(sim) {
   return edges.length ? { x: pick(sim, edges), y: rows - 1 } : { ...gate };
 }
 export function walkTo(sim, g, x, y, extra = {}) {
-  const f = sim.grid.flood(...cell(g)); if (f.dist[sim.grid.k(x, y)] < 0) return false;
-  g.cur = { action: 'walk', phase: 'walk', t: 0, auto: true, path: sim.grid.path(f, x, y), face: g.dir, ...extra }; g.on = null; return true;
+  const fl = extra.fl === 1 ? 1 : 0;
+  const f = sim.grid.flood(...cell(g), g.fl || 0); if (f.dist[sim.grid.k(x, y, fl)] < 0) return false;
+  g.cur = { action: 'walk', phase: 'walk', t: 0, auto: true, path: sim.grid.path(f, x, y, fl), face: g.dir, ...extra }; g.on = null; return true;
 }
 function goInside(sim, g) {
-  const { rows } = sim.lotSpec(), f = sim.grid.flood(...cell(g)), spots = [];
-  f.dist.forEach((d, k) => { if (d >= 0 && d < 28) { const [x, y] = sim.grid.xy(k); if (sim.indoor(x, y) && y < rows - 1) spots.push([x, y, d]); } });
+  const { rows } = sim.lotSpec(), f = sim.grid.flood(...cell(g), g.fl || 0), spots = [];
+  f.dist.forEach((d, k) => { if (d >= 0 && d < 28) { const [x, y, fl] = sim.grid.xyf(k); if (fl === 0 && sim.indoor(x, y, 0) && y < rows - 1) spots.push([x, y, d]); } });
   spots.sort((a, b) => a[2] - b[2]);
   if (spots.length) { const [x, y] = pick(sim, spots.slice(0, 12)); walkTo(sim, g, x, y); }
 }
@@ -424,7 +425,15 @@ export function move(sim, g, dt) {
   const c = g.cur, slow = g.mode === 'walk' && !g.leaving ? cfg(sim).strollPace : g.why === 'storm' ? 1.5 : 1;
   let left = sim.data.balance.walk * (0.85 + (g.personality?.active ?? 5) * 0.035) * slow * dt;
   while (left > 0 && c.path.length) {
-    const [x, y] = c.path[0], dx = x - g.x, dy = y - g.y, d = Math.abs(dx) + Math.abs(dy);
+    const [x, y, nfl = 0] = c.path[0], curFl = g.fl || 0;
+    if (nfl !== curFl) {
+      if (!g.stair) g.stair = { up: nfl > curFl, dist: 0, total: 3, from: [g.x, g.y], to: [x, y] };
+      const need = g.stair.total - g.stair.dist;
+      if (need <= left) { g.x = x; g.y = y; g.fl = nfl; g.stair = null; left -= need; c.path.shift(); }
+      else { g.stair.dist += left; const prog = g.stair.dist / g.stair.total; g.x = g.stair.from[0] + (g.stair.to[0] - g.stair.from[0]) * prog; g.y = g.stair.from[1] + (g.stair.to[1] - g.stair.from[1]) * prog; left = 0; }
+      continue;
+    }
+    const dx = x - g.x, dy = y - g.y, d = Math.abs(dx) + Math.abs(dy);
     if (d > 1e-6) g.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3;
     if (d <= left) { g.x = x; g.y = y; left -= d; c.path.shift(); } else { g.x += Math.sign(dx) * Math.min(Math.abs(dx), left); g.y += Math.sign(dy) * Math.min(Math.abs(dy), left); left = 0; }
   }

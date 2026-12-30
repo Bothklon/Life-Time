@@ -208,15 +208,15 @@ function studied(sim, p) {
 // ---- two guests, one thing to do ----
 const free = g => !g.leaving && g.fade >= 1 && !g.inPool && g.called === undefined && !g.row && (!g.cur || (g.cur.mate === undefined && !BUSY.has(g.cur.action)));
 const idler = (sim, p) => !p.away && !p.inCrisis && p.auto !== false && !p.inPool && !p.queue.length && (!p.cur || (p.cur.auto && p.cur.mate === undefined && !BUSY.has(p.cur.action))) && sim.data.balance.needs.every(n => p.needs[n.id] > 25);
-const reach = (sim, a, b, max) => { const d = sim.grid.flood(...cell(a)).dist[sim.grid.k(...cell(b))]; return d >= 0 && d <= max && sim.indoor(...cell(a)) === sim.indoor(...cell(b)); };
+const reach = (sim, a, b, max) => { const d = sim.grid.flood(...cell(a), a.fl || 0).dist[sim.grid.k(...cell(b), b.fl || 0)]; return d >= 0 && d <= max && (a.fl || 0) === (b.fl || 0) && sim.indoor(...cell(a), a.fl || 0) === sim.indoor(...cell(b), b.fl || 0); };
 // a walks up to b, then both do `action` for `min` minutes.
 export function startDuo(sim, a, b, action, min) {
-  const [bx, by] = cell(b), f = sim.grid.flood(...cell(a)), DX = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-  const to = sim.grid.around(bx, by).filter(([x, y]) => f.dist[sim.grid.k(x, y)] >= 0 && !sim.grid.solid[sim.grid.k(x, y)]).sort((p, q) => f.dist[sim.grid.k(...p)] - f.dist[sim.grid.k(...q)])[0]; if (!to) return false;
+  const [bx, by] = cell(b), bfl = b.fl || 0, f = sim.grid.flood(...cell(a), a.fl || 0), DX = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const to = sim.grid.around(bx, by, bfl).filter(([x, y]) => f.dist[sim.grid.k(x, y, bfl)] >= 0 && !sim.grid.solid[sim.grid.k(x, y, bfl)]).sort((p, q) => f.dist[sim.grid.k(...p, bfl)] - f.dist[sim.grid.k(...q, bfl)])[0]; if (!to) return false;
   if (typeof b.id === 'string') { b.cur = null; b.on = null; } else sim.stop(b);
   a.x = cell(a)[0]; a.y = cell(a)[1]; a.on = null; b.x = bx; b.y = by; b.idle = 0;
   b.cur = { action, phase: 'wait', t: 0, auto: true, mate: a.id, lead: true, duo: true };
-  a.cur = { action, phase: 'walk', t: 0, auto: true, mate: b.id, duo: true, host: true, min, path: sim.grid.path(f, ...to), face: DX.findIndex(d => d[0] === bx - to[0] && d[1] === by - to[1]) };
+  a.cur = { action, phase: 'walk', t: 0, auto: true, mate: b.id, duo: true, host: true, min, path: sim.grid.path(f, to[0], to[1], bfl), face: DX.findIndex(d => d[0] === bx - to[0] && d[1] === by - to[1]) };
   a.duoAt = b.duoAt = now(sim.s) + cfg(sim).duoEvery; return true;
 }
 export function breakDuo(sim, g) {

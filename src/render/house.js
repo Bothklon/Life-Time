@@ -4,7 +4,7 @@ import { iso } from '../../core/iso/project.js';
 import { facePaper, onPlane, U } from './kit.js';
 import { GOAL_PAPER } from './goal-art.js';
 
-export const WALL = 2.05, LOW = .42, T = .07, DEEP = .12;
+export const WALL = 2.05, LOW = .42, T = .07, DEEP = .12, FLOOR2_Z = 2.19;
 const flat = { depth: 0, rim: .5 };
 const PAPER = {
   stars: (g, W, H, c) => { const r = rng(4); for (let y = 8; y < H; y += 13) for (let x = 7 + (y % 26 ? 0 : 7); x < W; x += 15) dot(g, x + r() * 2, y + r() * 2, 1.5, mix(c, '#fff8ee', .55), .9); },
@@ -185,6 +185,81 @@ export function bakeFloors(home, lot) {
       });
     }
   });
+}
+
+// Upper-floor cardstock slab baked into a single transparent overlay texture at z = FLOOR2_Z.
+export function bakeUpperFloors(home, upperLot) {
+  const f = islandFrame(home), floors = upperLot?.floors || {}, wallSet = new Set(upperLot?.walls || []);
+  const fMap = Object.fromEntries((home.roomStyles?.floors || []).map(st => [st.id, st]));
+  const SLAB = 0.14;
+  return bakeCanvas(f.w, f.h, g => {
+    g.translate(-f.x, -f.y);
+    // Soft cast shadow band below the 2F cardstock slab + crisp 0.14-unit side thickness on camera-facing edges
+    for (const k of Object.keys(floors)) {
+      const m = /^(\d+),(\d+)$/.exec(k); if (!m) continue;
+      const x = +m[1], y = +m[2];
+      if (!floors[`${x},${y + 1}`]) {
+        cut(g, cutPoly([iso(x, y + 1, 0), iso(x + 1, y + 1, 0), iso(x + 1, y + 1, -SLAB), iso(x, y + 1, -SLAB)], x + y * 5 + 3, .25, 10), '#c6b496', { depth: 1.8, rim: .5 });
+      }
+      if (!floors[`${x + 1},${y}`]) {
+        cut(g, cutPoly([iso(x + 1, y, 0), iso(x + 1, y + 1, 0), iso(x + 1, y + 1, -SLAB), iso(x + 1, y, -SLAB)], x * 3 + y + 7, .25, 10), '#b29f81', { depth: 1.8, rim: .4 });
+      }
+    }
+    for (const [k, fid] of Object.entries(floors)) {
+      const m = /^(\d+),(\d+)$/.exec(k); if (!m) continue;
+      const x = +m[1], y = +m[2], P = fMap[fid]; if (!P) continue;
+      facePaper(g, [iso(x, y), iso(x + 1, y), iso(x + 1, y + 1), iso(x, y + 1)], P.floorColor, x + y * 7 + 2, { rim: 0 });
+      const across = home.turned && P.floor === 'plank';
+      onPlane(g, iso(x, y), across ? iso(x, y + 1) : iso(x + 1, y), across ? iso(x + 1, y) : iso(x, y + 1), 1, 1, (q, A, B) => {
+        if (P.floor === 'plank') {
+          const s = rng(x * 13 + y * 7 + 3);
+          for (let j = 0; j * 10 < B; j++) {
+            q.globalAlpha = .1 + s() * .14; q.fillStyle = s() > .5 ? '#fff1d8' : '#4a2b3a'; q.fillRect(0, j * 10, A, 9.5); q.globalAlpha = 1;
+            line(q, `M0 ${j * 10}H${A}`, '#5a3540', .85, .38);
+            line(q, `M0 ${j * 10 + 1.1}H${A}`, '#fff8ee', .55, .3);
+          }
+        } else {
+          for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+            q.globalAlpha = .24; q.fillStyle = (i + j) % 2 ? '#fff8ee' : mix(P.floorColor, '#2a2142', .32);
+            q.fillRect(i * (A / 2) + .6, j * (B / 2) + .6, A / 2 - 1.2, B / 2 - 1.2); q.globalAlpha = 1;
+          }
+        }
+      });
+      onPlane(g, iso(x, y), iso(x + 1, y), iso(x, y + 1), 1, 1, (q, A, B) => {
+        if (wallSet.has(`h:${x},${y}`)) { const gr = q.createLinearGradient(0, 0, 0, 12); gr.addColorStop(0, 'rgba(22,27,51,.32)'); gr.addColorStop(1, 'rgba(22,27,51,0)'); q.fillStyle = gr; q.fillRect(0, 0, A, 12); }
+        if (wallSet.has(`v:${x},${y}`)) { const gr = q.createLinearGradient(0, 0, 12, 0); gr.addColorStop(0, 'rgba(22,27,51,.28)'); gr.addColorStop(1, 'rgba(22,27,51,0)'); q.fillStyle = gr; q.fillRect(0, 0, 12, B); }
+        // Crisp warm cream paper-cut rim on exposed slab edges
+        if (!floors[`${x},${y + 1}`]) line(q, `M0 ${B - 1.2}H${A}`, '#fff8ee', 1.5, .85);
+        if (!floors[`${x + 1},${y}`]) line(q, `M${A - 1.2} 0V${B}`, '#fff8ee', 1.5, .85);
+      });
+    }
+  });
+}
+
+// Modular 2F balcony railings (height 0.58)
+export function railingPieces(upperLot) {
+  const rails = upperLot?.railings || [], out = [];
+  for (const k of rails) {
+    const m = /^([hv]):(\d+),(\d+)$/.exec(k); if (!m) continue;
+    const dir = m[1], x = +m[2], y = +m[3], h = dir === 'h', H = 0.58;
+    const box = h ? [x, y - .05, 0, x + 1, y + .05, H] : [x - .05, y, 0, x + .05, y + 1, H];
+    const w = box[3] - box[0], dep = box[4] - box[1];
+    const parts = h ? [
+      { b: [0, 0, 0, .09, dep, H], c: '#8d5a3b', top0: '#f6ead0' },
+      { b: [.91, 0, 0, 1, dep, H], c: '#8d5a3b', top0: '#f6ead0' },
+      { b: [.33, .02, 0, .39, dep - .02, H - .06], c: '#c49264' },
+      { b: [.61, .02, 0, .67, dep - .02, H - .06], c: '#c49264' },
+      { b: [0, 0, H - .08, 1, dep, H], c: '#a8714c', top0: '#f6ead0' },
+    ] : [
+      { b: [0, 0, 0, w, .09, H], c: '#8d5a3b', top0: '#f6ead0' },
+      { b: [0, .91, 0, w, 1, H], c: '#8d5a3b', top0: '#f6ead0' },
+      { b: [.02, .33, 0, w - .02, .39, H - .06], c: '#c49264' },
+      { b: [.02, .61, 0, w - .02, .67, H - .06], c: '#c49264' },
+      { b: [0, 0, H - .08, w, 1, H], c: '#a8714c', top0: '#f6ead0' },
+    ];
+    out.push({ key: k, texKey: `rail|${dir}`, box, model: { w, d: dep, pad: 6, shade: .32, parts } });
+  }
+  return out;
 }
 
 // Modular 1-tile edge-based wall pieces supporting 'down' | 'cutaway' | 'up' modes, wallpaper, windows, doors & archways.

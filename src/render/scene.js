@@ -64,8 +64,16 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const root = stage.app.stage;
   const cam = new Container({ isRenderGroup: true }), front = new Container({ isRenderGroup: true });
   root.addChild(cam, front);
-  const lit = new Container(), island = new Container(), rugs = new Container(), darkOverlay = new Graphics(), marks = new Container(), sorted = new Container(), glow = new Container(), notes = new Container(), fx = new Container();
-  const overlay = new Graphics(); overlay.eventMode = 'none'; lit.addChild(island, rugs, darkOverlay, marks, sorted, overlay); const town = new Container(), lawn = new Sprite(Texture.WHITE), ground = new Sprite(Texture.EMPTY), windows = new Graphics(); town.addChild(lawn, ground);
+  const Z2 = H.FLOOR2_Z, Z2_PX = Z2 * 40;
+  const lit = new Container(), lowerWrap = new Container(), island = new Container(), rugs = new Container(), darkOverlay = new Graphics(), marks = new Container(), sorted = new Container(), glow = new Container(), glow1 = new Container(), glow2 = new Container(), notes = new Container(), fx = new Container();
+  const overlay = new Graphics(); overlay.eventMode = 'none';
+  lowerWrap.addChild(island, rugs, darkOverlay, marks, sorted, overlay);
+  const upperWrap = new Container(), floor2Wrap = new Container(), rugs2 = new Container(), darkOverlay2 = new Graphics(), ghost1F = new Graphics(), marks2 = new Container(), sorted2 = new Container(), overlay2 = new Graphics();
+  overlay2.eventMode = 'none'; upperWrap.y = -Z2_PX; upperWrap.visible = false;
+  upperWrap.addChild(floor2Wrap, rugs2, darkOverlay2, ghost1F, marks2, sorted2, overlay2);
+  lit.addChild(lowerWrap, upperWrap);
+  glow2.y = -Z2_PX; glow2.visible = false; glow.addChild(glow1, glow2);
+  const town = new Container(), lawn = new Sprite(Texture.WHITE), ground = new Sprite(Texture.EMPTY), windows = new Graphics(); town.addChild(lawn, ground);
   cam.addChild(town, windows, lit, glow, notes, fx);
   const stickers = createStickers(fx, { reduced }), puffs = createPuffs(fx, { reduced, stopMotion }), ambient = createAmbientFx(fx, { max: 56, reduced, stopMotion });
   const view = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1, pads: { top: 110, bottom: 150 }, w: 0, h: 0 };
@@ -74,7 +82,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const objs = new Map(), actors = new Map(), glows = new Map(), vehs = new Map(), streetLamps = new Map();
   let mb = null, trash = null, fxClock = 0, fxTick = 0;
   const traffic = createTraffic(spec);
-  let clock = 0, beat = -1, vehClock = 0, selected = 0, ghost = null, order = '', hidden = 0, building = false, alive = true, wallMode = 'cutaway', roomGlow = null;
+  let clock = 0, beat = -1, vehClock = 0, selected = 0, ghost = null, order = '', order2 = '', hidden = 0, building = false, alive = true, wallMode = 'cutaway', viewFloor = 0, roomGlow = null;
 
   // ---- fixed lot base (themed & sized per lot) + dynamic floors & modular walls ----
   const asSeen = () => ({ ...home, cols: V.cols, rows: V.rows, gate: spec.gate, turned: V.q % 2 === 1 }); // the plot as wide and deep as it looks from here
@@ -84,12 +92,36 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const lotBase = tex.sprite(...makeBase()); island.addChild(lotBase);
   const floorSig = () => `${V.q}|${spec.cols}x${spec.rows}#${Object.entries(sim.s.lot?.floors || {}).sort().map(e => e.join(':')).join('|')}#${(sim.s.lot?.walls || []).length}#${(sim.s.lot?.pool || []).slice().sort().join(',')}`;
   const wallSig = () => `${V.q}|${spec.cols}x${spec.rows}|${wallMode}|${(sim.s.lot?.walls || []).join(',')}|${Object.entries(sim.s.lot?.openings || {}).sort().map(e => e.join(':')).join(',')}|${Object.entries(sim.s.lot?.wallPaint || {}).sort().map(e => e.join(':')).join(',')}|${Object.entries(sim.s.lot?.wallExtPaint || {}).sort().map(e => e.join(':')).join(',')}`;
-  let fKey = floorSig(), wKey = '';
+  const upperFloorSig = () => { const u = sim.s.lot?.upper; return !u || !Object.keys(u.floors || {}).length ? '' : `${V.q}|${spec.cols}x${spec.rows}#${Object.entries(u.floors).sort().map(e => e.join(':')).join('|')}#${(u.walls || []).length}`; };
+  const upperWallSig = () => { const u = sim.s.lot?.upper; return !u || (!(u.walls || []).length && !(u.railings || []).length) ? '' : `${V.q}|${spec.cols}x${spec.rows}|${wallMode}|${(u.walls || []).join(',')}|${(u.railings || []).join(',')}|${Object.entries(u.openings || {}).sort().map(e => e.join(':')).join(',')}|${Object.entries(u.wallPaint || {}).sort().map(e => e.join(':')).join(',')}|${Object.entries(u.wallExtPaint || {}).sort().map(e => e.join(':')).join(',')}`; };
+  let fKey = floorSig(), wKey = '', f2Key = '', w2Key = '';
   const makeFloors = () => { const h = asSeen(), l = V.lot(sim.s.lot); return [`floors|${fKey}`, () => H.bakeFloors(h, l)]; };
   const floorSp = tex.sprite(...makeFloors()); island.addChild(floorSp);
-  const putIsland = () => { const f = H.islandFrame(V); for (const sp of [lotBase, floorSp]) sp.position.set(f.x, f.y); };
+  let floor2Sp = null;
+  const putIsland = () => { const f = H.islandFrame(V); for (const sp of [lotBase, floorSp, floor2Sp]) if (sp) sp.position.set(f.x, f.y); };
   putIsland();
-  let walls = [];
+  let walls = [], walls2 = [];
+  function drawGhost1F() {
+    ghost1F.clear();
+    if (!building || viewFloor !== 1) return;
+    for (const k of sim.s.lot?.walls || []) {
+      const m = /^([hv]):(\d+),(\d+)$/.exec(k); if (!m) continue;
+      const dir = m[1], x = +m[2], y = +m[3];
+      const p1 = V.iso(x, y), p2 = dir === 'h' ? V.iso(x + 1, y) : V.iso(x, y + 1);
+      ghost1F.moveTo(...p1).lineTo(...p2);
+    }
+    ghost1F.stroke({ width: 2, color: 0xfff8ee, alpha: .38 });
+  }
+  function applyFloorVis() {
+    const up = viewFloor === 1;
+    upperWrap.visible = up;
+    glow2.visible = up;
+    lowerWrap.alpha = up ? 0.88 : 1;
+    lowerWrap.tint = up ? 0xc8cce0 : 0xffffff;
+    grid.visible = building && !up;
+    grid2.visible = building && up;
+    drawGhost1F();
+  }
   function applyLotGeometry(forceReset = false) {
     spec = sim.lotSpec();
     curLotSig = lotSigOf(spec);
@@ -132,15 +164,51 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
         return { node: sp, box: w.box };
       });
       order = '';
+      drawGhost1F();
+    }
+    const f2k = upperFloorSig();
+    if (f2k !== f2Key) {
+      f2Key = f2k;
+      if (!f2k) { if (floor2Sp) { floor2Sp.destroy(); floor2Sp = null; } }
+      else {
+        const h = asSeen(), u = V.lot(sim.s.lot)?.upper;
+        if (!floor2Sp) { floor2Sp = tex.sprite(`floors2|${f2k}`, () => H.bakeUpperFloors(h, u)); floor2Wrap.addChild(floor2Sp); putIsland(); }
+        else tex.show(floor2Sp, `floors2|${f2k}`, () => H.bakeUpperFloors(h, u));
+      }
+    }
+    const w2k = upperWallSig();
+    if (w2k !== w2Key) {
+      w2Key = w2k;
+      for (const w of walls2) w.node.destroy();
+      if (!w2k) { walls2 = []; order2 = ''; }
+      else {
+        const u = V.lot(sim.s.lot)?.upper;
+        const pieces = [...H.wallPieces(asSeen(), u, wallMode, V.mask(sim.indoorMask2)), ...H.railingPieces(u)];
+        walls2 = pieces.map(w => {
+          const q = frame(w.model, 0), sp = tex.sprite(w.texKey, () => bakeModel(w.model, 0, 3), q.ax, q.ay);
+          sp.position.set(...iso(w.box[0], w.box[1]));
+          sorted2.addChild(sp);
+          return { node: sp, box: w.box };
+        });
+        order2 = '';
+      }
     }
   }
   function syncDoors() {}
-  syncSurfaces();
   const ring = tex.sprite('ring', () => bakeCanvas(56, 34, g => { g.translate(28, 16); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; cut(g, oval(Math.cos(a) * 21, Math.sin(a) * 10.5, 4.6, 2.8, a), '#f6c95f', { depth: 1.4, rim: 1 }); } }), .5, .47); marks.addChild(ring);
   const tiles = new Graphics(), grid = new Graphics(), routeFlash = new Graphics(); marks.addChild(grid, tiles, routeFlash);
+  const tiles2 = new Graphics(), grid2 = new Graphics(), routeFlash2 = new Graphics(); marks2.addChild(grid2, tiles2, routeFlash2);
   let flashT = 0;
-  function drawGrid() { grid.clear(); for (let x = 0; x <= V.cols; x++) grid.moveTo(...iso(x, 0)).lineTo(...iso(x, V.rows)); for (let y = 0; y <= V.rows; y++) grid.moveTo(...iso(0, y)).lineTo(...iso(V.cols, y)); grid.stroke({ width: 1, color: 0xfff8ee, alpha: .5 }); }
-  drawGrid(); grid.visible = false;
+  function drawGrid() {
+    for (const gr of [grid, grid2]) {
+      gr.clear();
+      for (let x = 0; x <= V.cols; x++) gr.moveTo(...iso(x, 0)).lineTo(...iso(x, V.rows));
+      for (let y = 0; y <= V.rows; y++) gr.moveTo(...iso(0, y)).lineTo(...iso(V.cols, y));
+      gr.stroke({ width: 1, color: 0xfff8ee, alpha: .5 });
+    }
+  }
+  drawGrid(); grid.visible = false; grid2.visible = false;
+  syncSurfaces();
   // ---- town around the house, box frame in front ----
   let frameSp = null, half = 0;
   lawn.position.set(-4000, -4000); lawn.setSize(8000, 8000);
@@ -201,18 +269,21 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   function syncObjects() {
     const seen = new Set();
     for (const o of sim.s.objects) {
-      seen.add(o.id); let e = objs.get(o.id); const st = stateOf(o), rot = V.rot(o.rot), key = keyOf(o.type, rot, st);
-      if (!e) { e = { sp: tex.sprite(key, () => bakeModel(safeModel(o.type, st), rot, o.type.length * 5 + o.type.charCodeAt(0))), bad: null }; objs.set(o.id, e); (data.catalog.items[o.type].flat ? rugs : sorted).addChild(e.sp); }
+      seen.add(o.id); let e = objs.get(o.id); const st = stateOf(o), rot = V.rot(o.rot), key = keyOf(o.type, rot, st), ofl = o.fl === 1 ? 1 : 0;
+      const flat = Boolean(data.catalog.items[o.type].flat);
+      const wantParent = ofl === 1 ? (flat ? rugs2 : sorted2) : (flat ? rugs : sorted);
+      if (!e) { e = { sp: tex.sprite(key, () => bakeModel(safeModel(o.type, st), rot, o.type.length * 5 + o.type.charCodeAt(0))), bad: null }; objs.set(o.id, e); wantParent.addChild(e.sp); }
+      else if (e.sp.parent !== wantParent) { wantParent.addChild(e.sp); order = ''; order2 = ''; }
       if (e.key !== key) { e.key = key; dress(e.sp, o.type, rot, st); }
       e.box = boxOf(o); e.o = o; seatIn(e.sp, o); e.sp.visible = o.id !== hidden;
       e.sp.tint = o.broken ? 0xd9b8b0 : 0xffffff;
       if (o.broken && !e.bad) e.bad = brokenBadge();
       else if (!o.broken && e.bad) { e.bad.destroy({ children: true }); e.bad = null; }
-      if (e.bad) { e.bad.visible = o.id !== hidden; e.bad.position.set(e.sp.x, e.sp.y - 34); }
-      if (data.catalog.items[o.type].light && !glows.has(o.id)) { const g = new Sprite(lamp); g.anchor.set(.5); g.blendMode = 'add'; g.scale.set(1.7); glow.addChild(g); glows.set(o.id, g); }
-      const g = glows.get(o.id); if (g) g.position.set(e.sp.x, e.sp.y - 38);
+      if (e.bad) { e.bad.visible = o.id !== hidden && (ofl === 0 || viewFloor === 1); e.bad.position.set(e.sp.x, e.sp.y - 34 - (ofl === 1 ? Z2_PX : 0)); }
+      if (data.catalog.items[o.type].light && !glows.has(o.id)) { const g = new Sprite(lamp); g.anchor.set(.5); g.blendMode = 'add'; g.scale.set(1.7); (ofl === 1 ? glow2 : glow1).addChild(g); glows.set(o.id, g); }
+      const g = glows.get(o.id); if (g) { const wantGlow = ofl === 1 ? glow2 : glow1; if (g.parent !== wantGlow) wantGlow.addChild(g); g.position.set(e.sp.x, e.sp.y - 38); }
       if (o.type === 'firefly_lantern' && !fireflies.has(o.id)) {
-        const list = Array.from({ length: FIREFLIES }, () => { const sp = new Sprite(fireflyTex); sp.anchor.set(.5); sp.blendMode = 'add'; glow.addChild(sp); return sp; });
+        const list = Array.from({ length: FIREFLIES }, () => { const sp = new Sprite(fireflyTex); sp.anchor.set(.5); sp.blendMode = 'add'; glow1.addChild(sp); return sp; });
         fireflies.set(o.id, list);
       }
     }
@@ -433,21 +504,31 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
         const m = /^(\d+),(\d+)$/.exec(pk);
         if (m) { gx = +m[1] + .5; gy = +m[2] + .5; }
       }
+      let targetZ = s ? s.z : 0, afl = p.fl === 1 ? 1 : 0;
+      if (p.stair) {
+        const prog = Math.max(0, Math.min(1, p.stair.dist / (p.stair.total || 3)));
+        const sz = p.stair.up ? prog * Z2 : (1 - prog) * Z2;
+        afl = sz >= Z2 * .5 ? 1 : 0;
+        targetZ = afl === 1 ? sz - Z2 : sz;
+      }
+      const wantSorted = afl === 1 ? sorted2 : sorted;
+      if (a.rig.node.parent !== wantSorted) { wantSorted.addChild(a.rig.node); order = ''; order2 = ''; }
       if (!steppedMove || tick) {
         const effDt = steppedMove ? (1 / 12) : dt;
         const walkRate = !steppedMove && !reduced() ? 24 : 14;
-        const k = p.cur?.phase === 'walk' ? 1 - Math.exp(-effDt * walkRate) : 1 - Math.exp(-effDt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5;
-        a.x += (gx - a.x) * (far ? 1 : k); a.y += (gy - a.y) * (far ? 1 : k); a.z = (a.z || 0) + ((s ? s.z : 0) - (a.z || 0)) * k;
+        const k = p.cur?.phase === 'walk' ? 1 - Math.exp(-effDt * walkRate) : 1 - Math.exp(-effDt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5 || a.fl !== afl;
+        a.x += (gx - a.x) * (far ? 1 : k); a.y += (gy - a.y) * (far ? 1 : k); a.z = far ? targetZ : (a.z || 0) + (targetZ - (a.z || 0)) * k;
       }
-      a.s = s; a.gone = p.away; a.rig.node.visible = !p.away && !lying; a.lying = lying;
+      a.fl = afl; a.s = s; a.gone = p.away; a.rig.node.visible = !p.away && !lying; a.lying = lying;
       const [sx, sy] = V.iso(a.x, a.y, a.z), sit = s && !s.o.type.startsWith('shower'), isGhost = p.role === 'ghost'; a.rig.node.tint = isGhost ? GHOST_TINT[p.cause] ?? 0xffffff : 0xffffff;
       const poolBob = p.inPool ? 14 + Math.sin(t * 3 + a.seed) * 1.6 : 0;
       const { bodyScale, headScale } = proportionOf(renderLook);
-      a.rig.node.position.set(sx, sy + (sit ? 9 : isGhost ? -6 : poolBob)); a.rig.node.scale.set(bodyScale); a.rig.node.alpha = isGhost ? .76 : Math.max(0, Math.min(1, p.fade ?? 1)); a.shade.visible = !s && !isGhost && !p.inPool;
-      a.px = sx; a.py = sy;
+      a.rig.node.position.set(sx, sy + (sit ? 9 : isGhost ? -6 : poolBob)); a.rig.node.scale.set(bodyScale); a.rig.node.alpha = isGhost ? .76 : Math.max(0, Math.min(1, p.fade ?? 1)); a.shade.visible = !s && !isGhost && !p.inPool && !p.stair;
+      const zShift = afl === 1 ? Z2_PX : 0;
+      a.px = sx; a.py = sy - zShift;
       if (lying) { // measured from the head on the pillow, as if the feet were below it, so flower, bubble and Zzz sit as they do on a standing doll
         const o = sim.obj(p.on.obj), t = data.catalog.items[o.type], [lx, ly, lz] = bedHead(o.type, p.on.slot), [hx, hy] = turn(lx, ly, t.w, t.d, o.rot), [w, d] = sim.size(o);
-        const [cx, cy] = V.iso(o.x + w / 2, o.y + d / 2, .3); [a.px, a.py] = V.iso(o.x + hx, o.y + hy, lz); a.py += LIE; const [mx, my] = turn(t.w - lx, ly, t.w, t.d, o.rot), mate = t.w > 1 ? V.iso(o.x + mx, o.y + my, lz)[0] : cx; a.zSide = a.px < mate ? -1 : 1; /* Zzz drifts away from the other pillow */ a.bodyX = cx; a.bodyY = cy;
+        const [cx, cy] = V.iso(o.x + w / 2, o.y + d / 2, .3); [a.px, a.py] = V.iso(o.x + hx, o.y + hy, lz); a.py += LIE - zShift; const [mx, my] = turn(t.w - lx, ly, t.w, t.d, o.rot), mate = t.w > 1 ? V.iso(o.x + mx, o.y + my, lz)[0] : cx; a.zSide = a.px < mate ? -1 : 1; /* Zzz drifts away from the other pillow */ a.bodyX = cx; a.bodyY = cy - zShift;
       }
       const npcIcon = p.role ? (p.cur?.phase === 'stuck' ? 'routeBlocked' : NPC_ICON[p.role]) : p.mode === 'wagon' && !p.leaving ? (p.basket ? 'basket' : p.ready ? 'bell' : '') : '';
       const crit = !p.role && !p.away && !p.mode ? sim.criticalNeed?.(p) : null;
@@ -455,7 +536,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       const iconCol = p.poolTrapped || (crit && !act) ? '#a42c22' : '#7a3f34';
       const iconKey = baseIcon ? `${baseIcon}|${iconCol}` : '';
       const hasCue = cues.has(p.id);
-      a.bub.visible = Boolean(baseIcon) && !p.away && !hasCue;
+      a.bub.visible = Boolean(baseIcon) && !p.away && !hasCue && (afl === 0 || viewFloor === 1);
       if (a.bub.visible) { const q = bubbleSpot(a, p.id, p.age === 'child' && !lying ? 48 : 66); a.bub.position.set(q.x, q.y); a.bub.rotation = q.tilt; }
       if (baseIcon && iconKey !== a.icon) { const n = iconTex(baseIcon, iconCol); n.y = -23; n.scale.set(.8); a.ic.destroy(); a.bub.addChild(a.ic = n); a.icon = iconKey; }
       a.ic.rotation = -a.bub.rotation;
@@ -535,33 +616,46 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       vehs.delete(id); order = '';
     }
   }
-  function sortAll() {
-    const list = [...walls];
-    for (const e of objs.values()) if (e.sp.parent === sorted) list.push({ node: e.sp, box: e.box, id: e.o.id, rot: V.rot(e.o.rot) });
-    if (mb?.box) list.push({ node: mb.sp, box: mb.box });
-    if (trash?.box) list.push({ node: trash.sp, box: trash.box });
-    for (const e of streetLamps.values()) if (e.box) list.push({ node: e.sp, box: e.box });
-    for (const e of vehs.values()) if (e.box) list.push({ node: e.sp, box: e.box });
-    if (ghost && ghost.sp.parent === sorted) list.push({ node: ghost.sp, box: boxOf(ghost, .1) });
+  function sortLayer(container, wallList, fl, prevOrder) {
+    const list = [...wallList];
+    for (const e of objs.values()) if (e.sp.parent === container) list.push({ node: e.sp, box: e.box, id: e.o.id, rot: V.rot(e.o.rot) });
+    if (fl === 0) {
+      if (mb?.box) list.push({ node: mb.sp, box: mb.box });
+      if (trash?.box) list.push({ node: trash.sp, box: trash.box });
+      for (const e of streetLamps.values()) if (e.box) list.push({ node: e.sp, box: e.box });
+      for (const e of vehs.values()) if (e.box) list.push({ node: e.sp, box: e.box });
+    }
+    if (ghost && ghost.sp.parent === container) list.push({ node: ghost.sp, box: boxOf(ghost, .1) });
     const riders = [];
-    for (const a of actors.values()) if (a.s) riders.push(a); else { const [x, y] = V.to(a.x, a.y); list.push({ node: a.rig.node, box: [x - .2, y - .2, 0, x + .2, y + .2, 1.4] }); }
+    for (const a of actors.values()) if (a.rig.node.parent === container) {
+      if (a.s) riders.push(a); else { const [x, y] = V.to(a.x, a.y); list.push({ node: a.rig.node, box: [x - .2, y - .2, 0, x + .2, y + .2, 1.4] }); }
+    }
     const nodes = [];
     for (const i of isoOrder(list.map(l => l.box))) { const l = list[i], on = riders.filter(a => a.s.o.id === l.id && l.id); if (l.rot === 1 || l.rot === 2) nodes.push(...on.map(a => a.rig.node), l.node); else nodes.push(l.node, ...on.map(a => a.rig.node)); }
     const key = nodes.map(n => n.uid).join();
-    if (key !== order) { order = key; nodes.forEach((n, i) => { if (sorted.children[i] !== n) sorted.setChildIndex(n, i); }); }
+    if (key !== prevOrder) { nodes.forEach((n, i) => { if (container.children[i] !== n) container.setChildIndex(n, i); }); }
+    return key;
+  }
+  function sortAll() {
+    order = sortLayer(sorted, walls, 0, order);
+    if (upperWrap.visible) order2 = sortLayer(sorted2, walls2, 1, order2);
   }
   // ---- build ghost ----
   const rectOf = (x0, y0, x1, y1) => [V.iso(x0, y0), V.iso(x1, y0), V.iso(x1, y1), V.iso(x0, y1)].flat();
   function setGhost(g) {
-    if (!g) { ghost?.sp.destroy(); ghost = null; hidden = 0; tiles.clear(); return; }
-    const flat = data.catalog.items[g.type].flat, rot = V.rot(g.rot);
+    if (!g) { ghost?.sp.destroy(); ghost = null; hidden = 0; tiles.clear(); tiles2.clear(); return; }
+    const flat = data.catalog.items[g.type].flat, rot = V.rot(g.rot), gfl = g.fl === 1 ? 1 : 0;
+    const wantParent = gfl === 1 ? (flat ? rugs2 : sorted2) : (flat ? rugs : sorted);
     const host = g.hostId ? sim.obj(g.hostId) : null;
-    const gWithH = { ...g, _surfaceH: host ? (data.catalog.items[host.type]?.surfaceH ?? .72) : 0 };
-    if (!ghost || ghost.type !== g.type) { ghost?.sp.destroy(); ghost = { sp: tex.sprite(keyOf(g.type, rot, {}), () => bakeModel(safeModel(g.type, {}), rot, g.type.length * 5 + g.type.charCodeAt(0))) }; (flat ? rugs : sorted).addChild(ghost.sp); }
+    const gWithH = { ...g, fl: gfl, _surfaceH: host ? (data.catalog.items[host.type]?.surfaceH ?? .72) : 0 };
+    if (!ghost || ghost.type !== g.type) { ghost?.sp.destroy(); ghost = { sp: tex.sprite(keyOf(g.type, rot, {}), () => bakeModel(safeModel(g.type, {}), rot, g.type.length * 5 + g.type.charCodeAt(0))) }; wantParent.addChild(ghost.sp); }
+    else if (ghost.sp.parent !== wantParent) { wantParent.addChild(ghost.sp); order = ''; order2 = ''; }
     Object.assign(ghost, gWithH); hidden = g.id || 0; dress(ghost.sp, g.type, rot, {}); seatIn(ghost.sp, ghost);
     ghost.sp.alpha = .88; ghost.sp.tint = g.ok ? 0xffffff : 0xff9a86;
     const [w, d] = footprint(data.catalog.items[g.type].w, data.catalog.items[g.type].d, g.rot);
-    tiles.clear().poly(rectOf(g.x, g.y, g.x + w, g.y + d)).fill({ color: g.ok ? 0xbfe6a8 : 0xe0604a, alpha: .6 }).stroke({ width: 2, color: 0xfff8ee });
+    tiles.clear(); tiles2.clear();
+    const tgtTiles = gfl === 1 ? tiles2 : tiles;
+    tgtTiles.poly(rectOf(g.x, g.y, g.x + w, g.y + d)).fill({ color: g.ok ? 0xbfe6a8 : 0xe0604a, alpha: .6 }).stroke({ width: 2, color: 0xfff8ee });
   }
   // ---- fingers ----
   const down = new Map(); let gest = null, multiAt = -1e9, tapTimer = 0;
@@ -574,20 +668,21 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   };
   const onTouches = e => { if (building && e.touches.length > 1) callOff(); }; // counts fingers that rest on the menus too
   const at = e => { const r = host.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const cellUnder = (px, py) => { const [wx, wy] = toWorld(px, py), [x, y] = V.unIso(wx, wy); return [x, y]; };
-  const ghostHit = (px, py) => { if (!ghost) return false; const [wx, wy] = toWorld(px, py), b = boxOf(ghost, -.15); return inBox(wx, wy, [b[0], b[1], 0, b[3], b[4], Math.max(.5, b[5])]); };
+  const cellUnder = (px, py) => { const [wx, wy] = toWorld(px, py), [x, y] = V.unIso(wx, wy + (viewFloor === 1 ? Z2_PX : 0)); return [x, y]; };
+  const ghostHit = (px, py) => { if (!ghost) return false; const [wx, wy] = toWorld(px, py), b = boxOf(ghost, -.15); return inBox(wx, wy + (ghost.fl === 1 ? Z2_PX : 0), [b[0], b[1], 0, b[3], b[4], Math.max(.5, b[5])]); };
   function pick(px, py) {
-    const [wx, wy] = toWorld(px, py);
+    const [wx, wy] = toWorld(px, py), ly = wy + (viewFloor === 1 ? Z2_PX : 0);
     const cast = [...sim.s.people, ...sim.s.guests, ...(sim.s.npcs || []).filter(chatty)];
-    if (!building) for (const p of [...cast].reverse()) { const a = actors.get(p.id); const on = (x, y, up) => Math.abs(wx - x) < 17 && wy < y && wy > y - up; if (a && !p.away && (a.lying ? on(a.px, a.py - 30, 62) || on(a.bodyX, a.bodyY + 8, 52) : on(a.px, a.py + 8, 100))) return { person: p.id }; }
-    const hits = [...objs.values()].filter(e => e.sp.visible && inBox(wx, wy, e.box)).sort((a, b) => sorted.children.indexOf(b.sp) - sorted.children.indexOf(a.sp));
-    if (!building && mb?.sp?.visible && (inBox(wx, wy, mb.hitBox) || Math.hypot(wx - mb.sp.x, wy - (mb.sp.y - 24)) < 26)) {
+    if (!building) for (const p of [...cast].reverse()) { const a = actors.get(p.id); const on = (x, y, up) => Math.abs(wx - x) < 17 && wy < y && wy > y - up; if (a && !p.away && (a.fl || 0) === viewFloor && (a.lying ? on(a.px, a.py - 30, 62) || on(a.bodyX, a.bodyY + 8, 52) : on(a.px, a.py + 8, 100))) return { person: p.id }; }
+    const wantSorted = viewFloor === 1 ? sorted2 : sorted;
+    const hits = [...objs.values()].filter(e => e.sp.visible && (e.o.fl || 0) === viewFloor && inBox(wx, ly, e.box)).sort((a, b) => wantSorted.children.indexOf(b.sp) - wantSorted.children.indexOf(a.sp));
+    if (!building && viewFloor === 0 && mb?.sp?.visible && (inBox(wx, wy, mb.hitBox) || Math.hypot(wx - mb.sp.x, wy - (mb.sp.y - 24)) < 26)) {
       const frontObj = hits[0] && sorted.children.indexOf(hits[0].sp) > sorted.children.indexOf(mb.sp);
       if (!frontObj) return { mailbox: true };
     }
     if (hits[0]) return { obj: hits[0].o.id };
-    const [x, y] = V.unIso(wx, wy).map(Math.floor);
-    return sim.grid.inside(x, y) ? { x, y } : null;
+    const [x, y] = V.unIso(wx, ly).map(Math.floor);
+    return sim.grid.inside(x, y, viewFloor) ? { x, y, fl: viewFloor } : null;
   }
   const onDown = e => { if (e.button || fade < .6) return; host.setPointerCapture?.(e.pointerId); const [x, y] = at(e); down.set(e.pointerId, [x, y]); if (down.size === 1) { const c = cellUnder(x, y), late = tapTimer; gest = { x, y, t: performance.now(), moved: false, drag: ghostHit(x, y) && [c[0] - ghost.x, c[1] - ghost.y] }; if (late) callOff(); } else callOff(); };
   const onMove = e => {
@@ -609,31 +704,33 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   };
   let mark = null;
   // A building action waiting for "confirm": see-through paper pieces standing where the real ones would go.
-  function drawPlan({ edges, cells, ok, kind, color, opening }) {
+  function drawPlan({ edges, cells, ok, kind, color, opening, fl = 0 }) {
+    const tgtT = fl === 1 ? tiles2 : tiles, tgtO = fl === 1 ? overlay2 : overlay;
     const tone = !ok ? 0xc84232 : kind === 'remove' ? 0xb9701a : 0x2f7d4f, fill = !ok ? 0xe0604a : kind === 'remove' ? 0xf0b04a : color ?? 0xbfe6a8;
-    for (const [x, y] of cells) tiles.poly(rectOf(x, y, x + 1, y + 1)).fill({ color: fill, alpha: ok ? .7 : .5 }).stroke({ width: 2, color: tone });
+    for (const [x, y] of cells) tgtT.poly(rectOf(x, y, x + 1, y + 1)).fill({ color: fill, alpha: ok ? .7 : .5 }).stroke({ width: 2, color: tone });
     for (const [dir, x, y] of edges) {
       const at = (u, z) => (dir === 'h' ? V.iso(x + u, y, z) : V.iso(x, y + u, z)), pane = (u0, u1, z0, z1) => [at(u0, z0), at(u1, z0), at(u1, z1), at(u0, z1)].flat();
       const k = edges.length > 6 ? .5 : .62, top = H.WALL;
-      overlay.poly(pane(0, 1, 0, top)).fill({ color: fill, alpha: opening ? .3 : k }).stroke({ width: 2.5, color: tone, join: 'round' });
-      if (opening === 'window') overlay.poly(pane(.2, .8, .8, 1.6)).fill({ color: ok ? 0xcfeaf6 : fill, alpha: .95 }).stroke({ width: 2.5, color: tone }).moveTo(...at(.5, .8)).lineTo(...at(.5, 1.6)).stroke({ width: 2, color: tone });
-      else if (opening) overlay.poly(pane(.14, .86, 0, 1.62)).fill({ color: ok ? (opening === 'door' ? 0xb9794a : 0xfff4dc) : fill, alpha: .95 }).stroke({ width: 2.5, color: tone });
-      if (opening === 'door') overlay.circle(...at(.72, .8), 2.6).fill(0xffe2a0);
-      if (kind === 'remove' && ok) overlay.moveTo(...at(.2, .35)).lineTo(...at(.8, top - .35)).moveTo(...at(.8, .35)).lineTo(...at(.2, top - .35)).stroke({ width: 4, color: tone, cap: 'round' });
-      overlay.moveTo(...at(0, 0)).lineTo(...at(1, 0)).stroke({ width: 5, color: tone, cap: 'round' });
+      tgtO.poly(pane(0, 1, 0, top)).fill({ color: fill, alpha: opening ? .3 : k }).stroke({ width: 2.5, color: tone, join: 'round' });
+      if (opening === 'window') tgtO.poly(pane(.2, .8, .8, 1.6)).fill({ color: ok ? 0xcfeaf6 : fill, alpha: .95 }).stroke({ width: 2.5, color: tone }).moveTo(...at(.5, .8)).lineTo(...at(.5, 1.6)).stroke({ width: 2, color: tone });
+      else if (opening) tgtO.poly(pane(.14, .86, 0, 1.62)).fill({ color: ok ? (opening === 'door' ? 0xb9794a : 0xfff4dc) : fill, alpha: .95 }).stroke({ width: 2.5, color: tone });
+      if (opening === 'door') tgtO.circle(...at(.72, .8), 2.6).fill(0xffe2a0);
+      if (kind === 'remove' && ok) tgtO.moveTo(...at(.2, .35)).lineTo(...at(.8, top - .35)).moveTo(...at(.8, .35)).lineTo(...at(.2, top - .35)).stroke({ width: 4, color: tone, cap: 'round' });
+      tgtO.moveTo(...at(0, 0)).lineTo(...at(1, 0)).stroke({ width: 5, color: tone, cap: 'round' });
     }
   }
   function drawMark(m) {
-    mark = m; tiles.clear(); overlay.clear();
+    mark = m; tiles.clear(); overlay.clear(); tiles2.clear(); overlay2.clear();
     if (!m) return;
     if (m.plan) return drawPlan(m.plan);
+    const tgtT = (m.fl ?? viewFloor) === 1 ? tiles2 : tiles;
     if (m.room) {
       const [ax, ay, bx, by] = m.room;
-      tiles.poly(rectOf(ax, ay, bx + 1, by + 1))
+      tgtT.poly(rectOf(ax, ay, bx + 1, by + 1))
         .fill({ color: 0xbfe6a8, alpha: .38 }).stroke({ width: 3, color: 0x2f6b66 });
     } else if (m.edge) {
       const { dir, x, y } = m.edge, p1 = V.iso(x, y), p2 = dir === 'h' ? V.iso(x + 1, y) : V.iso(x, y + 1);
-      tiles.moveTo(...p1).lineTo(...p2).stroke({ width: 5, color: m.bad ? 0xc84232 : 0x2f6b66 });
+      tgtT.moveTo(...p1).lineTo(...p2).stroke({ width: 5, color: m.bad ? 0xc84232 : 0x2f6b66 });
     }
   }
   const onUp = e => {
@@ -658,8 +755,8 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     [view.tx, view.ty] = V.iso(...at); clampView(); view.x = view.tx; view.y = view.ty;
     tex.show(lotBase, ...makeBase()); putIsland(); drawGrid(); drawPanes(); paintTown();
     routeFlash.clear(); flashT = 0; roomGlow.position.set(...V.iso((spec.cols - 1) * .45, (spec.rows - 1) * .44, .5));
-    order = ''; syncSurfaces(); syncObjects(); syncMailbox(); syncStreetProps(); stepActors(beatAt(clock), 0, true); stepVehicles(0); beat = -1;
-    if (ghost) setGhost({ type: ghost.type, x: ghost.x, y: ghost.y, rot: ghost.rot, id: ghost.id, ok: ghost.ok, hostId: ghost.hostId }); else drawMark(mark);
+    order = ''; order2 = ''; syncSurfaces(); syncObjects(); syncMailbox(); syncStreetProps(); stepActors(beatAt(clock), 0, true); stepVehicles(0); beat = -1; drawGhost1F();
+    if (ghost) setGhost({ type: ghost.type, x: ghost.x, y: ghost.y, rot: ghost.rot, fl: ghost.fl, id: ghost.id, ok: ghost.ok, hostId: ghost.hostId }); else drawMark(mark);
     sortAll();
   }
   function rotate(by) {
@@ -698,21 +795,27 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
           if (sp.visible) { fireflyAt(i, ms, ffPos); sp.position.set(e.sp.x + ffPos.x, e.sp.y + ffPos.y); sp.alpha = ffPos.alpha * dk; }
         }
       }
-      darkOverlay.clear();
+      darkOverlay.clear(); darkOverlay2.clear();
       if (dk > 0.1) {
-        const dCells = sim.darkIndoorCells();
+        const dCells = sim.darkIndoorCells(0);
         for (const [cx, cy] of dCells) darkOverlay.poly(rectOf(cx, cy, cx + 1, cy + 1));
         if (dCells.length) darkOverlay.fill({ color: 0x161b33, alpha: dk * 0.42 });
+        if (upperWrap.visible) {
+          const dCells2 = sim.darkIndoorCells(1);
+          for (const [cx, cy] of dCells2) darkOverlay2.poly(rectOf(cx, cy, cx + 1, cy + 1));
+          if (dCells2.length) darkOverlay2.fill({ color: 0x161b33, alpha: dk * 0.42 });
+        }
       }
     }
     const e = 1 - Math.exp(-dt * 7.5), dx = (view.tx - view.x) * e, dy = (view.ty - view.y) * e, dist = Math.hypot(dx, dy), cap = down.size ? Infinity : 1200 * dt, sc = dist > cap ? cap / dist : 1;
     view.x += dx * sc; view.y += dy * sc; view.z += (view.tz - view.z) * e;
     cam.scale.set(view.z); cam.position.set(view.w / 2 - view.x * view.z, mid() - view.y * view.z);
     const a = actors.get(selected), p = sim.person(selected);
-    ring.visible = Boolean(a) && !p.away && !a.s && !a.lying && !p.inPool && !building;
+    const selVis = Boolean(a) && !p.away && !building && ((a.fl || 0) === 0 || viewFloor === 1);
+    ring.visible = selVis && !a.s && !a.lying && !p.inPool;
     if (ring.visible) ring.position.set(a.px, a.py);
     const headTop = a ? a.py - (p.age === 'child' && !a.lying ? 53 : 74) : 0;
-    bloom.set(a?.px || 0, headTop, p ? { id: selected, mood: p.inCrisis ? 0 : sim.mood(p), needs: p.needs } : {}, Boolean(a) && !p.away && !building);
+    bloom.set(a?.px || 0, headTop, p ? { id: selected, mood: p.inCrisis ? 0 : sim.mood(p), needs: p.needs } : {}, selVis);
   }
   stage.app.ticker.add(tick);
   stage.start();
@@ -722,7 +825,14 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     flower: () => (bloom.node.visible ? [(bloom.node.x - view.x) * view.z + view.w / 2, (bloom.node.y - view.y) * view.z + mid()] : null), // on screen, like screen()
     streetProps: () => ({ trash: Boolean(trash), lamps: streetLamps.size }),
     select(i) { selected = i; }, focus(i) { const a = actors.get(i); if (a && !a.gone) { view.tx = a.px; view.ty = a.py - 20; clampView(); } },
-    build(on) { building = on; grid.visible = on; if (!on) { setGhost(null); drawMark(null); } }, ghost: setGhost, mark: drawMark,
+    build(on) { building = on; applyFloorVis(); if (!on) { setGhost(null); drawMark(null); } }, ghost: setGhost, mark: drawMark,
+    floor(fl) {
+      if (fl !== undefined) {
+        const next = fl ? 1 : 0;
+        if (next !== viewFloor) { viewFloor = next; applyFloorVis(); syncObjects(); stepActors(beatAt(clock), 0, true); sortAll(); }
+      }
+      return viewFloor;
+    },
     wallMode(m) { if (m && m !== wallMode) { wallMode = m; syncSurfaces(); sortAll(); } return wallMode; },
     syncNow() { syncSurfaces(); syncObjects(); syncMailbox(); syncStreetProps(); sortAll(); },
     pads(top, bottom) { const m = mid(); view.pads = { top, bottom }; const dy = (mid() - m) / view.z; view.y += dy; view.ty += dy; clampView(); }, home: () => reset(false), zoom: k => { view.tz *= k; clampView(); }, limits, rotate, get turn() { return want; }, settled: () => turning ?? Promise.resolve(),
@@ -778,7 +888,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
         return null;
       }
     },
-    reload(next) { sim = next; cues.clear(); puffs.clear(); ambient.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const list of fireflies.values()) for (const sp of list) sp.destroy(); fireflies.clear(); for (const e of vehs.values()) { e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy(); } vehs.clear(); for (const e of streetLamps.values()) { e.sp.destroy(); e.haloSp.destroy(); } streetLamps.clear(); applyLotGeometry(true); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; syncSurfaces(); syncDoors(); syncObjects(); syncMailbox(); syncStreetProps(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll(); tex.sweep(36e6, true); return tex.ready().then(() => { if (alive) tex.sweep(36e6, true); }); },
+    reload(next) { sim = next; viewFloor = 0; applyFloorVis(); cues.clear(); puffs.clear(); ambient.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); routeFlash2.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const list of fireflies.values()) for (const sp of list) sp.destroy(); fireflies.clear(); for (const e of vehs.values()) { e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy(); } vehs.clear(); for (const e of streetLamps.values()) { e.sp.destroy(); e.haloSp.destroy(); } streetLamps.clear(); applyLotGeometry(true); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; order2 = ''; f2Key = ''; w2Key = ''; syncSurfaces(); syncDoors(); syncObjects(); syncMailbox(); syncStreetProps(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll(); tex.sweep(36e6, true); return tex.ready().then(() => { if (alive) tex.sweep(36e6, true); }); },
     pause() { stage.pause(); },
     resume() { stage.resume(); },
     destroy() { alive = false; clearTimeout(tapTimer); window.removeEventListener('touchstart', onTouches, { capture: true }); ambient.destroy(); stage.destroy(); },

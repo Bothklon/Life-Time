@@ -45,7 +45,7 @@ const bedFree = (sim, o) => !o.fire && !o.broken && !sim.s.people.some(q => q.cu
 /** The talk went well: both walk to the nearest free double bed. */
 export function goTogether(sim, p, mateId) {
   const m = sim.person(mateId); if (!m || planBlocked(sim, p, m)) return false;
-  const flood = sim.grid.flood(Math.round(p.x), Math.round(p.y)), flood2 = sim.grid.flood(Math.round(m.x), Math.round(m.y));
+  const flood = sim.grid.flood(Math.round(p.x), Math.round(p.y), p.fl || 0), flood2 = sim.grid.flood(Math.round(m.x), Math.round(m.y), m.fl || 0);
   const bed = sim.s.objects.filter(o => isDouble(sim, o) && bedFree(sim, o)).map(o => ({ o, r: sim.route(p, flood, o, false) })).filter(x => x.r && sim.route(m, flood2, x.o, false)).sort((a, b) => a.r.d - b.r.d)[0];
   if (!bed) { sim.emit('fail', { pid: p.id, why: 'เดินไปที่เตียงคู่ไม่ถึง' }); return false; }
   const pair = sim.pairs = (sim.pairs || 0) + 1;
