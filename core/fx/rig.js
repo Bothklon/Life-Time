@@ -27,7 +27,7 @@ export function createRig(make, joints, { hair = false } = {}) { // hair: a laye
   for (const k of ['legL', 'legR']) flip.addChild(p[k] = make('leg'));
   flip.addChild(upper);
   p.armL = make('arm'); p.body = make('body'); p.head = make('head'); p.armR = make('arm');
-  p.prop = new Sprite(Texture.EMPTY); p.prop.anchor.set(.5, .5); p.prop.position.set(0, 14); p.prop.visible = false;
+  p.prop = new Sprite(Texture.EMPTY); p.prop.anchor.set(.5, .5); p.prop.position.set(0, joints.hand ?? 14); p.prop.visible = false;
   p.armR.addChild(p.prop);
   if (hair) upper.addChild(p.hair = make('hairBack'));
   upper.addChild(p.armL, p.body, p.armR, p.head);

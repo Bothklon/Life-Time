@@ -154,7 +154,7 @@ async function corners({ b, J, ok, press, hit, at, audit, shot }) {
     const o = await J('(o=>({id:o.id,x:o.x+1,y:o.y+.5}))(life.sim.s.objects.find(o=>o.type==="bench"))'); await hit(...await at(o.x, o.y, .3));
     if (await J('life.build.g?.id') !== o.id) wrong.push(`ด้าน ${i}: แตะม้านั่งไม่โดน`);
     else { await hit(...await at(6.5, 4.5)); const g = await J('[life.build.g.x,life.build.g.y]'); if (Math.abs(g[0] - 6) > 1 || Math.abs(g[1] - 4) > 1) wrong.push(`ด้าน ${i}: ย้ายไป ${g}`); if (i === 1) await shot('cam-ghost'); await press('[data-act=drop]'); }
-    await press('[data-act=bMode][data-k=build]'); const w = await J('life.sim.s.lot.walls.length'); await hit(...await at(4.5, 6)); await sleep(250);
+    await press('[data-act=bMode][data-k=build]'); const w = await J('life.sim.s.lot.walls.length'); await hit(...await at(4.5, 6)); await sleep(250); if (await J('life.sim.s.lot.walls.length') !== w) wrong.push(`ด้าน ${i}: ก่อก่อนยืนยัน`); await press('[data-act=planOk]'); await sleep(150);
     if (!await J('life.sim.s.lot.walls.includes("h:4,6")') || await J('life.sim.s.lot.walls.length') !== w + 1) wrong.push(`ด้าน ${i}: ผนังไม่ลงช่อง h:4,6`); await shot(`cam-${i % 4}`);
     await press('[data-act=bUndo]'); await press('[data-act=bMode][data-k=buy]');
   }
@@ -329,7 +329,7 @@ async function callers({ b, J, ok, press, hit, at, audit, shot }) {
 // ระหว่างแต่งบ้าน: ได้เงินจากขั้นตั้งต้น แล้วกดย้อนกลับ เงินรางวัลต้องไม่หาย
 async function goalBuild({ J, ok, press, hit, at, audit, shot }) {
   await press('[data-act=build]'); await sleep(500); if (await J('Boolean(document.querySelector("#cam .tip"))')) await press(".tip [data-act=camOk]");
-  await press('[data-act=bMode][data-k=build]'); await sleep(200); const m = await J('life.sim.s.money'), walls = () => J('life.sim.s.lot.walls.length'), w = await walls(); await hit(...await at(4.5, 6.5)); await sleep(300); await hit(...await at(7.5, 3.5)); await sleep(300); ok('สร้างห้องได้', await walls() > w);
+  await press('[data-act=bMode][data-k=build]'); await sleep(200); const m = await J('life.sim.s.money'), walls = () => J('life.sim.s.lot.walls.length'), w = await walls(); await hit(...await at(4.5, 6.5)); await sleep(300); await hit(...await at(7.5, 3.5)); await sleep(300); ok('ยังไม่จ่ายเงินก่อนยืนยัน', await J('life.sim.s.money') === m && await walls() === w); await press('[data-act=planOk]'); await sleep(200); ok('สร้างห้องได้', await walls() > w);
   await J('life.sim.s.goals.first.step=3;life.sim.s.goals.n.jobs=1'); await sleep(700); ok('ทำขั้นตั้งต้นสำเร็จได้ระหว่างแต่งบ้าน', await J('life.sim.s.goals.first.step') === 4); await audit('แต่งบ้านตอนมีเป้าหมาย'); await shot('build');
   await press('[data-act=bUndo]'); await sleep(300); ok('ย้อนกลับแล้วเงินรางวัลไม่หาย', await walls() === w && await J('life.sim.s.money') === m + 150, String(await J('life.sim.s.money') - m));
   await J('life.sim.s.goals.first.step=0'); await press('[data-act=endBuild]'); await sleep(400);
@@ -489,7 +489,7 @@ async function families({ openTab, b, J, ok, press, audit, shot, movein }) {
   } else {
     ok('เครื่องตั้งลดการเคลื่อนไหวไว้แล้ว ปิดจังหวะภาพกระตุกให้อัตโนมัติ', await J('life.scene.stopMotion===false'));
   }
-  await J('life.sim.s.money=1111;life.sim.s.day=12;life.sim.s.memories.week=8'); await press('[data-act=settings]'); ok('ตั้งค่าในเกมไม่มีคำว่า FPS และไม่มีสวิตช์หุ่นกระดาษ', !/FPS|Stop-Motion/i.test(await text()) && await J('!document.querySelector("[data-act=stopMotion]")')); await audit('ตั้งค่าในเกม'); await openTab('.mode-cards'); ok('ตัวเลือกที่เปิดอยู่มองเห็นชัด และแถบล่างบังเส้นขอบปุ่มที่เลื่อนผ่าน', await J('getComputedStyle(document.querySelector(".mode-cards [aria-pressed=true]")).boxShadow.includes("inset")&&getComputedStyle(document.querySelector("dialog .foot")).zIndex>2'));
+  await J('life.sim.s.money=1111;life.sim.s.day=12;life.sim.s.memories.week=8'); await press('[data-act=settings]'); ok('ตั้งค่าในเกมไม่มีคำว่า FPS และไม่มีสวิตช์หุ่นกระดาษ', !/FPS|Stop-Motion/i.test(await text()) && await J('!document.querySelector("[data-act=stopMotion]")')); await audit('ตั้งค่าในเกม'); await openTab('.mode-cards'); ok('ตัวเลือกที่เปิดอยู่มองเห็นชัด และแถบล่างบังเส้นขอบปุ่มที่เลื่อนผ่าน', await J('getComputedStyle(document.querySelector(".mode-cards [aria-pressed=true]")).backgroundColor!==getComputedStyle(document.querySelector(".mode-cards [aria-pressed=false]")).backgroundColor&&/เลือกอยู่/.test(document.querySelector(".mode-cards [aria-pressed=true]").textContent)&&getComputedStyle(document.querySelector("dialog .foot")).zIndex>2'));
   await press('[data-act=goHome]'); await sleep(900); ok('กลับหน้าแรกเห็นครอบครัวล่าสุด', await J('/วันที่ 12/.test(document.querySelector("#title").textContent)&&document.querySelectorAll(".ttl-cast canvas").length===2&&document.querySelector("#dock").hidden&&document.querySelector("#cam").hidden&&!document.querySelector("#toast").children.length')); await audit('หน้าแรกมีครอบครัว'); await shot('title');
   const one = await raw(1);
   await press('[data-act=families]'); await audit('ครอบครัวของฉัน 1/4'); await movein(); ok('ครอบครัวที่สองลงช่อง 2 ไม่ทับช่องแรก', await J('life.slot===1') && await raw(1) === one);
@@ -690,6 +690,36 @@ async function alive({ J, ok, press, shot, cam, b }) {
 }
 
 // สอนเล่นครั้งแรก: แตะตรงกลางวงแหวนจริงทุกครั้ง ถ้าวงแหวนชี้ผิดที่ ขั้นนั้นจะไม่ผ่าน
+// v0.8.26: เห็นชัดว่าเลือกอะไรอยู่ เลือกหน้าตาได้ เด็กตัวเล็กกว่าผู้ใหญ่ และดูตัวอย่างก่อนยืนยันการก่อสร้าง
+async function choose({ b, J, ok, press, hit, at, audit, shot }) {
+  const bg = q => J(`getComputedStyle(document.querySelector('${q}')).backgroundColor`), px = q => J(`(()=>{const c=document.querySelector('${q}'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let h=0,top=-1;for(let i=3;i<d.length;i+=4){h=(h*31+d[i-1]+d[i-2]*3+d[i-3]*7)|0;if(d[i]>200&&top<0)top=((i>>2)/c.width|0)/c.height}return [h,top]})()`);
+  await press('[data-act=new]'); await press('[data-act=cPreset][data-k=classic]'); await sleep(150);
+  ok('โหมดที่เลือกต่างจากที่ไม่ได้เลือก', await bg('.mode-cards [data-k=classic]') !== await bg('.mode-cards [data-k=cozy]') && await J('document.querySelector(".mode-cards [aria-pressed=true]").textContent.includes("เลือกอยู่")&&document.querySelectorAll(".mode-cards [aria-pressed=true]").length===1'));
+  await J('document.querySelector(".mode-cards").scrollIntoView({block:"center"})'); await audit('เลือกโหมด'); await shot('modes');
+  await press('[data-act=cPreset][data-k=cozy]'); await press('[data-act=cAdd]'); await sleep(200);
+  await audit('ใบหน้า'); await shot('face'); const f0 = await px('.wardrobe-stage canvas');
+  for (const [k, i] of [['face', 3], ['eyes', 2], ['mouth', 3], ['eyeColor', 4]]) { const was = await px('.wardrobe-stage canvas'); await J(`document.querySelector('[data-act=look][data-k=${k}][data-i="${i}"]').scrollIntoView({block:'center',inline:'center'})`); await press(`[data-act=look][data-k=${k}][data-i="${i}"]`); await sleep(120); ok('เลือก ' + k + ' แล้วหน้าเปลี่ยน', (await px('.wardrobe-stage canvas'))[0] !== was[0] && await J(`document.querySelector('[data-act=look][data-k=${k}][data-i="${i}"]').getAttribute('aria-pressed')==='true'`)); }
+  await shot('face-picked');
+  await press('[data-act=cLookTab][data-id=hair]'); await sleep(120); await audit('ทรงผมตอนสร้าง'); const tall = await px('.wardrobe-stage canvas'); await press('[data-act=cAge][data-k=child]'); await sleep(150); const small = await px('.wardrobe-stage canvas');
+  ok('เด็กตัวเตี้ยกว่าผู้ใหญ่ชัดเจน', small[1] - tall[1] > .12, JSON.stringify([tall, small])); await J('document.querySelector(".age-pick").scrollIntoView({block:"center"})'); await audit('เลือกวัย'); await shot('age');
+  await press('[data-act=cCancel]'); await press('.head [data-act=shut]').catch(() => 0); void f0;
+}
+async function plans({ J, ok, press, hit, at, audit, shot }) {
+  await press('[data-act=build]'); await sleep(500); if (await J('Boolean(document.querySelector("#cam .tip"))')) await press('.tip [data-act=camOk]');
+  await J('life.sim.s.money=90000'); await press('[data-act=bMode][data-k=build]'); await sleep(200);
+  const now = () => J('JSON.stringify([life.sim.s.money,life.sim.s.lot])'), tap = async (x, y) => { await hit(...await at(x, y)); await sleep(250); };
+  const step = async (name, go, want = true) => { const was = await now(); await go(); ok(name + ': เห็นก่อน ยังไม่สร้าง', await now() === was && await J('Boolean(life.build.plan)')); ok(name + ': ' + (want ? 'ยืนยันได้' : 'บอกว่าทำไม่ได้'), await J('!document.querySelector("[data-act=planOk]").disabled') === want, await J('document.querySelector(".plan-bar")?.textContent')); await audit(name); await shot('plan-' + name); if (!want) return press('[data-act=planDrop]'); await press('[data-act=planOk]'); await sleep(250); ok(name + ': ยืนยันแล้วเปลี่ยนจริง', await now() !== was && await J('!life.build.plan')); };
+  const free = await J('(()=>{const s=life.sim,h=s.lotSpec();for(let y=2;y<h.rows-2;y++)for(let x=1;x<h.cols-1;x++)if(!s.wallSet.has("h:"+x+","+y)&&!s.edgeSplitsObject("h",x,y)&&s.buildableEdge("h",x,y))return [x+.5,y]})()'), first = JSON.parse(await now());
+  await step('ผนัง', () => tap(...free)); await step('ผนังซ้ำ', () => tap(...free), false);
+  await press('[data-act=bTab][data-k=open]'); await step('ประตู', () => tap(...free)); await press('[data-act=bTool][data-k=window]'); await step('หน้าต่าง', () => tap(...free));
+  await press('[data-act=bTab][data-k=wall]'); await press('[data-act=bTool][data-k=demolish]'); await step('ทุบผนัง', () => tap(...free));
+  await press('[data-act=bTool][data-k=room]'); await step('ห้อง', async () => { await tap(1.5, 2.5); await tap(4.5, 5.5); });
+  await press('[data-act=bTab][data-k=floor]'); await press('[data-act=bFloor]:nth-child(4)'); await step('พื้น', () => tap(2.5, 3.5));
+  await press('[data-act=bTab][data-k=paint]'); await press('[data-act=bWallSide][data-k=ext]'); await press('[data-act=bExt]:nth-child(3)'); await step('ทั้งหลัง', () => press('[data-act=bExtAll]'));
+  await press('[data-act=bTab][data-k=floor]'); await tap(2.5, 3.5); const was = await now(); await press('[data-act=planDrop]'); ok('ยกเลิกแล้วไม่มีอะไรเปลี่ยน', await now() === was && await J('!life.build.plan&&!document.querySelector(".plan-bar")'));
+  for (let i = 0; i < 12 && await J('life.build.undo.length>0'); i++) await press('[data-act=bUndo]'); ok('ย้อนกลับครบเหมือนเดิม', JSON.stringify(JSON.parse(await now())[1].walls.slice().sort()) === JSON.stringify(first[1].walls.slice().sort()));
+  await press('[data-act=endBuild]'); await sleep(300); await J('life.sim.person(1).age="child"'); await sleep(200); await J('(()=>{const s=life.sim;for(const [i,x] of [[0,5.4],[1,4.3]]){const p=s.person(i);p.queue.length=0;s.stop(p);p.path=[];p.x=x;p.y=i?6.6:6}document.querySelector("[data-v=\\"0\\"]").click();life.scene.zoom(1.8)})()'); await sleep(1200); await shot('kid-home');
+}
 const teacher = t => {
   const { b, J, ok, audit, shot, hit } = t;
   const box = () => J('(()=>{const r=e=>{const q=document.querySelector(e);if(!q||q.hidden)return null;const b=q.getBoundingClientRect();return {x:b.left,y:b.top,w:b.width,h:b.height}};return {ring:r(".spot-ring"),card:r(".spot-card"),text:document.querySelector(".spot-card p")?.textContent,step:life.coach.step}})()');
@@ -742,8 +772,8 @@ async function teachHome(t) {
 async function teachLot(t) {
   const { b, J, ok, press, shot } = t, T = teacher(t);
   await t.movein('lot_empty'); await sleep(300); if (await J('Boolean(document.querySelector("#cam .spot"))')) { ok('คำแนะนำหมุนบ้านขึ้นก่อน การ์ดสอนรอคิว', await J('document.querySelector(".spot-card").hidden')); await press('.tip [data-act=camOk]'); }
-  await T.see('room-a', 'มุมแรก'); await T.tap(); await T.see('room-b', 'มุมตรงข้าม'); await T.tap(); ok('ได้ห้อง', await J('life.sim.s.lot.walls.length>8'));
-  await T.see('door-tab', 'ทางเข้า'); await T.tap(); await T.see('door', 'ติดประตู'); await T.tap(); ok('ได้ประตู', await J('Object.values(life.sim.s.lot.openings).includes("door")'), await J('JSON.stringify(life.sim.s.lot.openings)'));
+  await T.see('room-a', 'มุมแรก'); await T.tap(); await T.see('room-b', 'มุมตรงข้าม'); await T.tap(); await T.see('room-ok', 'กดยืนยัน'); await T.tap(); ok('ได้ห้อง', await J('life.sim.s.lot.walls.length>8'));
+  await T.see('door-tab', 'ทางเข้า'); await T.tap(); await T.see('door', 'ติดประตู'); await T.tap(); await T.see('door-ok', 'กดยืนยัน'); await T.tap(); ok('ได้ประตู', await J('Object.values(life.sim.s.lot.openings).includes("door")'), await J('JSON.stringify(life.sim.s.lot.openings)'));
   await T.see('buy', 'ไปเลือกของ'); await T.tap();
   for (const [name, text, type] of [['bed', 'เตียง', 'bed_iron'], ['fridge', 'ตู้เย็น', 'fridge'], ['toilet', 'ชักโครก', 'toilet']]) {
     for (let i = 0; i < 3 && !await J('Boolean(life.build.g)'); i++) { await T.see(name + i, text); await T.tap(); }
@@ -785,6 +815,10 @@ const n = await Promise.all([
   run1('paper390', {}, u('&renderer=webgl'), async t => { await t.movein(); await paper(t); }),
   run1('paper360', { w: 360, h: 640 }, u('&renderer=webgl'), async t => { await t.movein(); await paper(t); }),
   run1('alive390', {}, u('&renderer=webgl'), async t => { await t.movein(); await alive(t); }),
+  run1('choose390', {}, u('&renderer=webgl'), choose),
+  run1('choose360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), choose),
+  run1('plan390', { reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await plans(t); }),
+  run1('plan360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await plans(t); }),
   run1('desk', { w: 1280, h: 800, dpr: 1 }, u(''), async t => { await t.movein(); await t.audit('บ้าน'); await t.shot('home'); await corners(t); await build(t); await resume(t); }),
 ]);
 s.close(); const bad = n.reduce((a, b) => a + b, 0); console.log(bad ? `ไม่ผ่าน ${bad} ข้อ` : 'ผ่านทุกข้อ'); process.exit(bad ? 1 : 0);

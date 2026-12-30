@@ -28,7 +28,7 @@ const STAIN_ART = {
   leaf: g => { for (const [x, y, r, c] of [[18, 14, .4, '#d08a3c'], [31, 19, -.5, '#7f9a48'], [41, 13, .9, '#c4643c'], [26, 24, .1, '#b8963e']]) cut(g, oval(x, y, 6.5, 3.2, r), c, { depth: .8, rim: .7 }); },
   news: g => { cut(g, cutPoly([[10, 17], [28, 7], [46, 15], [28, 26]], 5, .3, 9), '#efe8d8', { depth: 1.4, rim: .8 }); line(g, 'M18 17L29 11M22 19.5L33 13.500M26 22L38 15.500', '#7b7687', 1.3, .8); },
 };
-import { bakePart, bakeProp, CHILD_PROPORTION, hasBackHair, lookKey, moodForDoll, PARTS, propForAction } from './doll.js';
+import { bakePart, bakeProp, CHILD_PROPORTION, hasBackHair, jointsOf, lookKey, lookOf, moodForDoll, PARTS, propForAction } from './doll.js';
 import { ICONS } from './icons.js';
 import { chatty } from '../logic/callers.js';
 import { createTraffic } from '../logic/traffic.js';
@@ -48,7 +48,6 @@ const SEAT = {
   toilet: () => [.5, .58, .36], toilet_deluxe: () => [.5, .58, .38],
 };
 const LIE = 50; // from a head on a pillow down to where the feet of a standing doll would be
-const JOINT = { hip: { x: 4, y: -16 }, arm: { x: 8.5, y: -33 }, head: { y: -47 } };
 const LIGHT = [[0, 0x737cb6], [320, 0x737cb6], [400, 0xe8b9a6], [490, 0xffffff], [1000, 0xffffff], [1090, 0xffd2a4], [1180, 0xab93c2], [1270, 0x737cb6], [1440, 0x737cb6]];
 const blend = (a, b, t) => [16, 8, 0].reduce((v, s) => v | (Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t) << s), 0);
 const tintOf = (c, l) => [16, 8, 0].reduce((v, s) => v | (Math.round(((c >> s) & 255) * ((l >> s) & 255) / 255) << s), 0);
@@ -64,7 +63,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const cam = new Container({ isRenderGroup: true }), front = new Container({ isRenderGroup: true });
   root.addChild(cam, front);
   const lit = new Container(), island = new Container(), rugs = new Container(), darkOverlay = new Graphics(), marks = new Container(), sorted = new Container(), glow = new Container(), notes = new Container(), fx = new Container();
-  lit.addChild(island, rugs, darkOverlay, marks, sorted); const town = new Container(), lawn = new Sprite(Texture.WHITE), ground = new Sprite(Texture.EMPTY), windows = new Graphics(); town.addChild(lawn, ground);
+  const overlay = new Graphics(); overlay.eventMode = 'none'; lit.addChild(island, rugs, darkOverlay, marks, sorted, overlay); const town = new Container(), lawn = new Sprite(Texture.WHITE), ground = new Sprite(Texture.EMPTY), windows = new Graphics(); town.addChild(lawn, ground);
   cam.addChild(town, windows, lit, glow, notes, fx);
   const stickers = createStickers(fx, { reduced }), puffs = createPuffs(fx, { reduced, stopMotion }), ambient = createAmbientFx(fx, { max: 56, reduced, stopMotion });
   const view = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1, pads: { top: 110, bottom: 150 }, w: 0, h: 0 };
@@ -178,7 +177,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     if (o.type === 'paper_disco_ball') return { ...base, on: Boolean(o.on || sim.s.partyDay === sim.s.day) };
     if (o.type === 'firefly_lantern') return { ...base, night: sim.isNight() };
     if (o.type === 'dessert_cart') return { ...base, empty: (o.servings ?? 6) <= 0 };
-    if (o.type.startsWith('bed')) { const looks = []; for (const q of sim.s.people) if (q.on?.obj === o.id && q.cur?.phase === 'do') looks[q.on.slot || 0] = q.look; return looks.length ? { ...base, sleeper: Array.from(looks, l => l || null) } : { ...base, messy: Boolean(o.messy) }; }
+    if (o.type.startsWith('bed')) { const looks = []; for (const q of sim.s.people) if (q.on?.obj === o.id && q.cur?.phase === 'do') looks[q.on.slot || 0] = lookOf(q); return looks.length ? { ...base, sleeper: Array.from(looks, l => l || null) } : { ...base, messy: Boolean(o.messy) }; }
     return base;
   };
   const keyOf = (type, rot, s) => `${type}|${rot}|${s.sleeper ? s.sleeper.map(l => l ? lookKey(l) : '').join('+') : ''}${s.stage ?? ''}${s.wet ? 'w' : ''}${s.broken ? 'b' : ''}${s.dirty ? 'd' : ''}${s.fire ? 'f' : ''}${s.alert ? 'a' : ''}${s.baby ? 'y' : ''}${s.crying ? 'c' : ''}${s.messy ? 'm' : ''}${s.burnt ? 'u' : ''}${s.down ? 'l' : ''}${s.on ? 'o' : ''}${s.night ? 'n' : ''}${s.empty ? 'e' : ''}${s.serving ? `|${s.serving}` : ''}`;
@@ -359,7 +358,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   // ---- people ----
   function actor(p) {
     const lk = lookKey(p.look), make = part => { const q = PARTS[part]; return tex.sprite(`doll|${part}|${lk}`, () => bakePart(part, p.look), q.x / q.w, q.y / q.h); };
-    const rig = createRig(make, JOINT, { hair: hasBackHair(p.look) }), shade = new Sprite(shadeTex); shade.anchor.set(.5); rig.node.addChildAt(shade, 0);
+    const rig = createRig(make, jointsOf(p.look), { hair: hasBackHair(p.look) }), shade = new Sprite(shadeTex); shade.anchor.set(.5); rig.node.addChildAt(shade, 0);
     const bub = new Container(), disc = tex.sprite('disc', () => bakeCanvas(38, 44, g => cut(g, { path: new Path2D('M19 3a16 16 0 0 1 5 31l-5 6-5-6a16 16 0 0 1 5-31z'), box: [3, 3, 32, 37] }, '#fff6e2', { depth: 2.5, rim: 1, wash: .5 }), 3), .5, .92), ic = new Sprite(Texture.EMPTY); ic.anchor.set(.5); ic.y = -23; ic.scale.set(.8); bub.addChild(disc, ic); notes.addChild(bub);
     sorted.addChild(rig.node);
     const a = { rig, bub, ic, lk, shade, x: p.x, y: p.y, seed: (typeof p.id === 'number' ? p.id : 7) * 1.7, make, icon: '' }; actors.set(p.id, a); return a;
@@ -415,7 +414,8 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       const swimWear = p.inPool || p.outfitSlot === 'swim';
       const swOut = swimWear && p.outfits?.swim ? p.outfits.swim : null;
       const swStyle = swOut?.swimStyle ?? (swOut?.partySwim || p.look.partySwim ? 1 : 0);
-      const renderLook = swimWear ? { ...p.look, ...(swOut || {}), swim: true, swimStyle: swStyle, partySwim: swStyle === 1 } : p.look;
+      const renderLook = swimWear ? { ...p.look, ...(swOut || {}), swim: true, swimStyle: swStyle, partySwim: swStyle === 1 } : { ...p.look };
+      if (p.age === 'child') renderLook.child = true;
       const curLk = lookKey(renderLook);
       let a = actors.get(p.id);
       if (a && a.lk !== curLk) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); actors.delete(p.id); a = null; }
@@ -451,7 +451,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       const iconKey = baseIcon ? `${baseIcon}|${iconCol}` : '';
       const hasCue = cues.has(p.id);
       a.bub.visible = Boolean(baseIcon) && !p.away && !hasCue;
-      if (a.bub.visible) { const q = bubbleSpot(a, p.id, p.age === 'child' && !lying ? 54 : 66); a.bub.position.set(q.x, q.y); a.bub.rotation = q.tilt; }
+      if (a.bub.visible) { const q = bubbleSpot(a, p.id, p.age === 'child' && !lying ? 48 : 66); a.bub.position.set(q.x, q.y); a.bub.rotation = q.tilt; }
       if (baseIcon && iconKey !== a.icon) { const n = iconTex(baseIcon, iconCol); n.y = -23; n.scale.set(.8); a.ic.destroy(); a.bub.addChild(a.ic = n); a.icon = iconKey; }
       a.ic.rotation = -a.bub.rotation;
       if (tick) {
@@ -598,9 +598,25 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     return { dir: opts[0].dir, x: opts[0].x, y: opts[0].y };
   };
   let mark = null;
+  // A building action waiting for "confirm": see-through paper pieces standing where the real ones would go.
+  function drawPlan({ edges, cells, ok, kind, color, opening }) {
+    const tone = !ok ? 0xc84232 : kind === 'remove' ? 0xb9701a : 0x2f7d4f, fill = !ok ? 0xe0604a : kind === 'remove' ? 0xf0b04a : color ?? 0xbfe6a8;
+    for (const [x, y] of cells) tiles.poly(rectOf(x, y, x + 1, y + 1)).fill({ color: fill, alpha: ok ? .7 : .5 }).stroke({ width: 2, color: tone });
+    for (const [dir, x, y] of edges) {
+      const at = (u, z) => (dir === 'h' ? V.iso(x + u, y, z) : V.iso(x, y + u, z)), pane = (u0, u1, z0, z1) => [at(u0, z0), at(u1, z0), at(u1, z1), at(u0, z1)].flat();
+      const k = edges.length > 6 ? .5 : .62, top = H.WALL;
+      overlay.poly(pane(0, 1, 0, top)).fill({ color: fill, alpha: opening ? .3 : k }).stroke({ width: 2.5, color: tone, join: 'round' });
+      if (opening === 'window') overlay.poly(pane(.2, .8, .8, 1.6)).fill({ color: ok ? 0xcfeaf6 : fill, alpha: .95 }).stroke({ width: 2.5, color: tone }).moveTo(...at(.5, .8)).lineTo(...at(.5, 1.6)).stroke({ width: 2, color: tone });
+      else if (opening) overlay.poly(pane(.14, .86, 0, 1.62)).fill({ color: ok ? (opening === 'door' ? 0xb9794a : 0xfff4dc) : fill, alpha: .95 }).stroke({ width: 2.5, color: tone });
+      if (opening === 'door') overlay.circle(...at(.72, .8), 2.6).fill(0xffe2a0);
+      if (kind === 'remove' && ok) overlay.moveTo(...at(.2, .35)).lineTo(...at(.8, top - .35)).moveTo(...at(.8, .35)).lineTo(...at(.2, top - .35)).stroke({ width: 4, color: tone, cap: 'round' });
+      overlay.moveTo(...at(0, 0)).lineTo(...at(1, 0)).stroke({ width: 5, color: tone, cap: 'round' });
+    }
+  }
   function drawMark(m) {
-    mark = m; tiles.clear();
+    mark = m; tiles.clear(); overlay.clear();
     if (!m) return;
+    if (m.plan) return drawPlan(m.plan);
     if (m.room) {
       const [ax, ay, bx, by] = m.room;
       tiles.poly(rectOf(ax, ay, bx + 1, by + 1))
@@ -656,7 +672,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       const ac = actors.get(pid);
       if (!ac || ac.gone) return null;
       const pp = sim.person(pid);
-      return bubbleSpot(ac, pid, pp?.age === 'child' && !ac.lying ? 56 : 68);
+      return bubbleSpot(ac, pid, pp?.age === 'child' && !ac.lying ? 50 : 68);
     });
     const b = beatAt(clock), stepped = b !== beat, step = stopMotion(); beat = b;
     if (stepped) { syncSurfaces(); syncDoors(); syncObjects(); syncMailbox(); syncStreetProps(); syncStains(); }
@@ -685,7 +701,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     const a = actors.get(selected), p = sim.person(selected);
     ring.visible = Boolean(a) && !p.away && !a.s && !a.lying && !p.inPool && !building;
     if (ring.visible) ring.position.set(a.px, a.py);
-    const headTop = a ? a.py - (p.age === 'child' && !a.lying ? 60 : 74) : 0;
+    const headTop = a ? a.py - (p.age === 'child' && !a.lying ? 53 : 74) : 0;
     bloom.set(a?.px || 0, headTop, p ? { id: selected, mood: p.inCrisis ? 0 : sim.mood(p), needs: p.needs } : {}, Boolean(a) && !p.away && !building);
   }
   stage.app.ticker.add(tick);
