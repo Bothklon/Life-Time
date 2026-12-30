@@ -1780,3 +1780,15 @@ test('v0.8.13 expanded organic neighborhood: 12 varied-size lots, cross-size mov
   const walkMin = steps / (data.balance.walk || 1.2);
   assert.ok(walkMin < 30, `farthest walk to carpool takes ${walkMin.toFixed(1)} min (must be < 30 min)`);
 });
+
+test('v0.8.14 player-made members: neutral template, trait follows personality, no job is fine', () => {
+  const made = (name, extra = {}) => ({ ...structuredClone(data.people.newMember), name, ...extra });
+  assert.equal(data.people.newMember.name, ''); assert.equal(data.people.newMember.job, null);
+  assert.equal(Object.values(data.people.newMember.personality).reduce((a, b) => a + b, 0), data.people.personalityPoints);
+  const s = new Sim(data, freshState(data, [made('เอวา')], 7, 'cozy', { lotId: 'lot_empty' }));
+  assert.equal(s.s.people.length, 1); assert.equal(s.person(0).name, 'เอวา'); assert.equal(s.person(0).job, null);
+  for (const [id, personality] of Object.entries(data.people.traitToPersonality)) assert.equal(freshState(data, [made('ก', { personality })]).people[0].trait, id);
+  for (let i = 0; i < 1440; i++) s.advance(1);
+  assert.ok(Object.values(s.person(0).needs).every(Number.isFinite));
+  assert.equal(sanitize(data, JSON.parse(JSON.stringify(toSave(s.s)))).people[0].name, 'เอวา');
+});

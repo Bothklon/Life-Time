@@ -1,8 +1,9 @@
 // กดเล่นจริงใน Edge/Chrome แบบไม่เปิดหน้าต่าง 11 สถานการณ์พร้อมกัน ภาพหน้าจอเก็บใน shots/
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { serve } from './serve.mjs';
 import { open, sleep } from './browser.mjs';
 
+const VER = JSON.parse(readFileSync(new URL('../version.json', import.meta.url), 'utf8')).version;
 const AUDIT = `(() => {
   const bad = [], W = innerWidth, box = document.querySelector('dialog[open]') || document;
   if (document.documentElement.scrollWidth > W) bad.push('หน้าล้นแนวนอน');
@@ -26,9 +27,21 @@ async function run(name, opt, url, play) {
   const shot = f => b.shot(`shots/${name}-${f}.jpg`);
   const movein = async (lotId = 'lot_starter') => {
     await press('[data-act=new]'); await audit('สร้างครอบครัว');
-    await press('[data-act=cEdit]'); await audit('แต่งหน้าตา');
-    await press('[data-act=cTab][data-k=traits]'); await audit('นิสัย25แต้ม');
-    await press('[data-act=cBack]');
+    ok('เริ่มแบบยังไม่มีสมาชิก และยังไปต่อไม่ได้', await J('!document.querySelector(".fam-card")&&document.querySelector("[data-act=cNextLot]").disabled')); await shot('family-empty');
+    await press('[data-act=cAdd]'); ok('คนใหม่ยังไม่มีชื่อ', await J('document.querySelector("#nm").value===""')); await audit('แต่งหน้าตา'); await shot('member-new');
+    await press('[data-act=cCancel]'); ok('ยกเลิกแล้วไม่มีคนค้าง', await J('!document.querySelector(".fam-card")'));
+    for (const [nm, job, sex] of [['เอวา', 'military', 'f'], ['เจมส์', 'science', 'm']]) {
+      await press('[data-act=cAdd]'); await press(`[data-act=cGender][data-k=${sex}]`); await press('[data-act=dice]');
+      await J(`(()=>{const e=document.querySelector('#nm');e.value='${nm}';e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+      await press('[data-act=cTab][data-k=traits]'); await press(`[data-act=job][data-k=${job}]`); if (sex === 'f') await audit('นิสัย25แต้ม');
+      await press('.foot [data-act=cBack]');
+    }
+    ok('ได้สมาชิกตามที่สร้าง', await J('[...document.querySelectorAll(".fam-card b")].map(e=>e.textContent).join()') === 'เอวา,เจมส์'); await audit('ครอบครัวที่สร้างเอง'); await shot('family-made');
+    await press('[data-act=cDel][data-i="1"]'); await press('[data-act=cDel][data-i="0"]'); ok('ลบได้จนหมดบ้าน', await J('!document.querySelector(".fam-card")&&document.querySelector("[data-act=cNextLot]").disabled'));
+    for (const [nm, job] of [['เอวา', 'military'], ['เจมส์', 'science']]) {
+      await press('[data-act=cAdd]'); await J(`(()=>{const e=document.querySelector('#nm');e.value='${nm}';e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+      await press('[data-act=cTab][data-k=traits]'); await press(`[data-act=job][data-k=${job}]`); await press('.foot [data-act=cBack]');
+    }
     await press('[data-act=cNextLot]'); await sleep(200); await audit('เลือกที่ดินในย่าน'); await shot('lots');
     ok('ค่าเริ่มต้นเลือกที่ดินเปล่า', await J('document.querySelector("[data-act=cPickLot][data-id=lot_empty]")?.getAttribute("aria-pressed") === "true"'));
     await press('[data-act=cPickLot][data-id=lot_npc_family]'); await sleep(150); await audit('บ้านเพื่อนบ้านบนแผนที่'); await shot('npc-map');
@@ -260,7 +273,7 @@ async function polish({ b, J, ok, press, audit, shot }) {
   await audit('คิวไอคอน5ช่อง'); await shot('queue');
   // 2. หน้าตั้งค่ามีเลขเวอร์ชัน ปุ่มสำรองเซฟ และคู่มือย่อ
   await press('[data-act=settings]'); await sleep(200);
-  ok('หน้าตั้งค่าแสดงเวอร์ชันและปุ่มเซฟ', await J('/0\\.8\\.13/.test(document.querySelector("dialog").textContent)&&Boolean(document.querySelector("[data-act=exportSave]"))&&Boolean(document.querySelector("[data-act=importSave]"))'));
+  ok('หน้าตั้งค่าแสดงเวอร์ชันและปุ่มเซฟ', await J('document.querySelector("dialog").textContent.includes("'+VER+'")&&Boolean(document.querySelector("[data-act=exportSave]"))&&Boolean(document.querySelector("[data-act=importSave]"))'));
   await audit('ตั้งค่าใหม่'); await shot('settings');
   await press('[data-act=quickGuide]'); await sleep(200); await audit('คู่มือย่อ'); await shot('guide');
   await press('[data-act=shut]');

@@ -18,7 +18,7 @@ import * as Goals from '../logic/goals.js';
 import { bookButton, catChips, familyCard, goalList, legacy, onboarding, pinBar, pinWindow, rewardTag, tabs, tierBadge, useTiers } from './goal-ui.js';
 import { mapPinSvg, neighborhoodBgSvg } from './map-art.js';
 
-const APP_VERSION = '0.8.13';
+const APP_VERSION = '0.8.14';
 
 const $ = id => document.getElementById(id), hud = $('hud'), dock = $('dock'), tray = $('tray'), sheet = $('sheet'), boot = $('boot');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), baht = n => Math.round(n).toLocaleString('en-US');
@@ -623,11 +623,12 @@ async function main() {
         <fieldset><legend>สมาชิกในบ้าน (${draft.list.length}/${maxPeople} คน)</legend>
           <div class="fam-list">${draft.list.map((r, i) => {
             const zId = calcZodiac(data, r.personality), zName = zods[zId]?.name || 'เมษ';
-            return `<div class="fam-card"><canvas data-fam="${i}" width="48" height="48"></canvas><div><b>${esc(r.name) || `สมาชิก ${i + 1}`}</b><small>${r.age === 'child' ? 'เด็ก' : 'ผู้ใหญ่'} · ราศี${esc(zName)}</small></div><div class="fam-acts"><button data-act="cEdit" data-i="${i}">แต่งตัว</button>${draft.list.length > 1 ? `<button class="sq" data-act="cDel" data-i="${i}" aria-label="ลบสมาชิก">${icon('trash', 18)}</button>` : ''}</div></div>`;
+            return `<div class="fam-card"><canvas data-fam="${i}" width="48" height="48"></canvas><div><b>${esc(r.name) || `สมาชิก ${i + 1}`}</b><small>${r.age === 'child' ? 'เด็ก' : 'ผู้ใหญ่'} · ราศี${esc(zName)}</small>${draft.preset === 'classic' || r.age === 'child' ? '' : `<small>${esc(data.people.jobs[r.job]?.name || 'ยังไม่มีงาน')}</small>`}</div><div class="fam-acts"><button data-act="cEdit" data-i="${i}">แก้ไข</button><button class="sq" data-act="cDel" data-i="${i}" aria-label="ลบสมาชิก">${icon('trash', 18)}</button></div></div>`;
           }).join('')}</div>
-          ${draft.list.length < maxPeople ? `<button style="width:100%;margin-top:8px" data-act="cAdd">${icon('plus', 18)} เพิ่มสมาชิก</button>` : ''}
+          ${draft.list.length ? '' : '<p class="note fam-empty">ยังไม่มีใครในบ้าน สร้างคนแรกได้เลย ตั้งชื่อ แต่งตัว และเลือกนิสัยเอง</p>'}
+          ${draft.list.length < maxPeople ? `<button class="${draft.list.length ? '' : 'main'}" style="width:100%;margin-top:8px" data-act="cAdd">${icon('plus', 18)} ${draft.list.length ? 'เพิ่มสมาชิก' : 'สร้างสมาชิกคนแรก'}</button>` : ''}
         </fieldset>
-        ${hasAdult ? '' : '<p class="note bad" style="margin-top:8px">ต้องมีผู้ใหญ่อย่างน้อย 1 คนนะ ถึงจะเลือกที่ดินได้</p>'}
+        ${hasAdult || !draft.list.length ? '' : '<p class="note bad" style="margin-top:8px">ต้องมีผู้ใหญ่อย่างน้อย 1 คนนะ ถึงจะเลือกที่ดินได้</p>'}
         <div class="foot"><button class="main" data-act="cNextLot" ${hasAdult ? '' : 'disabled'}>ต่อไป: เลือกที่ดินในย่าน →</button></div>`);
       for (const c of sheet.querySelectorAll('canvas[data-fam]')) { const r = draft.list[+c.dataset.fam]; if (r) portrait(c, r.look); }
       sheet.querySelector('.page').scrollTop = top;
@@ -687,7 +688,7 @@ async function main() {
            ? '<p class="note" style="margin-top:10px">วัยเด็ก: ไปโรงเรียนและทำการบ้านทุกวันธรรมดา</p>'
            : draft.preset === 'classic'
              ? '<p class="note" style="margin-top:10px">โหมดคลาสสิก: เริ่มแบบว่างงาน หาสมัครเองจากหนังสือพิมพ์หรือคอมพิวเตอร์ในบ้าน</p>'
-             : `<fieldset><legend>งานตั้งต้น (โหมดอบอุ่น)</legend><div class="pick">${Object.entries(data.people.jobs).map(([k, t]) => { const p0 = t.ranks[0].pay, pMax = t.ranks[t.ranks.length - 1].pay; return `<button class="wide" data-act="job" data-k="${k}" aria-pressed="${p.job === k}">${t.name}<small>${clockText(t.start ?? 540)}–${clockText(t.end ?? 960)} · ${p0}→${baht(pMax)} บ.</small></button>`; }).join('')}</div></fieldset>`}`
+             : `<fieldset><legend>งานตั้งต้น (ไม่เลือกก็ได้ แตะซ้ำเพื่อยกเลิก)</legend><div class="pick">${Object.entries(data.people.jobs).map(([k, t]) => { const p0 = t.ranks[0].pay, pMax = t.ranks[t.ranks.length - 1].pay; return `<button class="wide" data-act="job" data-k="${k}" aria-pressed="${p.job === k}">${t.name}<small>${clockText(t.start ?? 540)}–${clockText(t.end ?? 960)} · ${p0}→${baht(pMax)} บ.</small></button>`; }).join('')}</div></fieldset>`}`
       : `<fieldset><legend>วัย</legend><div class="slots"><button data-act="cAge" data-k="adult" aria-pressed="${p.age !== 'child'}">ผู้ใหญ่</button><button data-act="cAge" data-k="child" aria-pressed="${p.age === 'child'}">เด็ก</button></div></fieldset>
          <fieldset><legend>เพศ</legend><div class="slots"><button data-act="cGender" data-k="f" aria-pressed="${p.gender === 'f'}">หญิง</button><button data-act="cGender" data-k="m" aria-pressed="${p.gender === 'm'}">ชาย</button><button data-act="cGender" data-k="n" aria-pressed="${p.gender !== 'f' && p.gender !== 'm'}">ไม่ระบุ</button></div></fieldset>
          <fieldset><legend>ชุดด่วน (หัว / ชุด)</legend>
@@ -702,8 +703,8 @@ async function main() {
          ${ct.color ? swatchRow(ct.color, ct.colorName, p.look[ct.color], 'look', !draft.expand) : ''}
          ${ct.extra ? swatchRow(ct.extra, ct.extraName, p.look[ct.extra], 'look', !draft.expand) : ''}
          <p class="note" style="margin-top:8px">ยังมีชุดแฟชั่นและหมวกให้ช้อปเพิ่มอีกเพียบในตู้เสื้อผ้าในบ้าน</p>`;
-    open(`<div class="head"><h2>แต่งตัวละคร (${draft.i + 1}/${draft.list.length})</h2><button data-act="cBack">หน้าครอบครัว</button></div>
-      <div class="wardrobe-stage"><canvas></canvas><div class="wardrobe-stage-actions"><label for="nm"><b>ชื่อ</b></label><input id="nm" maxlength="14" value="${esc(p.name)}" autocomplete="off"><div class="row"><button data-act="dice">สุ่มลุค</button><button data-act="cFlip" aria-label="พลิกหน้าหลัง">${draft.back ? 'ด้านหน้า' : 'ด้านหลัง'}</button></div></div></div>
+    open(`<div class="head"><h2>${draft.adding ? 'สร้างสมาชิกใหม่' : `แต่งตัวละคร (${draft.i + 1}/${draft.list.length})`}</h2>${draft.adding ? '<button data-act="cCancel">ยกเลิก</button>' : '<button data-act="cBack">หน้าครอบครัว</button>'}</div>
+      <div class="wardrobe-stage"><canvas></canvas><div class="wardrobe-stage-actions"><label for="nm"><b>ชื่อ</b></label><input id="nm" maxlength="14" value="${esc(p.name)}" placeholder="ตั้งชื่อ" autocomplete="off"><div class="row"><button data-act="dice">สุ่มลุค</button><button data-act="cFlip" aria-label="พลิกหน้าหลัง">${draft.back ? 'ด้านหน้า' : 'ด้านหลัง'}</button></div></div></div>
       <div class="slots" style="margin-top:6px"><button data-act="cTab" data-k="look" aria-pressed="${draft.tab !== 'traits'}">หน้าตา & ชุด</button><button data-act="cTab" data-k="traits" aria-pressed="${draft.tab === 'traits'}">นิสัย 25 แต้ม & ราศี</button></div>
       ${tabHtml}
       <div class="foot"><button class="main" data-act="cBack">บันทึกและกลับหน้าครอบครัว</button></div>`);
@@ -1260,15 +1261,15 @@ async function main() {
     camL: () => { seenCam(); scene.rotate(-1); }, camR: () => { seenCam(); scene.rotate(1); }, zoomIn: () => { seenCam(); scene.zoom(1.35); }, zoomOut: () => { seenCam(); scene.zoom(1 / 1.35); }, camOk: seenCam,
     rotate: () => { const g = build.g, sp = sim.lotSpec(); setGhost({ ...g, rot: (g.rot + 1) % 4 }); const n = build.g, [w, h] = footprint(T(n.type).w, T(n.type).d, n.rot); moveGhost(Math.min(n.x, sp.cols - w), Math.min(n.y, sp.rows - h)); },
     sell: () => { pushUndo(); const id = build.g.id, v = sim.sell(id); if (!v) { build.undo.pop(); return; } setGhost(null); toast(`ขายแล้ว ได้ +${baht(v)} บ.`); events(); save(); },
-    resume: enter, new: () => { draft = { step: 0, tab: 'look', lookTab: 'hair', lookCat: 'all', i: 0, back: false, preset: 'cozy', lotId: 'lot_empty', familyName: data.people.defaultFamilyName, familyBio: '', list: structuredClone(data.people.start) }; creator(); },
+    resume: enter, new: () => { draft = { step: 0, tab: 'look', lookTab: 'hair', lookCat: 'all', i: 0, back: false, preset: 'cozy', lotId: 'lot_empty', familyName: data.people.defaultFamilyName, familyBio: '', list: [] }; creator(); },
     cPreset: d => { draft.preset = d.k; creator(); },
     cNextLot: () => {
       if (!draft.list.some(r => r.age !== 'child')) return toast('ต้องมีผู้ใหญ่อย่างน้อย 1 คนนะ', true);
       draft.step = 2; creator(); sheet.querySelector('.page').scrollTop = 0;
     },
     cPickLot: d => { draft.lotId = d.id; creator(); },
-    cEdit: d => { draft.i = +d.i; draft.step = 1; draft.tab = 'look'; draft.lookTab = 'hair'; draft.lookCat = 'all'; draft.expand = false; draft.back = false; creator(); },
-    cBack: () => { draft.step = 0; creator(); },
+    cEdit: d => { draft.adding = false; draft.i = +d.i; draft.step = 1; draft.tab = 'look'; draft.lookTab = 'hair'; draft.lookCat = 'all'; draft.expand = false; draft.back = false; creator(); },
+    cBack: () => { draft.adding = false; draft.step = 0; creator(); },
     cTab: d => { draft.tab = d.k; creator(); },
     cLookTab: d => { draft.lookTab = d.id; draft.lookCat = 'all'; creator(); },
     cLookCat: d => { draft.lookCat = d.id; creator(); },
@@ -1281,11 +1282,11 @@ async function main() {
     },
     cAdd: () => {
       if (draft.list.length >= (data.balance.householdMax ?? 4)) return;
-      const tpl = structuredClone(data.people.start[draft.list.length % data.people.start.length]);
-      tpl.name = `สมาชิก ${draft.list.length + 1}`;
-      draft.list.push(tpl); draft.i = draft.list.length - 1; draft.step = 1; draft.tab = 'look'; creator();
+      draft.list.push(structuredClone(data.people.newMember)); draft.i = draft.list.length - 1; draft.step = 1; draft.adding = true;
+      draft.tab = 'look'; draft.lookTab = 'hair'; draft.lookCat = 'all'; draft.expand = false; draft.back = false; creator(); sheet.querySelector('.page').scrollTop = 0;
     },
-    cDel: d => { if (draft.list.length <= 1) return; draft.list.splice(+d.i, 1); if (draft.i >= draft.list.length) draft.i = 0; creator(); },
+    cCancel: () => { if (draft.adding) draft.list.splice(draft.i, 1); draft.adding = false; draft.i = 0; draft.step = 0; creator(); },
+    cDel: d => { draft.list.splice(+d.i, 1); if (draft.i >= draft.list.length) draft.i = 0; creator(); },
     cAge: d => { const p = draft.list[draft.i]; p.age = d.k === 'child' ? 'child' : 'adult'; if (p.age === 'child') p.job = null; creator(); },
     cGender: d => { draft.list[draft.i].gender = d.k; creator(); },
     cHead: d => {
@@ -1314,7 +1315,7 @@ async function main() {
       const z = data.people.zodiacs?.[d.k]; if (!z?.base) return;
       draft.list[draft.i].personality = { ...z.base }; creator();
     },
-    edit: d => { draft.i = +d.i; sheet.querySelector('.page').scrollTop = 0; creator(); }, cFlip: () => { draft.back = !draft.back; syncCreatorInPlace(false); }, look: d => { draft.list[draft.i].look[d.k] = +d.i; delete draft.list[draft.i].headIdx; delete draft.list[draft.i].bodyIdx; syncCreatorInPlace(false); }, trait: d => { draft.list[draft.i].trait = d.k; creator(); }, job: d => { draft.list[draft.i].job = d.k; creator(); },
+    edit: d => { draft.i = +d.i; sheet.querySelector('.page').scrollTop = 0; creator(); }, cFlip: () => { draft.back = !draft.back; syncCreatorInPlace(false); }, look: d => { draft.list[draft.i].look[d.k] = +d.i; delete draft.list[draft.i].headIdx; delete draft.list[draft.i].bodyIdx; syncCreatorInPlace(false); }, trait: d => { draft.list[draft.i].trait = d.k; creator(); }, job: d => { const p = draft.list[draft.i]; p.job = p.job === d.k ? null : d.k; creator(); },
     dice: () => { const l = draft.list[draft.i].look; for (const k of ['skin', 'hairColor', 'hair', 'hat', 'top', 'topColor', 'bottom', 'bottomColor', 'shoes', 'shoeColor']) { const opts = freeIdx(k); if (opts.length) l[k] = opts[Math.floor(Math.random() * opts.length)]; } delete draft.list[draft.i].headIdx; delete draft.list[draft.i].bodyIdx; syncCreatorInPlace(true); },
     movein: () => {
       if (!draft.list.some(r => r.age !== 'child')) return toast('ต้องมีผู้ใหญ่อย่างน้อย 1 คนนะ', true);

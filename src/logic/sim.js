@@ -295,6 +295,13 @@ const DAY_KEYS = ['attendedDay', 'missedDay', 'offDay', 'sickLeaveDay', 'paidDay
 const newJob = (id, level = 1, from = 1) => ({ id, level, xp: 0, from, streak: 0, top: 0, hopAt: 0 });
 const inWindow = (min, start, dur) => ((min - start + 1440) % 1440) < dur;
 
+// สมาชิกที่ผู้เล่นสร้างเองไม่ได้เลือก trait ตรงๆ จึงใช้แบบที่ใกล้แต้มนิสัยที่สุด
+export function nearestTrait(data, personality) {
+  const far = base => Object.keys(base).reduce((a, k) => a + (base[k] - (personality[k] ?? 5)) ** 2, 0);
+  const all = Object.entries(data.people.traitToPersonality || {}).sort((a, b) => far(a[1]) - far(b[1]));
+  return all[0]?.[0] || 'sunny';
+}
+
 export function freshState(data, people = data.people.start, seed = 7, preset = 'cozy', familyMeta = {}) {
   const b = data.balance, classic = preset === 'classic';
   const lots = data.home.neighborhood || [];
@@ -325,7 +332,7 @@ export function freshState(data, people = data.people.start, seed = 7, preset = 
       const startJob = (age === 'child' || classic) ? null : (p.job ? newJob(p.job, 1, 2) : null);
       const xs = yardSpawn ? yardSpawns(spec) : [4, 6, 3, 5];
       return {
-        id: i, name: p.name, trait: p.trait || 'sunny', gender: p.gender === 'm' || p.gender === 'f' ? p.gender : 'n', age, personality, zodiac, school: age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: startJob, workTone: 'normal', missedWork: 0, spouse: null, x: xs[i] ?? spec.gate.x, y: yardSpawn ? (spec.rows - 2) : Math.min(6, spec.rows - 2), dir: 1,
+        id: i, name: p.name, trait: p.trait || nearestTrait(data, personality), gender: p.gender === 'm' || p.gender === 'f' ? p.gender : 'n', age, personality, zodiac, school: age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null, crisisMin: 0, look: { ...p.look }, outfitSlot: 'everyday', outfits: defaultOutfits(p.look), job: startJob, workTone: 'normal', missedWork: 0, spouse: null, x: xs[i] ?? spec.gate.x, y: yardSpawn ? (spec.rows - 2) : Math.min(6, spec.rows - 2), dir: 1,
         needs: Object.fromEntries(b.needs.map((n, j) => [n.id, 72 - ((i * 9 + j * 7) % 20)])), skills: Object.fromEntries(Object.keys(b.skills).map(s => [s, 0])),
       };
     }),
@@ -511,7 +518,7 @@ export function sanitize(data, raw) {
 }
 export const toSave = s => ({ ...s, goals: structuredClone(s.goals), visitor: null, guests: [], life: structuredClone(s.life ?? null), npcs: [], staff: structuredClone(s.staff ?? null), stains: structuredClone(s.stains || []), cozyMode: Boolean(s.cozyMode ?? true), classicJobMarket: Boolean(s.classicJobMarket), partyDay: s.partyDay || 0, familyName: s.familyName || '', familyBio: s.familyBio || '', lotId: s.lotId || 'lot_starter', evictedFamilies: [...(s.evictedFamilies || [])], memorials: structuredClone(s.memorials || []), doors: { ...(s.doors || {}) }, rooms: structuredClone(s.rooms || {}), lot: s.lot ? { walls: [...(s.lot.walls || [])], openings: { ...(s.lot.openings || {}) }, floors: { ...(s.lot.floors || {}) }, wallPaint: { ...(s.lot.wallPaint || {}) }, wallExtPaint: { ...(s.lot.wallExtPaint || {}) }, pool: [...(s.lot.pool || [])] } : null, bills: s.bills ? { ...s.bills } : null, services: { maid: Boolean(s.services?.maid), gardener: Boolean(s.services?.gardener) }, wardrobe: [...(s.wardrobe || [])], neighbors: structuredClone(s.neighbors || {}), people: s.people.map(({ id, name, trait, gender, age, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({ ...Object.fromEntries(DAY_KEYS.map(k => [k, rest[k] || 0])), boardMood: boardMood ?? null, freelance: freelance ? { ...freelance } : null, hopOffer: hopOffer ? { ...hopOffer } : null, id, name, trait, gender: gender || 'n', age: age || 'adult', personality: personality ? { ...personality } : undefined, zodiac: zodiac || undefined, school: school ? { ...school } : null, crisisMin: crisisMin || 0, inPool: Boolean(inPool), look, outfitSlot, outfits, job: job ? { ...job } : null, workTone: workTone || 'normal', missedWork: missedWork || 0, spouse: spouse ?? null, x, y, needs, skills, away: Boolean(away), shift: shift || 0 })) });
 
-export function exportSaveData(state, appVersion = '0.8.13') {
+export function exportSaveData(state, appVersion = '0.8.14') {
   return JSON.stringify({ v: VERSION, game: 'life-time', appVersion, exportedAt: new Date().toISOString(), data: toSave(state) }, null, 2);
 }
 export function parseImportSave(data, text) {
