@@ -18,8 +18,12 @@ export const POSES = {
   wave: t => ({ la: .15, ra: -2.4 + sin(t * 9) * .4, head: .05 + sin(t * 3) * .04 }),
   fight: t => ({ la: -1.6 + sin(t * 17) * .8, ra: -1.4 - sin(t * 15) * .9, ll: sin(t * 13) * .4, rl: -sin(t * 13) * .4, y: -abs(sin(t * 12)) * 4, lean: sin(t * 11) * .2 }),
   frozen: () => ({ la: 2.7, ra: -2.7, ll: -.12, rl: .12, head: -.06 }),
+  cuddle: t => ({ la: .1, ra: -.75 + sin(t * 1.5) * .05, ll: -1.1, rl: -1, lean: .1 + sin(t * 1.2) * .02, head: .17 + sin(t * 1.2) * .03, sq: sin(t * 2) * .01 }), // two side by side, leaning on each other
   hug: t => ({ la: -1.3, ra: -1.4, lean: .1, head: .16 + sin(t * 2) * .03 }),
 };
+
+/** The same pose leaning the other way, for the partner on the other side. */
+export const mirrorPose = q => ({ ...q, la: -(q.ra || 0), ra: -(q.la || 0), lean: -(q.lean || 0), head: -(q.head || 0) });
 
 // make(part) returns a sprite whose anchor is already on its pin.
 export function createRig(make, joints, { hair = false } = {}) { // hair: a layer behind the body that follows the head

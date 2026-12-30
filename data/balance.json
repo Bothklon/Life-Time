@@ -51,7 +51,7 @@
   "burglar": { "chance": 0.08, "startMin": 0, "endMin": 240, "reward": 500, "fightMin": 10 },
   "emergency": { "fineMin": 100, "fineMax": 150 },
   "mess": { "max": 12, "leaves": 3, "papers": 2 },
-  "baby": { "daysToChild": 3, "minBond": 75, "hungerDecay": 0.14, "moodDecay": 0.11, "cryBelow": 30, "neglectMax": 720, "lastChance": 360 },
+  "baby": { "termDays": 2, "waitMin": 120, "expecting": { "decay": { "hunger": 1.2, "energy": 1.15 }, "walk": 0.8 }, "daysToChild": 3, "minBond": 75, "hungerDecay": 0.14, "moodDecay": 0.11, "cryBelow": 30, "neglectMax": 720, "lastChance": 360 },
   "school": { "needDrift": { "hunger": 0.6, "energy": 1.25, "clean": 1, "bladder": 0.7, "fun": 0.8, "social": 0.2 }, "start": 480, "end": 870, "leave": 30, "carpoolWait": 60, "daysOff": [6, 0], "honorReward": 120, "militaryDays": 2, "tutorFee": 120, "tutorXp": 15, "grades": [{ "min": 85, "id": "A" }, { "min": 65, "id": "B" }, { "min": 45, "id": "C" }, { "min": 25, "id": "D" }, { "min": 0, "id": "F" }] },
   "crisis": { "starveMin": 180, "rescueFee": 150, "pleadChance": 0.25, "pleadBond": 0.005, "hourglass": 0.2, "pleadSeconds": 20, "pleadMin": 90, "revive": 30 },
   "ghost": { "chance": 0.35, "scares": 2, "startMin": 0, "endMin": 240, "energyDrop": 18, "funDrop": 15, "bladderDrop": 12 },

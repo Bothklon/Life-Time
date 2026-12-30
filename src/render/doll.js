@@ -23,6 +23,7 @@ export const lookKey = l =>
   (l.npcRole ? `|${l.npcRole}` : '') +
   (l.child ? '|kid' : '') +
   (l.elder ? '|old' : '') +
+  (l.belly ? `|b${l.belly}` : '') +
   (l.swim ? '|swim' : '') +
   (l.partySwim ? '|ps' : '');
 
@@ -850,9 +851,11 @@ const limb = (g, l, kind) => {
   }
 };
 
+// Expecting: a round paper tummy over the clothes, larger in the last half.
+const belly = (g, l) => { const [rx, ry] = l.belly > 1 ? [12.6, 9.6] : [9.4, 7.2], { topColor } = C(l); cut(g, oval(.8, -6.6, rx, ry), mix(topColor, '#ffffff', .1), { depth: 2, rim: .9, wash: .35 }); line(g, `M${-rx * .72} ${-6.6 + ry * .56}Q.8 ${-6.6 + ry * 1.12} ${rx * .84} ${-6.6 + ry * .48}`, mix(topColor, '#161b33', .42), 1.5, .75); };
 const HEAD = 1.13, bigHead = (g, l, opt) => { g.save(); g.scale(HEAD, HEAD); drawHead(g, l, opt); g.restore(); };
 const slim = (g, l, kind) => { const [kx, ky] = l.child ? CHILD_PROPORTION[kind] : [1, 1]; g.save(); g.scale((kind === 'arm' ? .8 : .86) * kx, ky); limb(g, l, kind); g.restore(); };
-const body = (g, l, back) => { const [kx, ky] = l.child ? CHILD_PROPORTION.body : [1, 1]; g.save(); g.scale(.93 * kx, ky); torso(g, l, back); g.restore(); };
+const body = (g, l, back) => { const [kx, ky] = l.child ? CHILD_PROPORTION.body : [1, 1]; g.save(); g.scale(.93 * kx, ky); torso(g, l, back); if (l.belly && !back) belly(g, l); g.restore(); };
 export const PARTS = {
   head: { w: 64, h: 62, x: 32, y: 39, draw: (g, l) => bigHead(g, l, { mood: 'normal', layer: 'front' }) },
   headHappy: { w: 64, h: 62, x: 32, y: 39, draw: (g, l) => bigHead(g, l, { mood: 'happy', layer: 'front' }) },

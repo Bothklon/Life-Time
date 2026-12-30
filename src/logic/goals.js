@@ -132,7 +132,7 @@ export const waiting = sim => (isOpen(sim) ? sim.data.goals.goals.filter(d => si
 
 // How far one goal is: { have, need, ok, parts: [{ text, done }] }. memo keeps work that several goals share.
 export function progress(sim, d, memo = {}) {
-  const s = sim.s, g = s.goals, n = g.n, need = d.need, full = s.people.length >= (sim.data.balance.householdMax ?? 4), hold = sim.data.goals.holdDays;
+  const s = sim.s, g = s.goals, n = g.n, need = d.need, full = sim.householdCount() >= (sim.data.balance.householdMax ?? 4), hold = sim.data.goals.holdDays;
   const plain = (have, unit = '') => ({ have: Math.min(have, need), need, ok: have >= need, parts: [{ text: `ตอนนี้ ${fmt(Math.min(have, need))} จาก ${fmt(need)}${unit}`, done: have >= need }] });
   const every = parts => ({ have: parts.filter(p => p.done).length, need: parts.length, ok: parts.every(p => p.done), parts });
   const held = (have, days, text) => (have >= need

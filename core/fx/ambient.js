@@ -4,7 +4,7 @@ import { createPool } from '../pool.js';
 import { bakeCanvas, cut, dot, line, oval, path, round } from '../paper.js';
 import { beatAt } from './puppet.js';
 
-export const AMBIENT_KINDS = ['steam', 'bubble', 'zzz', 'note', 'spark', 'drip', 'ripple', 'mote'];
+export const AMBIENT_KINDS = ['steam', 'bubble', 'zzz', 'note', 'spark', 'drip', 'ripple', 'mote', 'heart'];
 
 const DEFAULT_LIFE = {
   steam: 1.55,
@@ -15,6 +15,7 @@ const DEFAULT_LIFE = {
   drip: .95,
   ripple: 1.15,
   mote: 2.6,
+  heart: 1.9,
 };
 
 /** Pure deterministic paper-cut motion for one particle at normalized age k in [0..1]. */
@@ -62,6 +63,16 @@ export function ambientPose(kind, k, seed = 0) {
       scaleY: .72 + Math.sin(t * Math.PI) * .3,
       alpha: alpha * .95,
       rotation: Math.sin(t * 6 + seed) * .24,
+    };
+  }
+  if (kind === 'heart') {
+    return {
+      dx: Math.sin(t * 4.4 + seed) * 7 + s * 5,
+      dy: -t * 38,
+      scaleX: .6 + Math.sin(t * Math.PI) * .42,
+      scaleY: .6 + Math.sin(t * Math.PI) * .42,
+      alpha: alpha * .95,
+      rotation: Math.sin(t * 5 + seed) * .2,
     };
   }
   if (kind === 'spark') {
@@ -133,6 +144,10 @@ const ART = {
     g.stroke(new Path2D('M10 15.5V5.5L17 4.2V12.8'));
     cut(g, oval(8.2, 16, 2.8, 2.1, -.3), '#d06a4c', { depth: 0, rim: 0, wash: .15 });
     cut(g, oval(15.2, 13.5, 2.5, 1.9, -.3), '#d06a4c', { depth: 0, rim: 0, wash: .15 });
+  }, 2),
+  heart: () => bakeCanvas(22, 22, g => {
+    cut(g, path('M11 19C4.5 14.4 2 11 2 7.4C2 2.6 8.4 1.6 11 6C13.6 1.6 20 2.6 20 7.4C20 11 17.5 14.4 11 19Z', 1, 1, 20, 19), '#fff8ee', { depth: 1, rim: 0, wash: 0 });
+    cut(g, path('M11 16.6C6 13 4 10.4 4 7.8C4 4.4 8.8 3.8 11 8C13.2 3.8 18 4.4 18 7.8C18 10.4 16 13 11 16.6Z', 3, 3, 16, 14), '#d8586a', { depth: 0, rim: .4, wash: .2 });
   }, 2),
   spark: () => bakeCanvas(18, 18, g => {
     cut(g, path('M9 1.5L11.6 6.4L16.5 9L11.6 11.6L9 16.5L6.4 11.6L1.5 9L6.4 6.4Z', 1, 1, 16, 16), '#f5a638', { depth: 1, rim: .95, wash: .2 });

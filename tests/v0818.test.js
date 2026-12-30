@@ -11,7 +11,7 @@ import { ACTION_PROP, CHILD_PROPORTION, DOLL_MOODS, HAND_PROPS, moodForDoll, pro
 const actions = JSON.parse(readFileSync(new URL('../data/actions.json', import.meta.url)));
 
 test('ambient: every particle fades out, stays finite and small', () => {
-  assert.equal(AMBIENT_KINDS.length, 8);
+  assert.equal(AMBIENT_KINDS.length, 9);
   for (const kind of AMBIENT_KINDS) for (const seed of [0, 1.37, 99]) {
     assert.ok(ambientPose(kind, 1, seed).alpha < .01, kind);
     assert.ok(ambientPose(kind, .5, seed).alpha > .2, kind);

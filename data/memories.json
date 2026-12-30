@@ -14,7 +14,7 @@
   { "id": "rise", "title": "หัวหน้าจำชื่อได้แล้ว", "hint": "เลื่อนขั้นงาน 1 ครั้ง", "stat": "promoted", "goal": 1, "money": 200, "icon": "bag" },
   { "id": "master", "title": "เก่งขึ้นทีละหน้า", "hint": "ทักษะใดก็ได้ถึงระดับ 5", "stat": "skill", "goal": 5, "money": 250, "icon": "book" },
   { "id": "soul", "title": "คู่ใจ", "hint": "ความสัมพันธ์ถึง 80", "stat": "bond", "goal": 80, "money": 400, "icon": "heart" },
-  { "id": "baby", "title": "สมาชิกตัวจิ๋วของบ้าน", "hint": "รับขวัญเจ้าตัวน้อยในเปล 1 คน", "stat": "babies", "goal": 1, "money": 250, "icon": "heart" },
+  { "id": "baby", "title": "สมาชิกตัวจิ๋วของบ้าน", "hint": "มีลูกหรือรับเลี้ยงเจ้าตัวน้อย 1 คน", "stat": "babies", "goal": 1, "money": 250, "icon": "heart" },
   { "id": "honor", "title": "นักเรียนเกรด A", "hint": "เด็กในบ้านทำเกรด A สำเร็จ", "stat": "honors", "goal": 1, "money": 300, "icon": "star" },
   { "id": "photo", "title": "รูปแรกไม่มีใครหลับตา", "hint": "ถ่ายรูปลงอัลบั้ม 1 รูป", "stat": "photos", "goal": 1, "money": 60, "icon": "camera" },
   { "id": "selfboss", "title": "เจ้านายคนใหม่คือตัวเอง", "hint": "ลาออกแล้วหาเงินจากงานอิสระได้ 1 ครั้ง", "stat": "wentFree", "goal": 1, "money": 120, "icon": "brush" },

@@ -27,13 +27,14 @@ import { mapPinSvg, neighborhoodBgSvg } from './map-art.js';
 import { CAST, familiesHtml, lotOf, pictureSoundHtml, slotMenuHtml, sw, titleHtml, wipeHtml } from './title.js';
 import { createCoach } from './coach-ui.js';
 import { missingBasics } from '../logic/coach.js';
+import { freeCrib, onLeave, waitText } from '../logic/family.js';
 import { createCloudSync } from '../../core/cloud.js';
 import { CLOUD_CONFIG } from '../cloud-config.js';
 import { applyFamilies, createFamilyCodec, familiesMeta, readFamilies } from '../logic/cloud-save.js';
 import { cloudButton, createCloudPanel } from './cloud-ui.js';
 import { albumDetailHtml, albumGalleryHtml } from './album-ui.js';
 
-const APP_VERSION = '0.8.29';
+const APP_VERSION = '0.8.30';
 
 const $ = id => document.getElementById(id), hud = $('hud'), dock = $('dock'), tray = $('tray'), sheet = $('sheet'), boot = $('boot'), titleEl = $('title'), saveFile = $('saveFile'), milestoneEl = $('milestone');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), baht = n => Math.round(n).toLocaleString('en-US');
@@ -319,6 +320,8 @@ async function main() {
       if (o.baby?.crying) alerts.push(`<div class="alert-pill is-baby">${icon('baby', 18)}<span>น้อง${esc(o.baby.name)} ${o.baby.warned ? 'ถูกปล่อยนานเกินไป รีบดูแลด่วน!' : 'ร้องไห้!'}</span></div>`);
     }
     lv = 2;
+    const due = s.people.find(r => onLeave(r));
+    if (due && !freeCrib(sim)) alerts.push(bar('is-baby', 'baby', `${esc(due.name)}ใกล้คลอด ต้องมีเปลว่างก่อน`, 'ซื้อเปล', 'data-act="shopFor" data-k="crib"', 'main'));
     for (const r of s.people) {
       if (sim.carpoolActive(r) && r.cur?.action !== 'work') {
         alerts.push(bar('is-carpool', 'bag', `${esc(sim.carpoolName(r))}รอ ${esc(r.name)} (${sim.carpoolLeftMin(r)} นาที)`, 'ขึ้นรถ', `data-act="goWork" data-i="${r.id}"`, 'main'));
@@ -467,7 +470,7 @@ async function main() {
         <div class="facts"><div><span>อารมณ์</span><b>${sim.moodName(p)}</b></div><div><span>ความสวยห้อง</span><b>${room}% (+${Math.round((room / 100) * (data.balance.roomScore?.moodBonus ?? 12))})</b></div></div>`,
       work: () => `${J ? hopCard(p) : ''}${J ? careerCard(p) : `<p class="note">${esc(lifeNote)}</p>`}
         <h3 class="sub-h">ทักษะ</h3><div class="facts">${Object.entries(data.balance.skills).map(([k, n]) => `<div><span>${n}</span><b>${Math.floor(p.skills[k])}</b></div>`).join('')}</div>`,
-      me: () => `<div class="facts"><div><span>อายุ</span><b>${p.years} ปี · ${data.people.ages[p.age].name}</b></div>${toNext === null ? '' : `<div><span>${p.age === 'child' ? 'โตเป็นผู้ใหญ่ใน' : 'เข้าวัยชราใน'}</span><b>${toNext} วัน</b></div>`}<div><span>ราศี</span><b>${esc(zInfo?.name || 'เมษ')}</b></div><div><span>ครอบครัว</span><b>${data.goals.tiers[sim.s.goals.tier - 1].name}</b></div><div><span>เพื่อนสนิท</span><b>${sim.familyFriends()} คน</b></div>${spouseName ? `<div><span>คู่สมรส</span><b>${esc(spouseName)} ♥</b></div>` : ''}<div><span>${sim.bondName()}</span><b>${Math.round(sim.s.bond)}</b></div></div>
+      me: () => `<div class="facts"><div><span>อายุ</span><b>${p.years} ปี · ${data.people.ages[p.age].name}</b></div>${toNext === null ? '' : `<div><span>${p.age === 'child' ? 'โตเป็นผู้ใหญ่ใน' : 'เข้าวัยชราใน'}</span><b>${toNext} วัน</b></div>`}<div><span>ราศี</span><b>${esc(zInfo?.name || 'เมษ')}</b></div><div><span>ครอบครัว</span><b>${data.goals.tiers[sim.s.goals.tier - 1].name}</b></div><div><span>เพื่อนสนิท</span><b>${sim.familyFriends()} คน</b></div>${p.expecting ? `<div><span>ตั้งครรภ์</span><b>${waitText(p)}</b></div>` : ''}${p.parents?.length ? `<div><span>ลูกของ</span><b>${esc(p.parents.join(' และ '))}</b></div>` : ''}${spouseName ? `<div><span>คู่สมรส</span><b>${esc(spouseName)} ♥</b></div>` : ''}<div><span>${sim.bondName()}</span><b>${Math.round(sim.s.bond)}</b></div></div>
         <h3 class="sub-h">นิสัย</h3><div class="trait-list">${(data.people.personalityAxes || []).map(ax => { const v = p.personality?.[ax.id] ?? 5; return `<div class="trait"><span>${esc(ax.name)}</span><i role="img" aria-label="${v} จาก 10">${Array.from({ length: 10 }, (_, i) => `<u${i < v ? ' class="on"' : ''}></u>`).join('')}</i></div>`; }).join('')}</div>`,
     };
     showTray(`<div class="head"><h2>${esc(p.name)} · ${sim.moodName(p)}</h2>${isChild ? `<span class="grade-badge ${gradeCls}">เกรด ${grade}</span>` : ''}<button class="fit" data-act="wardrobe">${icon('hanger', 18)}<span>แต่งตัว</span></button><button class="sq" data-act="close" aria-label="ปิด">${icon('close')}</button></div>
@@ -1972,7 +1975,7 @@ async function main() {
 
   // ---- what happened ----
   // Already on the alert bar, or on a paper card: one place is enough, so these make no toast.
-  const ON_BAR = new Set('fireStarted ring row burglar alarmTriggered grimArrive grimWaits repoDue bill billWarn clownArrive ghostArrive babyCry babyWarn carpool tierUp married babyBorn babyGrowUp grewAdult becameElder farewellSoon passedAway schoolHonor promoted'.split(' '));
+  const ON_BAR = new Set('fireStarted ring row burglar alarmTriggered grimArrive grimWaits repoDue bill billWarn clownArrive ghostArrive babyCry babyWarn carpool tierUp married babyBorn babyGrowUp expecting cribNeeded grewAdult becameElder farewellSoon passedAway schoolHonor promoted'.split(' '));
   // The outcome of an emergency still speaks during one; small talk steps aside first.
   const URGENT = new Set('fireOut fireBurned fireReport shocked poolTrapped poolDrown poolRescue rescue grimSpared grimPleadFailed grimTook burglarStole burglarGone burglarCaught babySafe babyTaken repo serviceShort falseAlarm fail'.split(' '));
   const CHAT = new Set('visitor guestMet guestHint callMissed cheer guestComfort goodNews gossip studyPal rideHome ghostFridge newspaper friendDecay neighborFriend day guestStay visitorGift dropGone'.split(' '));
@@ -2162,7 +2165,11 @@ async function main() {
       else if (e.type === 'burglar') { foley.emit('burglar.arrive'); if (!e.hasAlarm) toast(bark(data.narrative?.barks?.npc?.burglar?.enter) || 'ขโมยแอบย่องเข้าบ้านตอนทุกคนหลับ!', true); }
       else if (e.type === 'burglarStole') { foley.emit('burglar.steal'); toast(bark(data.narrative?.barks?.npc?.burglar?.steal, null, { item: e.item }) || `ขโมยฉก ${e.item} (${baht(e.price)} บ.) หนีไปแล้ว!`, true); }
       else if (e.type === 'burglarCaught') { scene.calmDust(); foley.emit('burglar.caught'); toast(`${bark(data.narrative?.barks?.npc?.police?.catch) || 'ตำรวจจับขโมยได้แล้ว!'} ${e.returned ? `คืน ${e.returned} + ` : ''}รางวัลนำจับ +${baht(e.reward)} บ.`); maybeEvent(ev => ev.trigger?.npc === 'police', sel, 0.6); }
-      else if (e.type === 'babyBorn') { foley.emit('baby.born'); toast(bark(data.narrative?.barks?.family?.babyBorn, null, { name: e.name }) || `ยินดีต้อนรับน้อง${e.name} สู่บ้านกระดาษ! ดูแล 3 วันน้องจะโตเป็นวัยเด็ก`); showMilestone({ iconId: 'baby', title: `ต้อนรับน้อง${e.name}!`, body: 'สมาชิกตัวน้อยมาถึงบ้านกระดาษแล้ว ดูแล 3 วันน้องจะโตเป็นวัยเด็ก', tag: 'สมาชิกใหม่' }); const o = sim.obj(e.id); if (o) scene.burst(o.x + .5, o.y + .5, 24); save(); }
+      else if (e.type === 'babyPlan') toast(`${e.name} กับ ${e.mate} จูงมือกันไปนั่งคุยที่เตียง`);
+      else if (e.type === 'babyPlanOff') toast('อีกคนติดธุระ ไว้ชวนกันใหม่ได้');
+      else if (e.type === 'expecting') { const m = sim.person(e.pid), h = data.balance.baby.termDays; foley.emit('memory'); showMilestone({ iconId: 'baby', title: `${e.name} ตั้งครรภ์แล้ว!`, body: `อีก ${h} วันเจ้าตัวน้อยจะมา ${freeCrib(sim) ? 'เปลพร้อมแล้ว' : 'เตรียมเปลไว้หนึ่งหลังนะ'}`, tag: 'ข่าวดี' }); if (m) scene.burst(m.x + .5, m.y + .5, 20); save(); }
+      else if (e.type === 'bellyGrow') { toast(`ท้องของ${e.name}โตขึ้นแล้ว วันสุดท้ายหยุดงานพักอยู่บ้านได้`); save(); }
+      else if (e.type === 'babyBorn') { foley.emit('baby.born'); const kid = `น้อง${e.name}`; showMilestone({ iconId: 'baby', title: `ต้อนรับ${kid}!`, body: `${e.born ? `ลูก${e.gender === 'f' ? 'สาว' : 'ชาย'}ของ ${e.parents.join(' และ ')}` : `${e.parents.join(' และ ')} รับเป็นลูกแล้ว`} ดูแล ${data.balance.baby.daysToChild} วันน้องจะโตเป็นวัยเด็ก`, tag: e.born ? 'คลอดแล้ว' : 'ลูกบุญธรรม', wait: true }); const o = sim.obj(e.id); if (o) scene.burst(o.x + .5, o.y + .5, 24); save(); }
       else if (e.type === 'babyCry') { foley.emit('baby.cry'); toast(bark(data.narrative?.barks?.family?.babyCry, null, { name: e.name }) || `น้อง${e.name} กำลังร้องไห้! แตะเปลเพื่อป้อนนมหรืออุ้มกล่อม`, true); }
       else if (e.type === 'babyCared') { foley.emit('baby.care'); toast(bark(data.narrative?.barks?.family?.[e.kind === 'feed' ? 'babyFeed' : 'babyRock'], null, { name: e.name }) || `ดูแลน้อง${e.name} เรียบร้อย (${e.kind === 'feed' ? 'ป้อนนมแล้ว' : 'กล่อมหลับแล้ว'})`); }
       else if (e.type === 'babyTaken') { foley.emit('need.warn'); toast(bark(data.narrative?.barks?.family?.babyTaken, null, { name: e.name }) || `นักสังคมสงเคราะห์มารับน้อง${e.name} ไปดูแลชั่วคราวเพราะไม่ได้รับการดูแล`, true); save(); }

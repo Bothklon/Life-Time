@@ -8,7 +8,7 @@ import { createThoughtCues } from '../../core/fx/indicator.js';
 import { createPuffs } from '../../core/fx/puff.js';
 import { createAmbientFx } from '../../core/fx/ambient.js';
 import { createBloom } from '../../core/fx/bloom.js';
-import { createRig, POSES } from '../../core/fx/rig.js';
+import { createRig, mirrorPose, POSES } from '../../core/fx/rig.js';
 import { beatAt } from '../../core/fx/puppet.js';
 import { bakeCanvas, cut, cutPoly, dot, line, noiseTile, oval, toTexture } from '../../core/paper.js';
 import { footprint, inBox, iso, turn, turnBox } from '../../core/iso/project.js';
@@ -30,6 +30,7 @@ const STAIN_ART = {
 };
 import { bakePart, bakeProp, CANE, hasBackHair, jointsOf, lookKey, lookOf, moodForDoll, PARTS, propForAction, proportionOf } from './doll.js';
 import { ICONS } from './icons.js';
+import { bellyOf } from '../logic/family.js';
 import { chatty } from '../logic/callers.js';
 import { createTraffic } from '../logic/traffic.js';
 import { vehicleKey, vehicleModel } from './vehicles.js';
@@ -45,6 +46,7 @@ const SEAT = {
   shower: () => [.5, .55, .1], shower_deluxe: () => [.5, .55, .12],
   bathtub: () => [1.0, .52, .24], bathtub_deluxe: () => [1.0, .52, .28],
   hottub: s => [[.55, .55, .36], [1.45, .55, .36], [.55, 1.45, .36], [1.45, 1.45, .36]][s % 4],
+  ...Object.fromEntries(['bed_double_basic', 'bed_double_mod', 'bed_double_deluxe'].map(id => [id, s => [.46 + s * 1.08, 1.7, .46]])), // two on the edge at the foot of the bed
   toilet: () => [.5, .58, .36], toilet_deluxe: () => [.5, .58, .38],
 };
 const LIE = 50; // from a head on a pillow down to where the feet of a standing doll would be
@@ -177,7 +179,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     if (o.type === 'paper_disco_ball') return { ...base, on: Boolean(o.on || sim.s.partyDay === sim.s.day) };
     if (o.type === 'firefly_lantern') return { ...base, night: sim.isNight() };
     if (o.type === 'dessert_cart') return { ...base, empty: (o.servings ?? 6) <= 0 };
-    if (o.type.startsWith('bed')) { const looks = []; for (const q of sim.s.people) if (q.on?.obj === o.id && q.cur?.phase === 'do') looks[q.on.slot || 0] = lookOf(q); return looks.length ? { ...base, sleeper: Array.from(looks, l => l || null) } : { ...base, messy: Boolean(o.messy) }; }
+    if (o.type.startsWith('bed')) { const looks = []; for (const q of sim.s.people) if (q.on?.obj === o.id && q.cur?.phase === 'do' && data.actions[q.cur.action]?.pose === 'lie') looks[q.on.slot || 0] = lookOf(q); return looks.length ? { ...base, sleeper: Array.from(looks, l => l || null) } : { ...base, messy: Boolean(o.messy) }; }
     return base;
   };
   const keyOf = (type, rot, s) => `${type}|${rot}|${s.sleeper ? s.sleeper.map(l => l ? lookKey(l) : '').join('+') : ''}${s.stage ?? ''}${s.wet ? 'w' : ''}${s.broken ? 'b' : ''}${s.dirty ? 'd' : ''}${s.fire ? 'f' : ''}${s.alert ? 'a' : ''}${s.baby ? 'y' : ''}${s.crying ? 'c' : ''}${s.messy ? 'm' : ''}${s.burnt ? 'u' : ''}${s.down ? 'l' : ''}${s.on ? 'o' : ''}${s.night ? 'n' : ''}${s.empty ? 'e' : ''}${s.serving ? `|${s.serving}` : ''}`;
@@ -328,6 +330,8 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
         ambient.spawn('bubble', a.px + (fxTick % 2 ? 1 : -1) * (21 + (fxTick * 5) % 6), a.py - 16, { scale: .88 });
       } else if (MUSIC_ACTS.has(aid) && fxTick % 2 === 0) {
         ambient.spawn('note', a.px + side * 32, a.py - 34, { tint: NOTE_TINTS[(fxTick + p.id) % NOTE_TINTS.length], scale: .92 });
+      } else if (aid === 'cuddle' && (fxTick + p.cur.slot * 2) % 4 === 0) {
+        ambient.spawn('heart', a.px + side * 8, a.py - 58, { scale: .95 });
       } else if (aid === 'water' && fxTick % 2 === 0) {
         ambient.spawn('drip', a.px + 8, a.py - 22, { scale: .85 });
       }
@@ -416,6 +420,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       const swStyle = swOut?.swimStyle ?? (swOut?.partySwim || p.look.partySwim ? 1 : 0);
       const renderLook = swimWear ? { ...p.look, ...(swOut || {}), swim: true, swimStyle: swStyle, partySwim: swStyle === 1 } : { ...p.look };
       if (p.age === 'child') renderLook.child = true; else if (p.age === 'elder') renderLook.elder = true;
+      if (p.expecting) renderLook.belly = bellyOf(data, p);
       const curLk = lookKey(renderLook);
       let a = actors.get(p.id);
       if (a && a.lk !== curLk) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); actors.delete(p.id); a = null; }
@@ -456,13 +461,15 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       a.ic.rotation = -a.bub.rotation;
       if (tick) {
         let pose = p.cur?.phase === 'walk' ? 'walk' : act ? act.pose : npcPose(p);
-        if (sit && pose !== 'doze') pose = pose === 'eat' ? 'eat' : 'sit';
-        const q = reduced() ? POSES[pose === 'walk' || pose === 'lie' ? 'stand' : pose](.2) : (POSES[pose] ?? POSES.stand)(t + a.seed);
+        if (sit && pose !== 'doze') pose = pose === 'eat' || pose === 'cuddle' ? pose : 'sit';
+        let q = reduced() ? POSES[pose === 'walk' || pose === 'lie' ? 'stand' : pose](.2) : (POSES[pose] ?? POSES.stand)(t + a.seed);
         if (sit) { q.ll = -1.1; q.rl = -1; q.legs = 0; }
         if (p.age === 'elder' && !lying) { q.lean = (q.lean || 0) + .07; q.head = (q.head || 0) - .03; } // a slight stoop
         const cane = p.age === 'elder' && !lying && !p.inPool && p.cur?.phase === 'walk';
         if (cane) q.ra = -.46 + (q.ra || 0) * .22; // the cane hand stays out at the side, so the stick never crosses the body
-        const face = V.dir(p.dir); a.handX = face === 1 || face === 2 ? -20 : 20; a.rig.set(q, face === 1 || face === 2, { headScale, wade: p.inPool });
+        const face = V.dir(p.dir);
+        if (pose === 'cuddle' && s) { const t2 = data.catalog.items[s.o.type], [lx, ly] = SEAT[s.o.type](p.cur.slot ? 0 : 1), [mx, my] = turn(lx, ly, t2.w, t2.d, s.o.rot), toRight = V.iso(s.o.x + mx, s.o.y + my, 0)[0] > V.iso(s.x, s.y, 0)[0]; if (toRight === (face === 1 || face === 2)) q = mirrorPose(q); } // lean towards the other one
+        a.handX = face === 1 || face === 2 ? -20 : 20; a.rig.set(q, face === 1 || face === 2, { headScale, wade: p.inPool });
         const bk = face >= 2;
         const mood = !bk && !q.asleep && !p.role ? moodForDoll(p, p.needs ? sim.mood(p) : 60) : 'normal';
         const hk = bk ? 'headBack' : q.asleep ? 'headSleep' : mood === 'happy' ? 'headHappy' : mood === 'sad' ? 'headSad' : mood === 'angry' ? 'headAngry' : 'head';

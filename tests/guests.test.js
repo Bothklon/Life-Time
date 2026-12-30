@@ -117,7 +117,7 @@ test('several guests: four at most, no doubles, talks reach the right one, boxed
 });
 test('save v19: life survives, an ongoing welcome starts again, guests are never written', () => {
   const s = make(25); s.s.life.wagon = 'here'; s.s.life.walks = [700, 800]; const raw = JSON.parse(JSON.stringify(toSave(s.s))); assert.deepEqual(raw.guests, []); assert.equal(raw.visitor, null);
-  const l = sanitize(data, raw).life; assert.equal(l.wagon, 'pending'); assert.deepEqual(l.walks, [700, 800]); assert.equal(VERSION, 19);
+  const l = sanitize(data, raw).life; assert.equal(l.wagon, 'pending'); assert.deepEqual(l.walks, [700, 800]); assert.ok(VERSION >= 19);
 });
 test('soak: 12 lively days keep every number sane and the lot never overflows', () => {
   const s = make(26); s.s.life.wagon = 'pending'; let top = 0, bye = 0; const r = (() => { let x = 5; return () => (x = (x * 16807) % 2147483647) / 2147483647; })();

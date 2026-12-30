@@ -4,6 +4,7 @@ import { footprint, turn } from '../../core/iso/project.js';
 import { byteLength, DEFAULT_MAX_SAVE_BYTES } from '../../core/storage.js';
 import { evaluate, hasReward, newGoals, sanitizeGoals, tick, track } from './goals.js';
 import { CAUSES, haunting, remembered, restless, addStain, burned, chatBlocked, chatted, callEmergency, chatty, fireReport, grimSpares, grimTakes, isNpcId, neglected, newStaff, npcById, npcOf, pleadOdds, realTick, repoHere, REPO_LOCK, sanitizeStaff, sanitizeStains, schoolFailed, spreadFire, stainAt, stepNpcs, stepYard, wipeStain } from './callers.js';
+import { bellyOf, cleanBaby, cleanExpecting, cleanParents, conceive, goTogether, onLeave, ownLook, pairLost, pairWaits, planBlocked, planOffered, saveBaby, stepExpecting } from './family.js';
 import { canInvite, guestBlocked, guestById, guestOffers, hasTag, installVisitor, insideGuests, instant, invite, isGuestId, movedHome, newLife, pruneMemoryTags, sanitizeLife, sanitizeTags, startParty, stepGuests, talked, upset, visiting } from './guests.js';
 import { freelanceKind } from './story.js';
 import { breakDuo, heard, lands, memoryBlocks, partnerSees, rebuffed, turnsDown } from './street.js';
@@ -12,7 +13,7 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const num = (v, d, a = -Infinity, b = Infinity) => (Number.isFinite(v) ? clamp(v, a, b) : d);
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const FRONT = [1, 2, 3, 0]; // object rot -> direction index of its front
-export const VERSION = 19;
+export const VERSION = 20;
 export const MAX_SAVE_BYTES = DEFAULT_MAX_SAVE_BYTES;
 export const MAX_IMPORT_BYTES = DEFAULT_MAX_SAVE_BYTES;
 export const OPENING_KINDS = new Set(['door', 'archway', 'window']);
@@ -294,6 +295,12 @@ export const MIGRATIONS = {
   17: raw => (raw && typeof raw === 'object' ? { ...raw, goals: null } : raw),
   // v19: life on the street. An old home was welcomed long ago, so only a new home or a new lot gets the welcome visit
   18: raw => (raw && typeof raw === 'object' ? { ...raw, life: null } : raw),
+  // v20: babies on the way. Whoever was still a child when this home began is marked as raised here, so they count as family
+  19: raw => {
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.people)) return raw;
+    const day = Number.isFinite(raw.day) ? raw.day : 1;
+    return { ...raw, people: raw.people.map(p => (p && typeof p === 'object' && (p.age === 'child' || (Number.isFinite(p.years) && p.years - (day - 1) < 18 && !Number.isInteger(p.spouse))) ? { ...p, raised: true } : p)) };
+  },
 };
 
 const defaultNeighbors = data => Object.fromEntries((data.people.visitors || []).map(v => [v.id, { bond: 10, visited: 0, married: false, lastContactDay: 1 }]));
@@ -459,7 +466,7 @@ export function sanitize(data, raw) {
       if (o.type === 'dessert_cart') c.servings = Math.floor(num(o.servings, 6, 0, 6));
       if (t.grows) Object.assign(c, { grow: num(o.grow, 0, 0, 1), wet: num(o.wet, 0, 0, b.grow.wet), sown: Boolean(o.sown) });
       if (t.crib && o.baby && typeof o.baby === 'object') {
-        c.baby = { name: String(o.baby.name || 'เจ้าตัวน้อย').slice(0, 14), days: Math.floor(num(o.baby.days, 0, 0, 10)), hunger: num(o.baby.hunger, 80, 0, 100), mood: num(o.baby.mood, 80, 0, 100), crying: Boolean(o.baby.crying), neglect: num(o.baby.neglect, 0, 0, 2000) };
+        c.baby = { name: String(o.baby.name || 'เจ้าตัวน้อย').slice(0, 14), days: Math.floor(num(o.baby.days, 0, 0, 10)), hunger: num(o.baby.hunger, 80, 0, 100), mood: num(o.baby.mood, 80, 0, 100), crying: Boolean(o.baby.crying), neglect: num(o.baby.neglect, 0, 0, 2000), ...cleanBaby(data, o.baby) };
       }
       if (t.break && o.broken) c.broken = true;
       if (o.dirty) c.dirty = true;
@@ -529,6 +536,8 @@ export function sanitize(data, raw) {
     p.freelance = { day: Math.floor(num(r.freelance?.day, 0, 0, s.day)), earned: num(r.freelance?.earned, 0, 0, 1e5) };
     p.hopOffer = p.job && Object.hasOwn(P.jobs, r.hopOffer?.id) ? { id: r.hopOffer.id, level: Math.floor(num(r.hopOffer.level, 4, 1, b.work.maxLevel)) } : null;
     p.spouse = p.age !== 'child' && Number.isInteger(r.spouse) && r.spouse >= 0 && r.spouse < s.people.length && r.spouse !== i ? r.spouse : null;
+    if (p.gender === 'n' && p.spouse !== null) p.gender = P.visitors.find(v => v.name === p.name)?.gender || 'n'; // a neighbour who married in before neighbours had one
+    p.parents = cleanParents(r.parents); p.raised = Boolean(r.raised); p.expecting = cleanExpecting(data, p, r.expecting);
     for (const k of Object.keys(p.needs)) p.needs[k] = num(r.needs?.[k], 60, 0, 100);
     for (const k of Object.keys(p.skills)) p.skills[k] = num(r.skills?.[k], 0, 0, b.skillMax);
     if (r.away && (p.job || p.age === 'child')) { p.x = spec.gate.x; p.y = spec.gate.y; p.away = true; p.shift = num(r.shift, 0, 0, 1440); }
@@ -548,7 +557,7 @@ function serializeObject(o) {
   if (Number.isFinite(o.servings)) c.servings = o.servings;
   if (Number.isFinite(o.grow) || o.sown !== undefined) { c.grow = o.grow || 0; c.wet = o.wet || 0; c.sown = Boolean(o.sown); }
   if (o.baby && typeof o.baby === 'object') {
-    c.baby = { name: o.baby.name, days: o.baby.days || 0, hunger: o.baby.hunger, mood: o.baby.mood, crying: Boolean(o.baby.crying), neglect: o.baby.neglect || 0 };
+    c.baby = { name: o.baby.name, days: o.baby.days || 0, hunger: o.baby.hunger, mood: o.baby.mood, crying: Boolean(o.baby.crying), neglect: o.baby.neglect || 0, ...saveBaby(o.baby) };
   }
   if (o.broken) c.broken = true;
   if (o.dirty) c.dirty = true;
@@ -635,7 +644,10 @@ export function toSave(s) {
     nextId: s.nextId ?? ((s.objects?.length || 0) + 1),
     goals: structuredClone(s.goals ?? null),
     objects: (s.objects || []).map(serializeObject),
-    people: (s.people || []).map(({ id, name, trait, gender, age, years, lifespan, farewellDay, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, x, y, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({
+    people: (s.people || []).map(({ id, name, trait, gender, age, years, lifespan, farewellDay, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, parents, raised, expecting, x, y, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({
+      parents: [...(parents || [])],
+      raised: Boolean(raised),
+      expecting: expecting ? { ...expecting, look: expecting.look ? { ...expecting.look } : null } : null,
       ...Object.fromEntries(DAY_KEYS.map(k => [k, rest[k] || 0])),
       boardMood: boardMood ?? null,
       freelance: freelance ? { ...freelance } : null,
@@ -718,7 +730,7 @@ export class Sim {
     state.lot.walls ??= []; state.lot.openings ??= {}; state.lot.floors ??= {}; state.lot.wallPaint ??= {}; state.lot.wallExtPaint ??= {}; state.lot.pool ??= [];
     state.neighbors ??= defaultNeighbors(data);
     for (const v of data.people.visitors || []) { state.neighbors[v.id] ??= { bond: 10, visited: 0, married: false }; state.neighbors[v.id].lastContactDay ??= state.day; state.neighbors[v.id].married = Boolean(state.neighbors[v.id].married); }
-    for (const p of state.people) { p.years ??= startYears(data, p.age); p.lifespan ??= lifespanOf(data, p.name); p.farewellDay ??= null; p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; for (const k of DAY_KEYS) p[k] ??= 0; p.boardMood ??= null; p.freelance ??= { day: 0, earned: 0 }; p.hopOffer ??= null; p.spouse ??= null; p.gender ??= 'n'; p.age ??= 'adult'; p.ageDays ??= 0; p.personality ??= normalizePersonality(data, null, p.trait); p.zodiac ??= calcZodiac(data, p.personality); p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; p.inPool = Boolean(p.inPool && state.lot.pool.length); p.poolTrapped = false; }
+    for (const p of state.people) { p.years ??= startYears(data, p.age); p.lifespan ??= lifespanOf(data, p.name); p.farewellDay ??= null; p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; for (const k of DAY_KEYS) p[k] ??= 0; p.boardMood ??= null; p.freelance ??= { day: 0, earned: 0 }; p.hopOffer ??= null; p.spouse ??= null; p.parents ??= []; p.raised ??= false; p.expecting ??= null; p.gender ??= 'n'; p.age ??= 'adult'; p.ageDays ??= 0; p.personality ??= normalizePersonality(data, null, p.trait); p.zodiac ??= calcZodiac(data, p.personality); p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; p.inPool = Boolean(p.inPool && state.lot.pool.length); p.poolTrapped = false; }
     state.goals ??= sanitizeGoals(data, null);
     this.goalT = 0; this.goalDirty = true;
     this.rebuild();
@@ -912,7 +924,7 @@ export class Sim {
   moodName(p) { const m = Math.max(0, this.mood(p)); return this.data.balance.moods.find(x => m >= x.min).name; }
   bondName(val = this.s.bond) { return this.data.balance.bonds.find(x => val >= x.min).name; }
   jobTitle(p) { if (p?.age === 'child') return `นักเรียน (เกรด ${this.schoolGrade(p)})`; if (!p?.job) return 'ยังไม่สังกัดงาน'; const J = this.data.people.jobs[p.job.id]; return J?.ranks?.[p.job.level - 1]?.title || J?.name || ''; }
-  householdCount() { return this.s.people.length + this.s.objects.filter(o => o.baby).length; }
+  householdCount() { return this.s.people.length + this.s.objects.filter(o => o.baby).length + this.s.people.filter(p => p.expecting).length; } // a baby on the way already has its place
   schoolGrade(p) { const xp = p?.school?.gradeXp ?? 55, g = this.data.balance.school?.grades || []; return (g.find(x => xp >= x.min) || g[g.length - 1] || { id: 'C' }).id; }
   schoolBusActive(p) {
     const sc = this.data.balance.school || { start: 480, leave: 30, carpoolWait: 60 }, start = sc.start - sc.leave, end = start + (sc.carpoolWait ?? 60);
@@ -1055,26 +1067,28 @@ export class Sim {
     this.emit('partyThrown', { cost, count: guests.length, coming });
     return { ok: true, cost, count: guests.length, coming };
   }
-  spawnBaby(o, parent) {
+  /** kid: { gender, look, parents, born } for a birth; without it the baby is adopted by `parent` */
+  spawnBaby(o, parent, kid = null) {
     if (!o || !this.item(o).crib || o.baby) return { ok: false, reason: 'เปลไม่ว่าง' };
     if (this.householdCount() >= (this.data.balance.householdMax ?? 4)) return { ok: false, reason: 'บ้านเต็มแล้ว (สูงสุด 4 คน)' };
     const used = new Set([...this.s.people.map(p => p.name), ...this.s.objects.filter(x => x.baby).map(x => x.baby.name)]);
-    const pool = (this.data.people.babyNames).filter(n => !used.has(n));
+    const gender = kid?.gender || (this.rand() < 0.5 ? 'f' : 'm');
+    const pool = this.data.people.babyNames[gender].filter(n => !used.has(n));
     const name = pool.length ? pool[Math.floor(this.rand() * pool.length)] : `น้องน้อย ${this.s.day}`;
-    o.baby = { name, days: 0, hunger: 85, mood: 85, crying: false, neglect: 0, parentLook: parent?.look ? { ...parent.look } : null };
-    this.emit('babyBorn', { id: o.id, name });
+    o.baby = { name, days: 0, hunger: 85, mood: 85, crying: false, neglect: 0, gender, look: kid?.look || ownLook(this, gender), parents: kid?.parents || [parent?.name, (Number.isInteger(parent?.spouse) ? this.person(parent.spouse)?.name : '')].filter(Boolean), born: Boolean(kid?.born) };
+    this.emit('babyBorn', { id: o.id, name, gender, born: o.baby.born, parents: [...o.baby.parents] });
     return { ok: true, name };
   }
   growBaby(o) {
     if (!o?.baby) return false;
     const b = this.data.balance, cap = b.householdMax ?? 4;
-    if (this.s.people.length >= cap) { o.baby = null; return false; }
+    if (this.s.people.length >= cap) return false; // no room yet: the little one stays in the crib and is asked again tomorrow
     const bb = o.baby, traits = Object.keys(this.data.people.traits), trait = traits[Math.floor(this.rand() * traits.length)] || 'sunny';
-    const baseLook = bb.parentLook || this.s.people[0]?.look || this.data.people.start[0].look;
-    const look = { ...baseLook, hat: 0, top: 0, bottom: 1, shoes: 0 };
+    const baseLook = bb.look || this.s.people[0]?.look || this.data.people.start[0].look;
+    const look = bb.look ? { ...this.data.people.newMember.look, ...bb.look } : { ...baseLook, hat: 0, top: 0, bottom: 1, shoes: 0 };
     const spot = this.access(o)[0] || this.lotSpec().gate, personality = normalizePersonality(this.data, null, trait);
     const child = {
-      id: this.s.people.length, name: bb.name, trait, gender: 'n', age: 'child', years: b.life.grownBaby, lifespan: lifespanOf(this.data, `${this.s.seed}:${bb.name}`), farewellDay: null, personality, zodiac: calcZodiac(this.data, personality), school: { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 }, crisisMin: 0, inCrisis: false,
+      id: this.s.people.length, name: bb.name, trait, gender: bb.gender || 'n', parents: [...(bb.parents || [])], raised: true, expecting: null, age: 'child', years: b.life.grownBaby, lifespan: lifespanOf(this.data, `${this.s.seed}:${bb.name}`), farewellDay: null, personality, zodiac: calcZodiac(this.data, personality), school: { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 }, crisisMin: 0, inCrisis: false,
       look, outfitSlot: 'everyday', outfits: defaultOutfits(look), job: null, workTone: 'normal', missedWork: 0, spouse: null,
       x: spot.x, y: spot.y, dir: 1,
       needs: Object.fromEntries(b.needs.map(n => [n.id, 80])), skills: Object.fromEntries(Object.keys(b.skills).map(k => [k, 0])),
@@ -1120,7 +1134,7 @@ export class Sim {
   triggerCrisis(p, cause = 'starve') {
     const cfg = this.data.balance.crisis || {};
     const adultsLeft = this.s.people.filter(x => x.age !== 'child').length;
-    if (this.s.cozyMode || adultsLeft <= 1) {
+    if (this.s.cozyMode || adultsLeft <= 1 || p.expecting) {
       const fee = cfg.rescueFee ?? 150;
       const paid = Math.min(Math.max(0, this.s.money), fee);
       this.s.money -= paid;
@@ -1191,7 +1205,7 @@ export class Sim {
   }
   // Careers in Classic run all week like the 2000 original; Cozy keeps the weekend free. School always keeps its weekend.
   jobWorkday(day = this.s.day) { const w = this.data.balance.work; return !((this.s.cozyMode ? w.daysOff : w.classicDaysOff) || []).includes(day % 7); }
-  worksToday(p) { const d = this.s.day; return Boolean(p?.job && (p.job.from ?? 1) <= d && this.jobWorkday() && p.offDay !== d); }
+  worksToday(p) { const d = this.s.day; return Boolean(p?.job && (p.job.from ?? 1) <= d && this.jobWorkday() && p.offDay !== d && !onLeave(p)); }
   carpoolActive(p) {
     if (!this.worksToday(p) || p.away || p.attendedDay === this.s.day || (p.paidDayOff && p.paidDayOff <= this.s.day)) return false;
     const sc = this.jobSchedule(p);
@@ -2181,10 +2195,9 @@ export class Sim {
     if (a.when === 'cribEmpty') {
       if (o?.baby) return 'มีทารกอยู่ในเปลแล้ว';
       if (this.householdCount() >= (this.data.balance.householdMax ?? 4)) return 'บ้านเต็มแล้ว (สูงสุด 4 คน)';
-      const minB = this.data.balance.baby?.minBond ?? 75;
-      if ((p.spouse === null || p.spouse === undefined) && s.bond < minB) return `ต้องสนิทกัน ${minB}+ หรือแต่งงานก่อน`;
       return null;
     }
+    if (a.plan) return planBlocked(this, p, targetPerson === undefined ? null : this.person(targetPerson));
     if (a.when === 'cribBaby') return o?.baby ? null : 'ยังไม่มีทารกในเปล';
     if (a.when === 'homework') return p.school?.homeworkDone ? 'ทำการบ้านวันนี้เสร็จแล้ว' : null;
     const guest = isGuestId(targetPerson) ? guestById(s, targetPerson) : null;
@@ -2199,7 +2212,7 @@ export class Sim {
     if (a.propose) {
       if (guest?.vid?.startsWith('pf_')) return 'สมาชิกครอบครัวอื่นในย่านเดียวกัน ขอแต่งงานข้ามบ้านยังไม่ได้นะ';
       if (p.spouse !== null && p.spouse !== undefined) return 'แต่งงานแล้ว';
-      if (s.people.length >= (this.data.balance.householdMax ?? 4)) return 'บ้านเต็มแล้ว (สูงสุด 4 คน)';
+      if (this.householdCount() >= (this.data.balance.householdMax ?? 4)) return 'บ้านเต็มแล้ว (สูงสุด 4 คน)';
     }
     if (a.when === 'leftovers' && !s.leftovers) return 'ไม่มีของเหลือ';
     if (a.when === 'serving') return o?.serving && !o.serving.spoiled ? null : 'ไม่มีอาหารพร้อมกินบนนี้';
@@ -2222,6 +2235,7 @@ export class Sim {
       ? Object.keys(this.data.actions).filter(k => {
         const a = this.data.actions[k];
         if (!a.social) return false;
+        if (a.plan && !(typeof target.person === 'number' && planOffered(p, this.person(target.person)))) return false;
         if (isGuestId(target.person)) return guestOffers(this, guestById(this.s, target.person), k, a);
         return !a.guestOnly;
       })
@@ -2286,7 +2300,7 @@ export class Sim {
     if (wasSleep && c.phase === 'do' && c.t > 60 && (p.personality?.neat ?? 5) < 7) { const bed = this.obj(c.obj); if (bed) bed.messy = true; }
     p.cur = null; p.on = null; p.idle = 0;
     if (wasSleep && p.outfitSlot === 'sleep') this.wearSlot(p.id, 'everyday', true);
-    if (requeue && !c.auto && !c.lead && c.phase !== undefined) p.queue.unshift({ action: c.action, obj: c.obj, person: c.person, x: c.x, y: c.y, auto: false, tid: c.tid });
+    if (requeue && !c.auto && !c.lead && c.phase !== undefined) p.queue.unshift({ action: c.action, obj: c.obj, person: c.person, x: c.x, y: c.y, auto: false, tid: c.tid, ...(c.pair ? { pair: c.pair } : {}) });
     p.x = Math.round(p.x); p.y = Math.round(p.y);
     const mate = c.mate !== undefined ? this.person(c.mate) : null;
     if (mate?.cur?.mate === p.id) { mate.cur = null; mate.on = null; mate.idle = 0; }
@@ -2326,6 +2340,7 @@ export class Sim {
     const a = this.data.actions[q.action], flood = this.grid.flood(Math.round(p.x), Math.round(p.y)), fail = why => { if (!q.auto) this.emit('fail', { pid: p.id, why }); return false; };
     if (p.inPool && !this.hasPoolLadder() && !a.poolEnter) return fail('ไม่มีบันไดสระ! วางบันไดสระก่อนถึงจะขึ้นได้');
     if (p.inPool && this.hasPoolLadder() && !a.poolEnter) { p.inPool = false; p.poolTrapped = false; }
+    if (pairLost(this, p, q.pair)) return false; // the other one had to go
     const go = { ...q, phase: 'walk', t: 0 };
     let to;
     if (a.gate) { to = { ...this.lotSpec().gate, dir: 1 }; this.wearSlot(p.id, 'work', true); }
@@ -2394,6 +2409,8 @@ export class Sim {
     if (o && c.action === 'water') o.wet = this.data.balance.grow.wet;
     if (o && c.action === 'harvest') Object.assign(o, { sown: false, grow: 0, wet: 0 });
     if (o && c.action === 'have_baby') this.spawnBaby(o, p);
+    if (a.plan) goTogether(this, p, c.mate);
+    if (c.pair) conceive(this, p);
     if (o && o.baby && c.action === 'feed_baby') { o.baby.hunger = 100; o.baby.crying = false; o.baby.neglect = 0; this.emit('babyCared', { kind: 'feed', name: o.baby.name }); }
     if (o && o.baby && c.action === 'rock_baby') { o.baby.mood = 100; o.baby.crying = false; o.baby.neglect = 0; this.emit('babyCared', { kind: 'rock', name: o.baby.name }); }
     if (c.action === 'homework' && p.school) { p.school.homeworkDone = true; p.school.gradeXp = clamp(p.school.gradeXp + (this.hasRewardItem('honor_certificate') ? 22 : 18)); this.emit('homeworkDone', { pid: p.id, grade: this.schoolGrade(p) }); }
@@ -2559,7 +2576,7 @@ export class Sim {
         const vMood = v.needs ? this.mood(v) : 70;
         const goodMood = !v.needs || (v.needs.hunger >= 40 && v.needs.energy >= 40 && vMood >= 55);
         const cap = this.data.balance.householdMax ?? 4;
-        if (nb.bond >= 100 && goodMood && s.people.length < cap && (p.spouse === null || p.spouse === undefined)) {
+        if (nb.bond >= 100 && goodMood && this.householdCount() < cap && (p.spouse === null || p.spouse === undefined)) {
           const b = this.data.balance, newId = s.people.length;
           const spouse = {
             id: newId, name: v.name, trait: v.trait, gender: v.gender || 'n', age: v.age === 'elder' ? 'elder' : 'adult', years: b.life.start[v.age === 'elder' ? 'elder' : 'adult'], lifespan: lifespanOf(this.data, `${s.seed}:${v.name}`), farewellDay: null, personality: normalizePersonality(this.data, v.personality, v.trait), zodiac: v.zodiac || calcZodiac(this.data, normalizePersonality(this.data, v.personality, v.trait)), look: { ...v.look }, outfitSlot: 'everyday', outfits: defaultOutfits(v.look),
@@ -2654,7 +2671,7 @@ export class Sim {
       opts.push({ v: 8 * (0.6 + (p.personality?.neat ?? 5) * 0.09) / (1 + d * 0.03), q: { action: 'mop', x: t.x, y: t.y, auto: true } });
     }
     const m = this.s.people.find(q => q !== p && !q.away && (!q.cur || (q.cur.auto && q.cur.mate === undefined && !this.data.actions[q.cur.action].rest)));
-    if (m) for (const [id, a] of Object.entries(this.data.actions)) if (a.social && !a.guestOnly && !this.blocked(p, id)) opts.push({ v: score(a, a.min) * (0.85 + this.rand() * 0.3), q: { action: id, person: m.id, auto: true } });
+    if (m) for (const [id, a] of Object.entries(this.data.actions)) if (a.social && !a.guestOnly && !a.plan && !this.blocked(p, id)) opts.push({ v: score(a, a.min) * (0.85 + this.rand() * 0.3), q: { action: id, person: m.id, auto: true } });
     opts.sort((a, b) => b.v - a.v);
     return opts[0]?.v > this.data.balance.auto.care ? opts[0].q : null;
   }
@@ -2674,6 +2691,7 @@ export class Sim {
     this.stepFires(dt);
     this.stepServings(dt);
     this.stepBabies(dt);
+    stepExpecting(this, dt);
     stepGuests(this, dt);
     this.stepNpcs(dt);
     this.remember();
@@ -2706,7 +2724,7 @@ export class Sim {
   setOldAge(on) { this.s.oldAge = Boolean(on); if (!on) for (const p of this.s.people) p.farewellDay = null; }
   growUp(p) {
     this.stop(p); p.queue = [];
-    p.age = 'adult'; p.school = null; p.missedWork = 0;
+    p.age = 'adult'; p.raised = true; p.school = null; p.missedWork = 0;
     this.emit('grewAdult', { pid: p.id, name: p.name });
   }
   becomeElder(p) {
@@ -2721,7 +2739,7 @@ export class Sim {
     this.agesDue = false;
     for (const p of s.people) {
       if (p.away || p.inCrisis) continue;
-      if (this.daysToNextAge(p) === 0) { if (p.age === 'child') this.growUp(p); else this.becomeElder(p); }
+      if (this.daysToNextAge(p) === 0) { if (p.age === 'child') this.growUp(p); else if (!p.expecting) this.becomeElder(p); }
     }
     if (!s.oldAge) return;
     const cared = s.people.filter(p => p.age !== 'child').length > 1;
@@ -2788,6 +2806,7 @@ export class Sim {
       if (p.away) {
         k *= b.school?.needDrift?.[n.id] ?? 1;
       } else if (act?.rest) k *= 0.45;
+      if (p.expecting) k *= b.baby.expecting.decay[n.id] ?? 1;
       if (act?.gain[n.id] > 0) k = 0;
       p.needs[n.id] = clamp(p.needs[n.id] - k * dt);
     }
@@ -2897,7 +2916,7 @@ export class Sim {
     if (c.phase === 'walk') {
       if (c.doorWait > 0) { c.doorWait = Math.max(0, c.doorWait - dt); if (c.doorWait <= 0 && !c.path.length) this.arrive(p); return; }
       if (c.lastX === undefined) { c.lastX = Math.round(p.x); c.lastY = Math.round(p.y); }
-      let left = b.walk * (0.85 + (per.active ?? 5) * 0.035) * (this.data.actions[c.action]?.run ? 1.7 : 1) * (p.age === 'elder' ? b.elder?.walk ?? 1 : 1) * dt;
+      let left = b.walk * (0.85 + (per.active ?? 5) * 0.035) * (this.data.actions[c.action]?.run ? 1.7 : 1) * (p.age === 'elder' ? b.elder?.walk ?? 1 : 1) * (bellyOf(this.data, p) === 2 ? b.baby.expecting.walk : 1) * dt;
       while (left > 0 && c.path.length) {
         const [x, y] = c.path[0];
         const dx = x - p.x, dy = y - p.y, d = Math.abs(dx) + Math.abs(dy);
@@ -2912,6 +2931,7 @@ export class Sim {
       if (!c.path.length && !(c.doorWait > 0)) this.arrive(p);
       return;
     }
+    if (c.pair && pairWaits(this, p, dt)) return;
     const a = this.data.actions[c.action];
     const obj = c.obj !== undefined ? this.obj(c.obj) : null;
     if ((c.action === 'cook' || c.action === 'serve_meal') && obj) {
