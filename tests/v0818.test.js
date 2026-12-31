@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { AMBIENT_KINDS, ambientPose } from '../core/fx/ambient.js';
-import { attachHostBridge, createSafeBackend, isEmbedded, reportLoading, shouldCheckVersion } from '../core/host.js';
+import { attachHostBridge, createSafeBackend, isEmbedded, reportLoading, shouldCheckVersion, storageAtRisk } from '../core/host.js';
 import { createSlots } from '../core/slots.js';
 import { LAMP_SIZE, TRASH_SIZE, streetLampKey, streetLampPositions, trashCanKey, trashCanPos } from '../src/render/street-props.js';
 import { ACTION_PROP, CHILD_PROPORTION, DOLL_MOODS, HAND_PROPS, moodForDoll, propForAction } from '../src/render/doll.js';
@@ -56,6 +56,15 @@ test('host: PlayDeck message shapes from its official guide, silent outside an i
   for (const data of [{ playdeck: { method: 'getPlaydeckState', value: true } }, { playdeck: { method: 'getPlaydeckState', value: false } }, { playdeck: { method: 'play' } }, { playdeck: { method: 'other' } }, 'papercut:mute', null, 7, {}]) win.h.message({ data });
   assert.deepEqual(log, ['pause', 'resume', 'resume', true]);
   bridge.destroy(); assert.equal(Object.keys(win.h).length, 0);
+});
+test('host: which browsers may wipe a save by themselves', () => {
+  const at = (userAgent, embedded, more = {}) => storageAtRisk({ navigator: { userAgent, ...more } }, embedded);
+  const phone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1', mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15';
+  assert.equal(at(phone, true), true); assert.equal(at(phone, false), true); assert.equal(at(phone.replace('Version/18.0', 'CriOS/130.0'), true), true);
+  assert.equal(at(phone, false, { standalone: true }), false, 'Home Screen app'); assert.equal(at(mac, false, { maxTouchPoints: 5 }), true, 'iPad asks for desktop pages');
+  assert.equal(at(mac, true, { maxTouchPoints: 0 }), true); assert.equal(at(mac, false, { maxTouchPoints: 0 }), false);
+  assert.equal(at(mac.replace('Version/18.0', 'Chrome/130.0.0.0'), true), false); assert.equal(at('Mozilla/5.0 (Windows NT 10.0) Chrome/130.0 Safari/537.36', true), false); assert.equal(at('Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile Safari/537.36', true), false);
+  assert.equal(storageAtRisk(null), false);
 });
 test('host: version check only on a normal page', () => {
   const page = protocol => { const w = { location: { protocol } }; w.self = w.top = w; return w; };

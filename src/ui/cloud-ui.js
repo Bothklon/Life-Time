@@ -18,8 +18,8 @@ function when(iso) {
 }
 
 // One short line for the buttons that open this window.
-export function cloudLine({ phase, busy }) {
-  if (phase === 'signed_out') return 'เล่นต่อเครื่องอื่นได้';
+export function cloudLine({ phase, busy }, risky = false) {
+  if (phase === 'signed_out') return risky ? 'กันเซฟหาย' : 'เล่นต่อเครื่องอื่นได้';
   if (phase === 'conflict') return 'เจอเซฟแล้ว แตะเพื่อเลือก';
   if (phase === 'checking' || busy) return 'กำลังตรวจ';
   if (phase === 'error') return 'ต่อเน็ตไม่ได้';
@@ -28,7 +28,7 @@ export function cloudLine({ phase, busy }) {
 }
 
 // local() = meta of the families on this device, or null. onTake(state) puts the online families here; false = refused.
-export function createCloudPanel({ cloud, local, onTake }) {
+export function createCloudPanel({ cloud, local, onTake, risky = false }) {
   const el = h('section', { class: 'cloud', 'aria-label': 'เซฟออนไลน์' });
   let ask = '', note = '', drawn = '', form = null;
   const text = (value, cls = 'cl-text') => h('p', { class: cls, text: value });
@@ -50,6 +50,7 @@ export function createCloudPanel({ cloud, local, onTake }) {
     const error = h('p', { class: 'danger-bar cl-error', role: 'alert' });
     const signIn = h('button', { type: 'submit', class: 'main wide', 'data-act': 'cloudSignIn' }), signUp = button('cloudSignUp', 'สมัครบัญชีใหม่', () => send('signUp'));
     const node = h('form', { class: 'cl-form', novalidate: 'novalidate', onSubmit: e => { e.preventDefault(); send('signIn'); } }, [
+      risky ? h('p', { class: 'danger-bar cl-error', text: 'เบราว์เซอร์นี้อาจล้างเซฟในเครื่องเอง เข้าสู่ระบบเพื่อเก็บหรือดึงเซฟกลับ' }) : null,
       text('เก็บครอบครัวทุกบ้านไว้ออนไลน์ แล้วเล่นต่อจากเครื่องอื่นได้ ใช้บัญชีเดียวกับเกมอื่นของ Bothklon'),
       h('label', { for: 'clEmail', text: 'อีเมล' }), email,
       h('label', { for: 'clPass', text: 'รหัสผ่าน (อย่างน้อย 6 ตัว)' }), pass,
@@ -128,4 +129,5 @@ export function createCloudPanel({ cloud, local, onTake }) {
   return { el, update: () => draw() };
 }
 
-export const cloudButton = (info, cls = 'wide') => `<button class="${cls} cl-open${info.phase === 'conflict' ? ' is-alert' : ''}" data-act="cloud">${icon('cloud', 20)}<span>เซฟออนไลน์ <small>${cloudLine(info)}</small></span></button>`;
+// empty: no family on this device, so a returning player is looking for the way back.
+export const cloudButton = (info, { risky = false, empty = false } = {}) => `<button class="wide cl-open${info.phase === 'conflict' ? ' is-alert' : ''}" data-act="cloud">${icon('cloud', 20)}<span>${empty && info.phase === 'signed_out' ? 'ดึงเซฟออนไลน์กลับ <small>ถ้าเคยเก็บไว้</small>' : `เซฟออนไลน์ <small>${cloudLine(info, risky)}</small>`}</span></button>`;

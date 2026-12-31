@@ -33,6 +33,16 @@ export function isEmbedded(win = typeof window !== 'undefined' ? window : null) 
   }
 }
 
+// True when the browser may wipe a working localStorage by itself: any iPhone/iPad browser tab, and Safari on Mac inside another site.
+// WebKit keeps storage of embedded sites in memory only and clears unused sites after 7 days. A Home Screen app is not affected.
+export function storageAtRisk(win = typeof window !== 'undefined' ? window : null, embedded = isEmbedded(win)) {
+  const nav = win?.navigator;
+  if (!nav) return false;
+  const ua = String(nav.userAgent || ''), mac = /Macintosh/.test(ua);
+  if (/iPhone|iPad|iPod/.test(ua) || (mac && nav.maxTouchPoints > 1)) return embedded || nav.standalone !== true;
+  return embedded && mac && /Safari\//.test(ua) && !/Chrome|Chromium|Edg|Firefox/.test(ua);
+}
+
 export function shouldCheckVersion(win = typeof window !== 'undefined' ? window : null) {
   if (!win || !win.location) return false;
   const proto = String(win.location.protocol || '');

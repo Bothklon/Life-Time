@@ -5,7 +5,7 @@ import { createFoley } from '../../core/fx/foley.js';
 import { createPaperAudio } from '../../core/fx/audio.js';
 import { createPaperMusic } from '../../core/fx/music.js';
 import { createPhotoAlbum } from '../../core/album.js';
-import { attachHostBridge, createSafeBackend, reportLoading, shouldCheckVersion } from '../../core/host.js';
+import { attachHostBridge, createSafeBackend, reportLoading, shouldCheckVersion, storageAtRisk } from '../../core/host.js';
 import { shouldStep } from '../../core/fx/puppet.js';
 import { footprint } from '../../core/iso/project.js';
 import P from '../people-data.js';
@@ -34,7 +34,7 @@ import { applyFamilies, createFamilyCodec, familiesMeta, readFamilies } from '..
 import { cloudButton, createCloudPanel } from './cloud-ui.js';
 import { albumDetailHtml, albumGalleryHtml } from './album-ui.js';
 
-const APP_VERSION = '0.8.32';
+const APP_VERSION = '0.8.33';
 
 const $ = id => document.getElementById(id), hud = $('hud'), dock = $('dock'), tray = $('tray'), sheet = $('sheet'), boot = $('boot'), titleEl = $('title'), saveFile = $('saveFile'), milestoneEl = $('milestone');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), baht = n => Math.round(n).toLocaleString('en-US');
@@ -164,18 +164,28 @@ async function main() {
   const codec = createFamilyCodec(data);
   const cloud = createCloudSync({ getLocal: () => readFamilies(slots, town), codec, saveMeta: familiesMeta, config: CLOUD_CONFIG, storage: backend, onChange: () => cloudChanged() });
   let cloudPanel = null, cloudPhase = '';
+  // Some browsers (iPhone above all) can wipe a good save by themselves. Say so once a day, in a quiet moment, until the player signs in.
+  const risky = persistent && storageAtRisk();
+  let riskDue = false, riskTime = 0;
+  const cloudBtn = () => cloudButton(cloud.get(), { risky, empty: slots.list().every(x => x.state === 'empty') });
+  function warnRisk() {
+    if (!risky || (!riskDue && riskTime < 300) || cloud.get().phase !== 'signed_out' || Date.now() - (opts.riskAt || 0) < 864e5) return;
+    if (!playing || build || crisis || held || sheet.open || !tray.hidden || !milestoneEl.hidden || cardLine.length || coach.holds()) return;
+    riskDue = false; riskTime = 0; opts.riskAt = Date.now(); saveOpts(); save();
+    open(`${head('กันเซฟหาย')}<p>เบราว์เซอร์นี้อาจล้างเซฟในเครื่องเองหลังปิดแอป โดยเฉพาะบน iPhone ครอบครัวที่เล่นไว้จะหายทั้งหมด</p><p style="margin-top:8px">เก็บเซฟออนไลน์ไว้ ถ้าเซฟในเครื่องหายก็เข้าสู่ระบบแล้วดึงกลับได้</p><button class="wide" data-act="exportSave">${icon('download', 20)}<span>ดาวน์โหลดไฟล์สำรอง</span></button><div class="foot"><button data-act="shut">ไว้ก่อน</button><button class="main" data-act="cloud">เก็บเซฟออนไลน์</button></div>`);
+  }
   function cloudChanged() {
     if (!cloud) return;
     const { phase } = cloud.get(), news = phase !== cloudPhase; cloudPhase = phase;
     if (cloudPanel?.el.isConnected) return cloudPanel.update();
     if (!news) return;
-    if (!titleEl.hidden && !playing) { const b = titleEl.querySelector('[data-act=cloud]'); if (b) b.outerHTML = cloudButton(cloud.get()); }
+    if (!titleEl.hidden && !playing) { const b = titleEl.querySelector('[data-act=cloud]'); if (b) b.outerHTML = cloudBtn(); }
     if (phase === 'conflict') toast(playing ? 'เซฟออนไลน์ไม่ตรงกับเครื่องนี้ เลือกได้ในตั้งค่า แท็บเซฟ' : 'เจอเซฟออนไลน์ของคุณแล้ว');
   }
   function cloudSheet() {
     save();
     open(`${head('เซฟออนไลน์')}<div id="cloudBox"></div><div class="foot"><button data-act="${playing ? 'cloudBack' : 'shut'}">${playing ? 'กลับหน้าตั้งค่า' : 'กลับหน้าแรก'}</button></div>`);
-    cloudPanel = createCloudPanel({ cloud, local: () => { const x = readFamilies(slots, town); return x.hasSave ? familiesMeta(x.state) : null; }, onTake: takeFamilies });
+    cloudPanel = createCloudPanel({ cloud, local: () => { const x = readFamilies(slots, town); return x.hasSave ? familiesMeta(x.state) : null; }, onTake: takeFamilies, risky });
     sheet.querySelector('#cloudBox').replaceWith(cloudPanel.el);
   }
   // The online families move in. The house on screen is left without saving, since it was just replaced.
@@ -839,7 +849,7 @@ async function main() {
     mapOpen = false; syncMusic();
     if (reload) { sim = new Sim(data, preview()); sel = 0; scene.reload(sim); }
     const list = slots.list(), last = slots.last(list);
-    titleEl.innerHTML = titleHtml({ list, last, lots: data.home.neighborhood || [], version: APP_VERSION, cloud: cloudButton(cloud.get()) });
+    titleEl.innerHTML = titleHtml({ list, last, lots: data.home.neighborhood || [], version: APP_VERSION, cloud: cloudBtn() });
     titleEl.hidden = false; hud.hidden = dock.hidden = tray.hidden = $('cam').hidden = true;
     faces(titleEl, sim.s.people.slice(0, CAST), true);
     pads(); scene.home();
@@ -862,7 +872,7 @@ async function main() {
     save();
     const list = slots.list();
     const townCounts = Object.fromEntries(list.map(x => [x.slot, x.state === 'ok' ? Math.max(1, town.list(x.slot).length) : 1]));
-    open(`${head('ครอบครัวของฉัน')}${familiesHtml({ list, last: slots.last(list), current: playing ? cur : -1, lots: data.home.neighborhood || [], note, townCounts, cloud: cloudButton(cloud.get()) })}`);
+    open(`${head('ครอบครัวของฉัน')}${familiesHtml({ list, last: slots.last(list), current: playing ? cur : -1, lots: data.home.neighborhood || [], note, townCounts, cloud: cloudBtn() })}`);
     for (const box of sheet.querySelectorAll('.sv-heads')) faces(box, list[+box.dataset.slot].data.people, false);
   }
   let draft = null, closet = null;
@@ -1395,7 +1405,7 @@ async function main() {
     const body = {
       look: () => `${common}${sw('autoSpeed', 'เร่งเวลา 16x อัตโนมัติ', 'ข้ามช่วงที่ทุกคนออกจากบ้านหรือหลับอยู่ หยุดเองเมื่อมีเรื่อง', opts.autoSpeed !== false)}<button class="wide" data-act="center">จัดกล้องกลางบ้าน</button>`,
       rules: () => `<h3 class="sub-h">โหมดการเล่น</h3>${modeCards('preset', pm)}<h3 class="sub-h">ปรับแต่งย่อย</h3>${sw('cozyMode', 'กู้ชีพอัตโนมัติ', sim.s.cozyMode ? 'หิวจัดมีหน่วยกู้ภัยพาไปดูแล ไม่ตายถาวร' : 'ปิดอยู่ หิวจัดยมทูตจะมา แต่ขอร้องได้', sim.s.cozyMode)}${sw('classicJobs', 'ตลาดงานสุ่มรายวัน', classic ? 'ตู้จดหมาย 1 งาน หรือคอมพ์ 3 งานต่อวัน' : 'ปิดอยู่ สมัครได้ครบ 10 สายทุกวัน', classic)}${sw('oldAge', 'จากไปตามวัย', sim.s.oldAge ? `อายุราว ${LIFE.lifespan[0]} ถึง ${LIFE.lifespan[1]} ปี บอกล่วงหน้า ${LIFE.noticeDays} วัน` : 'ปิดอยู่ ผู้สูงวัยอยู่กับบ้านได้ตลอด', sim.s.oldAge)}`,
-      save: () => `<p class="note">${persistent ? 'บันทึกในเครื่องนี้อัตโนมัติ ก่อนย้ายเครื่องหรือล้างแคชให้ดาวน์โหลดไฟล์เก็บไว้ (มีบ้านและย่านครบ ส่วนรูปในอัลบั้มดาวน์โหลดแยกจากหน้าอัลบั้ม)' : 'เบราว์เซอร์โหมดนี้เก็บเซฟถาวรไม่ได้ ดาวน์โหลดไฟล์เก็บไว้ก่อนปิดหน้านี้'}</p><div class="stack-list">${cloudButton(cloud.get())}<button class="wide" data-act="exportSave">${icon('download', 20)}<span>ดาวน์โหลดไฟล์สำรอง</span></button><button class="wide" data-act="importSave">${icon('plus', 20)}<span>นำเข้าเซฟลงช่องว่าง</span></button><button class="wide" data-act="families">${icon('folks', 20)}<span>จัดการครอบครัว</span></button><button class="wide danger" data-act="wipe" data-slot="${cur}">${icon('trash', 20)}<span>ลบครอบครัวนี้</span></button></div>`,
+      save: () => `<p class="note">${risky ? 'บันทึกในเครื่องนี้อัตโนมัติ แต่เบราว์เซอร์นี้อาจล้างเซฟเอง เก็บเซฟออนไลน์หรือดาวน์โหลดไฟล์ไว้ด้วย (รูปในอัลบั้มดาวน์โหลดแยกจากหน้าอัลบั้ม)' : persistent ? 'บันทึกในเครื่องนี้อัตโนมัติ ก่อนย้ายเครื่องหรือล้างแคชให้ดาวน์โหลดไฟล์เก็บไว้ (มีบ้านและย่านครบ ส่วนรูปในอัลบั้มดาวน์โหลดแยกจากหน้าอัลบั้ม)' : 'เบราว์เซอร์โหมดนี้เก็บเซฟถาวรไม่ได้ ดาวน์โหลดไฟล์เก็บไว้ก่อนปิดหน้านี้'}</p><div class="stack-list">${cloudBtn()}<button class="wide" data-act="exportSave">${icon('download', 20)}<span>ดาวน์โหลดไฟล์สำรอง</span></button><button class="wide" data-act="importSave">${icon('plus', 20)}<span>นำเข้าเซฟลงช่องว่าง</span></button><button class="wide" data-act="families">${icon('folks', 20)}<span>จัดการครอบครัว</span></button><button class="wide danger" data-act="wipe" data-slot="${cur}">${icon('trash', 20)}<span>ลบครอบครัวนี้</span></button></div>`,
     };
     open(`${head('ตั้งค่า')}<div class="ver-row"><span><b>Life Time</b> เวอร์ชัน v${APP_VERSION}</span><button data-act="quickGuide" aria-label="คู่มือฉบับย่อ">? คู่มือย่อ</button></div><div class="p-tabs" role="tablist">${TABS.map(([id, t]) => `<button role="tab" data-act="setTab" data-id="${id}" aria-selected="${setTab === id}">${t}</button>`).join('')}</div>${body[setTab]()}<div class="foot"><button data-act="goHome">กลับหน้าแรก</button><button class="main" data-act="shut">เล่นต่อ</button></div>`); stay();
   }
@@ -2150,7 +2160,7 @@ async function main() {
         if (e.mateId !== undefined) scene.say(e.mateId, e.symbol, col);
       }
       else if (e.type === 'fail') toast(`${p.name}: ${e.why}`, true); else if (e.type === 'talk') { foley.emit('talk'); if (e.topic) scene.cue(e.pid, { kind: 'speech', icon: e.topic, duration: 1.8 }); } else if (e.type === 'done') foley.emit(`done.${e.action}`, 'action.done');
-      else if (e.type === 'day') { foley.emit('day'); toast(`วันที่ ${e.day} ${DAYS[e.day % 7]}`); if (save() === true) cloud.onDay(); }
+      else if (e.type === 'day') { foley.emit('day'); toast(`วันที่ ${e.day} ${DAYS[e.day % 7]}`); if (save() === true) cloud.onDay(); riskDue = true; }
       else if (e.type === 'bill') { foley.emit('bill.due'); toast(`${bark(data.narrative?.barks?.life?.billDue) || 'บิลค่าน้ำค่าไฟมาแล้ว'} ${baht(e.amount)} บ. (ซองขาว · จ่ายใน ${e.daysLeft} วัน)`); }
       else if (e.type === 'billWarn') { foley.emit('need.warn'); toast(`บิลค้างจ่าย ${baht(e.amount)} บ. (ซอง${e.stage === 'yellow' ? 'เหลือง' : 'แดง'} · เหลือ ${e.daysLeft} วัน!)`, true); }
       else if (e.type === 'billPaid') { foley.emit('bill.paid'); toast(`จ่ายบิลเรียบร้อย (${baht(e.amount)} บ.)`); }
@@ -2231,8 +2241,8 @@ async function main() {
   let last = performance.now(), ui = 0, auto = 0;
   const loop = now => {
     const dt = Math.min(.1, (now - last) / 1000); last = now;
-    if (playing && !hostPaused && !sheet.open && !build && speed && !coach.holds()) { sim.realTick(dt); sim.advance(dt * data.balance.minutesPerSecond * pace()); events(); }
-    if ((ui += dt) > .2) { ui = 0; if (playing && !hostPaused && !sheet.open) { if (build) sim.goalDirty = true; sim.checkGoals(); if (build || !speed) events(); } refresh(); syncAudioTime(); if (target?.me && !tray.hidden && !held) profile(); else if (target?.mailbox && !tray.hidden && !held) mailboxTray(); }
+    if (playing && !hostPaused && !sheet.open && !build && speed && !coach.holds()) { sim.realTick(dt); sim.advance(dt * data.balance.minutesPerSecond * pace()); events(); riskTime += dt; }
+    if ((ui += dt) > .2) { ui = 0; if (playing && !hostPaused && !sheet.open) { if (build) sim.goalDirty = true; sim.checkGoals(); if (build || !speed) events(); } refresh(); syncAudioTime(); if (target?.me && !tray.hidden && !held) profile(); else if (target?.mailbox && !tray.hidden && !held) mailboxTray(); warnRisk(); }
     coach.frame(now);
     if ((auto += dt) > 10) { auto = 0; save(); }
     requestAnimationFrame(loop);

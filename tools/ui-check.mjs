@@ -9,7 +9,7 @@ const AUDIT = `(() => {
   if (document.documentElement.scrollWidth > W) bad.push('หน้าล้นแนวนอน');
   const shown = e => { const r = e.getBoundingClientRect(); return r.width && r.height && !e.closest('[hidden]') && getComputedStyle(e).visibility !== 'hidden'; };
   for (const e of box.querySelectorAll('.tag,.goal,.speed')) if (shown(e) && e.scrollWidth > e.clientWidth) bad.push('ป้ายล้น ' + e.textContent);
-  for (const b of box.querySelectorAll('button,input')) if (shown(b)) { const r = b.getBoundingClientRect(); if (r.width < 43.5 || r.height < 43.5) bad.push('ปุ่มเล็ก ' + (b.ariaLabel || b.textContent) + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0)); if (!b.closest('.queue,.tabs,.shelf,.nmap-wrap') && (r.left < -1 || r.right > W + 1)) bad.push('ปุ่มหลุดจอ ' + b.textContent); }
+  for (const b of box.querySelectorAll('button,input')) if (shown(b) && b.title !== 'select to enable accessibility for this content') { /* PixiJS parks that one off screen on phones */ const r = b.getBoundingClientRect(); if (r.width < 43.5 || r.height < 43.5) bad.push('ปุ่มเล็ก ' + (b.ariaLabel || b.textContent) + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0)); if (!b.closest('.queue,.tabs,.shelf,.nmap-wrap') && (r.left < -1 || r.right > W + 1)) bad.push('ปุ่มหลุดจอ ' + b.textContent); }
   const walk = document.createTreeWalker(document.body, 4); let n;
   while (n = walk.nextNode()) { const e = n.parentElement, t = n.data.trim(); if (!t || !box.contains(e) || !shown(e) || e.closest('script,style,noscript')) continue; const s = getComputedStyle(e), f = parseFloat(s.fontSize); if (f < 14) bad.push('ตัวเล็ก ' + t); if (parseFloat(s.lineHeight) < f * 1.35) bad.push('บรรทัดชิด ' + t); if (s.overflow !== 'visible' && s.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1) bad.push('ข้อความโดนตัด ' + t); }
   return [...new Set(bad)];
@@ -524,6 +524,23 @@ const FAKE_CLOUD = `(() => { const real = window.fetch, KEY = '__srv', get = () 
     if (o.method === 'GET') return r(200, s.row ? [s.row] : []); if (o.method === 'DELETE') { delete s.row; put(s); return r(204); }
     if (o.method === 'POST' && s.row) return r(409, {}); if (o.method === 'PATCH' && u.searchParams.get('updated_at') !== 'eq.' + s.row?.updated_at) return r(200, []);
     s.row = { ...s.row, ...b, updated_at: '2026-12-30T05:00:00.' + String(s.n).padStart(6, '0') + '+00:00' }; put(s); return r(200, [{ updated_at: s.row.updated_at }]); }; })()`;
+// iPhone inside PlayDeck: the save is wiped with the app, so the game must warn, store online, and bring the family back.
+async function wiped({ b, J, ok, press, audit, shot, movein }) {
+  await b.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+  await b.send('Page.addScriptToEvaluateOnNewDocument', { source: FAKE_CLOUD });
+  const load = async () => { await b.send('Page.reload'); await sleep(500); await b.until('window.ready', 20000); await sleep(900); }, phase = p => b.until(`life.cloud.get().phase==='${p}'&&!life.cloud.get().busy`, 4000);
+  const btn = () => J('document.querySelector("#title [data-act=cloud]").textContent'), warned = 'Boolean(document.querySelector("dialog[open] .foot [data-act=cloud]"))', sign = async act => { await J("(()=>{clEmail.value='player@example.com';clPass.value='goodpass1'})()"); await press(`[data-act=${act}]`); };
+  await load(); ok('หน้าแรกว่างมีทางดึงเซฟกลับ', /ดึงเซฟออนไลน์กลับ/.test(await btn())); await audit('หน้าแรกว่าง'); await shot('title');
+  await movein(); await sleep(1500); ok('ยังไม่เตือนตอนเพิ่งเริ่ม', !await J(warned));
+  const night = d => J(`(()=>{life.sim.s.min=1439;for(const p of life.sim.s.people)for(const k in p.needs)p.needs[k]=90})()`).then(() => b.until(`life.sim.s.day===${d}`, 15000));
+  await night(2); await b.until(warned, 15000); await audit('เตือนกันเซฟหาย'); await shot('warn'); await press('.foot [data-act=shut]');
+  await night(3); await sleep(2500); ok('วันเดียวกันไม่เตือนซ้ำ', !await J(warned));
+  await press('[data-act=settings]'); await press('[data-act=setTab][data-id=save]'); await audit('แท็บเซฟ'); await shot('settings'); await press('dialog [data-act=cloud]'); await audit('ฟอร์ม'); await shot('form');
+  await sign('cloudSignUp'); await phase('synced'); await press('[data-act=cloudBack]'); await press('.foot [data-act=goHome]'); await sleep(300); ok('มีเซฟแล้วปุ่มกลับเป็นปกติ', /เซฟออนไลน์ เปิดอยู่/.test(await btn()), await btn());
+  await J('(()=>{const s=localStorage.__srv;localStorage.clear();localStorage.__srv=s})()'); await load(); ok('เครื่องโดนล้างแล้วหน้าแรกว่าง', /ดึงเซฟออนไลน์กลับ/.test(await btn()));
+  await press('#title [data-act=cloud]'); await sign('cloudSignIn'); await phase('conflict'); await shot('found'); await press('[data-act=cloudTake]'); await sleep(500);
+  ok('ดึงครอบครัวกลับมาได้ครบ', await J('(x=>x.length===1&&x[0].data.day===3&&x[0].data.people.length===2)(life.slots.list().filter(x=>x.state==="ok"))')); await shot('back');
+}
 async function cloudSave({ b, J, ok, press, audit, shot, movein }) {
   const load = async () => { await b.send('Page.reload'); await sleep(500); await b.until('window.ready', 20000); await sleep(900); };
   const srv = x => J(`(s=>${x})(JSON.parse(localStorage.getItem('__srv')||'{"calls":0}'))`), T = () => J('document.querySelector("dialog").textContent');
@@ -923,6 +940,8 @@ const n = await Promise.all([
   run1('polish360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), async t => { await t.movein(); await polish(t); }),
   run1('cloud390', { reduced: true }, u('&renderer=webgl'), cloudSave),
   run1('cloud360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), cloudSave),
+  run1('wiped390', { reduced: true }, u('&renderer=webgl'), wiped),
+  run1('wiped360', { w: 360, h: 640, reduced: true }, u('&renderer=webgl'), wiped),
   run1('slots390', { reduced: true }, u('&renderer=webgl'), families),
   run1('slots360', { w: 360, h: 640 }, u('&renderer=webgl'), families),
   run1('paper390', {}, u('&renderer=webgl'), async t => { await t.movein(); await paper(t); }),
