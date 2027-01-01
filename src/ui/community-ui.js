@@ -94,8 +94,12 @@ export function communityTabHtml(homeSim, data, { inCommunity = false, currentLo
     <p class="note">${esc(copy.tabNote || 'ขณะเที่ยวย่านชุมชน เวลาและคนที่อยู่บ้านจะพักรอให้อัตโนมัติ เงินและของฝากติดตัวกลับบ้านจริง')}</p>`;
 }
 
-export function tripModalHtml(homeSim, data, { lotId = 'pet_shop', pickedPeople = [], pickedPets = [] } = {}) {
-  const lot = communityLots(data).find(l => l.id === lotId) || communityLots(data)[0];
+export function tripModalHtml(homeSim, data, { lotId = 'pet_shop', visitLotId = null, visitTitle = '', pickedPeople = [], pickedPets = [] } = {}) {
+  const rawVisit = String(visitTitle || 'เพื่อนบ้าน').trim();
+  const visitLabel = rawVisit.startsWith('บ้าน') ? rawVisit : `บ้าน${rawVisit}`;
+  const lot = visitLotId
+    ? { id: `visit_${visitLotId}`, name: visitLabel, btn: 'ไปเที่ยวบ้านนี้' }
+    : (communityLots(data).find(l => l.id === lotId) || communityLots(data)[0]);
   const copy = communityCopy(data);
   const cands = travelCandidates(homeSim);
   const check = validateTravelParty(homeSim, pickedPeople, pickedPets);

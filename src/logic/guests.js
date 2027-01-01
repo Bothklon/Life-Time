@@ -75,6 +75,7 @@ export function mayUse(sim, g, action) {
 // What the player may ask of this guest.
 export function guestOffers(sim, g, id, a) {
   if (!g) return false;
+  if (sim.s._communityLot && (a.guest === 'stay' || a.guest === 'leave' || a.guest === 'in' || a.guest === 'meal')) return false;
   const modes = a.modes || ['visit', 'party'];
   if (!modes.includes(g.mode)) return false;
   if (g.mode === 'walk' && a.met !== undefined && a.met !== Boolean(g.met)) return false;
@@ -84,6 +85,7 @@ export function guestOffers(sim, g, id, a) {
 }
 export function guestBlocked(sim, g, id, a) {
   if (g?.leaving) return 'กำลังกลับบ้าน';
+  if (sim.s._communityLot && a.propose) return 'ชวนมาที่บ้านก่อนค่อยขอแต่งงานนะ';
   const past = memoryBlocks(sim, g, id, a); if (past) return past;
   if (a.guest === 'in') {
     if (sim.neighborBond(g.vid) < cfg(sim).refuseBond) return 'ยังเคืองอยู่ ไม่อยากเข้าบ้าน';

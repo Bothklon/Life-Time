@@ -10,6 +10,7 @@ import {
   buyCommunityItem,
   chatParkNeighbor,
   createCommunitySession,
+  createNpcVisitSession,
   dailyKennelPets,
   enterCommunityPetContest,
   interactParkStray,
@@ -483,4 +484,57 @@ test('v0.9.2 Phase 2: Paw Market Plaza 14x14, paw_town community themes, NPC AI,
   assert.equal(ph.lotName, 'ลานตลาดนัดอุ้งเท้า');
   assert.ok(ph.caption.length > 0);
   assert.equal(homeSim.s.seed, seedBefore, 'all plaza activities preserve homeSim.s.seed');
+});
+
+test('v0.9.3: community NPCs support full social options and sync neighbor bond back home', () => {
+  const homeSim = new Sim(data, freshState(data, undefined, 88, 'cozy'));
+  const { ok, session } = createCommunitySession(homeSim, 'paw_plaza', [0], []);
+  assert.equal(ok, true);
+  const g0 = session.sim.s.guests[0];
+  assert.ok(g0.id.startsWith('v'), 'community guest id must satisfy isGuestId');
+  assert.ok(session.sim.person(g0.id), 'sim.person resolves community guest');
+
+  const opts = session.sim.options(session.sim.person(0), { person: g0.id });
+  const ids = opts.map(x => x.id);
+  assert.ok(ids.includes('chat'), 'chat available on community NPC');
+  assert.ok(ids.includes('joke'), 'joke available on community NPC');
+  assert.ok(ids.includes('flirt'), 'flirt available on community NPC');
+  assert.equal(ids.includes('ask_leave'), false, 'home-only ask_leave hidden in community lot');
+  assert.equal(ids.includes('invite_stay'), false, 'home-only invite_stay hidden in community lot');
+
+  const bondBefore = homeSim.s.neighbors?.[g0.vid]?.bond ?? 0;
+  const q = session.sim.order(0, 'chat', { person: g0.id });
+  assert.equal(q.ok, true, 'can order full social chat with community NPC');
+  session.sim.advance(60);
+  syncCommunityToHome(session);
+  const bondAfter = homeSim.s.neighbors?.[g0.vid]?.bond ?? 0;
+  assert.ok(bondAfter > bondBefore, `neighbor bond synced back home (${bondBefore} -> ${bondAfter})`);
+});
+
+test('v0.9.3: createNpcVisitSession loads NPC house with resident hosts and preserves home state', () => {
+  const homeSim = new Sim(data, freshState(data, undefined, 91, 'cozy'));
+  const homeLotBefore = homeSim.s.lotId;
+  const homeXBefore = homeSim.s.people[0].x;
+  const seedBefore = homeSim.s.seed;
+
+  const { ok, session } = createNpcVisitSession(homeSim, 'lot_npc_couple', [0], []);
+  assert.equal(ok, true);
+  assert.equal(session.isNpcVisit, true);
+  assert.equal(session.npcLotId, 'lot_npc_couple');
+  assert.ok(session.sim.s.objects.length > 0, 'NPC house has real furniture');
+  assert.ok(session.sim.s.guests.length > 0, 'resident NPC hosts spawned');
+  assert.ok(session.sim.s.guests.every(g => g.hostNpc && g.id.startsWith('v_host_')));
+
+  const host = session.sim.s.guests[0];
+  const opts = session.sim.options(session.sim.person(0), { person: host.id });
+  assert.ok(opts.some(x => x.id === 'chat' && !x.blocked), 'can chat with NPC host');
+
+  const bondBefore = homeSim.s.neighbors?.[host.vid]?.bond ?? 0;
+  assert.equal(session.sim.order(0, 'chat', { person: host.id }).ok, true);
+  session.sim.advance(60);
+  syncCommunityToHome(session);
+  assert.ok((homeSim.s.neighbors?.[host.vid]?.bond ?? 0) > bondBefore, 'host bond synced back home');
+  assert.equal(homeSim.s.lotId, homeLotBefore, 'home lot untouched');
+  assert.equal(homeSim.s.people[0].x, homeXBefore, 'home coordinates untouched');
+  assert.equal(homeSim.s.seed, seedBefore, 'home seed untouched');
 });

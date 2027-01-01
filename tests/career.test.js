@@ -73,9 +73,11 @@ test('sick call: before the deadline, once a week, no pay, no car, no miss', () 
   s.s.min = 485; s.advance(120); assert.equal(p.away, false); assert.equal(p.missedWork, 0); assert.equal(of(s.drain(), 'money').filter(e => e.why === 'work').length, 0); assert.ok(s.s.money <= m + 200);
   s.s.day = 8; s.s.min = 400; assert.equal(s.callSick(0).ok, false); s.s.day = 9; assert.equal(s.callSick(0).ok, true);
 });
-test('weekend: Cozy rests, Classic works all seven days, school keeps its weekend in both', () => {
+test('weekend: Cozy and Classic both rest on weekends, school keeps its weekend in both', () => {
   const { s, p } = make('athlete'); s.s.min = 485; s.s.day = 6; assert.equal(s.carpoolActive(p), false);
-  s.s.cozyMode = false; assert.equal(s.carpoolActive(p), true); assert.equal(s.workday(), false);
+  s.s.cozyMode = false; assert.equal(s.carpoolActive(p), false); assert.equal(s.workday(), false);
+  s.s.day = 0; assert.equal(s.carpoolActive(p), false);
+  s.s.day = 1; assert.equal(s.carpoolActive(p), true);
 });
 test('switching job never honks twice on one day', () => {
   const { s, p } = make('athlete'); s.s.min = 485; assert.equal(s.carpoolActive(p), true);

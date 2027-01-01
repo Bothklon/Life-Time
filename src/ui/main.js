@@ -34,10 +34,10 @@ import { applyFamilies, createFamilyCodec, familiesMeta, readFamilies } from '..
 import { cloudButton, createCloudPanel } from './cloud-ui.js';
 import { albumDetailHtml, albumGalleryHtml } from './album-ui.js';
 import { adoptModalHtml, paintPetCanvases, petRailHtml, petSheetHtml, petShowModalHtml } from './pet-ui.js';
-import { adoptKennelPet, buyCommunityItem, buyPlazaFood, chatParkNeighbor, chatPlazaNeighbor, communityLots, createCommunitySession, enterCommunityPetContest, interactParkStray, isSundayContestWindow, performPlazaBusking, petKennelAnimal, playLuckyBooth, stagePlazaPhoto, stepPlazaNpcs, syncCommunityToHome, travelCandidates } from '../logic/community.js';
+import { adoptKennelPet, buyCommunityItem, buyPlazaFood, chatParkNeighbor, chatPlazaNeighbor, communityLots, createCommunitySession, createNpcVisitSession, enterCommunityPetContest, interactParkStray, isSundayContestWindow, performPlazaBusking, petKennelAnimal, playLuckyBooth, stagePlazaPhoto, stepPlazaNpcs, syncCommunityToHome, travelCandidates } from '../logic/community.js';
 import { communityLotDetailHtml, kennelPetSheetHtml, plazaBuskModalHtml, plazaFoodModalHtml, plazaLuckyModalHtml, plazaPhotoModalHtml, shopCounterModalHtml, shopPreviewTarget, townTabsHtml, tripModalHtml } from './community-ui.js';
 
-const APP_VERSION = '0.9.2';
+const APP_VERSION = '0.9.3';
 
 const $ = id => document.getElementById(id), hud = $('hud'), dock = $('dock'), tray = $('tray'), sheet = $('sheet'), boot = $('boot'), titleEl = $('title'), saveFile = $('saveFile'), milestoneEl = $('milestone');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), baht = n => Math.round(n).toLocaleString('en-US');
@@ -401,24 +401,6 @@ async function main() {
     foley.emit('ui.tap');
     if (!hit) return closeTray();
     if (hit.person !== undefined) {
-      if (communitySession?.lotId === 'paw_park' && (sim.s.guests || []).some(g => g.id === hit.person && g.parkNeighbor)) {
-        const r = chatParkNeighbor(communitySession, hit.person, sel, { paused: speed === 0 });
-        if (!r.ok) return toast(r.reason, true);
-        foley.emit('talk');
-        scene.say(hit.person, r.line, '#2e6f62');
-        toast(r.msg);
-        save(); refresh();
-        return;
-      }
-      if (communitySession?.lotId === 'paw_plaza' && (sim.s.guests || []).some(g => g.id === hit.person && g.plazaNeighbor)) {
-        const r = chatPlazaNeighbor(communitySession, hit.person, sel, { paused: speed === 0 });
-        if (!r.ok) return toast(r.reason, true);
-        foley.emit('talk');
-        scene.say(hit.person, r.line, '#b86c4d');
-        toast(r.msg);
-        save(); refresh();
-        return;
-      }
       if (hit.person === sel) { profTab = 'now'; return profile(); }
       moreActs = false; target = hit; return actions();
     }
@@ -489,7 +471,7 @@ async function main() {
   };
   function actions() {
     const p = sim.person(sel), other = target.person !== undefined ? sim.person(target.person) : null, o = target.obj !== undefined ? sim.obj(target.obj) : null;
-    const isGuest = isGuestId(target.person), guestWord = other?.mode === 'walk' ? 'เดินผ่านหน้าบ้าน' : other?.mode === 'wagon' ? 'มาต้อนรับ' : other?.mode === 'drop' ? 'แวะมาหา' : other?.age === 'child' ? 'เพื่อนบ้านวัยเด็ก' : 'แขก';
+    const isGuest = isGuestId(target.person), guestWord = other?.hostNpc ? 'เจ้าบ้าน' : other?.parkNeighbor ? 'เพื่อนบ้านในสวน' : other?.plazaNeighbor ? 'เพื่อนบ้านในลาน' : other?.mode === 'walk' ? 'เดินผ่านหน้าบ้าน' : other?.mode === 'wagon' ? 'มาต้อนรับ' : other?.mode === 'drop' ? 'แวะมาหา' : other?.age === 'child' ? 'เพื่อนบ้านวัยเด็ก' : 'แขก';
     const cribInfo = o?.baby ? ` · น้อง${esc(o.baby.name)} (วันที่ ${o.baby.days + 1}/${data.balance.baby?.daysToChild ?? 3})` : '';
     const srvInfo = o?.serving ? (o.serving.spoiled ? ' · อาหารบูด!' : ` · ${o.serving.kind === 'pizza' ? 'กล่องพิซซ่า' : 'มื้อใหญ่'} (${o.serving.portions} ที่)`) : '';
     const title = other ? `${esc(p.name)} กับ ${esc(other.name)}${isGuest ? ` (${guestWord})` : ''}` : `${sim.item(o).name}${cribInfo}${srvInfo}${o.fire ? ' · ไฟไหม้!' : o.broken ? ' · พังอยู่' : o.dirty ? ' · สกปรก' : ''}`;
@@ -927,9 +909,12 @@ async function main() {
              <small>${esc(pickedHome.name)} · ${esc(pickedHome.tag)}</small>
              <small>${esc(occ.family.bio)}</small>
              ${npcMembersHtml(occ, true)}
-             <div class="row" style="margin-top:8px">
-               <button class="main" style="flex:1" data-act="mapInvite" data-id="${pickedHome.id}">ชวนมาเยี่ยมบ้าน</button>
-               <button data-act="evictNpc" data-id="${pickedHome.id}">ย้ายไปกล่องครอบครัว</button>
+             <div class="row two-eq" style="margin-top:8px">
+               <button class="main" data-act="npcVisitOpen" data-id="${pickedHome.id}">ไปเที่ยวบ้านนี้</button>
+               <button data-act="mapInvite" data-id="${pickedHome.id}">ชวนมาเยี่ยมบ้าน</button>
+             </div>
+             <div class="row" style="margin-top:6px">
+               <button style="flex:1" data-act="evictNpc" data-id="${pickedHome.id}">ย้ายไปกล่องครอบครัว</button>
              </div>`
           : `<div class="lot-top"><b>${esc(pickedHome.name)}</b><span class="lot-badge${pickedHome.kind === 'empty' && !poor ? ' empty' : ''}${poor ? ' lock' : ''}${hereHome ? ' home' : ''}">${badge}</span></div>
              ${lotSizeChip(pickedHome)}
@@ -1608,12 +1593,12 @@ async function main() {
       </details>
       <details class="guide-sec" name="guide"><summary>${icon('home', 20)}โหมดอบอุ่นกับโหมดคลาสสิก</summary>
         <ul><li><b>โหมดอบอุ่น:</b> เริ่มแบบยังไม่สังกัดงาน หางานผ่านตู้จดหมายหน้าบ้านหรือคอมพ์ได้ครบทั้ง 10 สาย, กู้ภัยช่วยเมื่อวิกฤต, หยุดเสาร์-อาทิตย์, เกรด F มีครูมาติว</li>
-        <li><b>โหมดคลาสสิก:</b> เริ่มแบบยังไม่สังกัดงาน ตลาดงานสุ่มรายวัน (ตู้จดหมาย 1 งาน / คอมพ์ 3 งาน), มียมทูตขอร้องได้ใน 20 วิ, ทำงานทุกวัน, เกรด F ติดกันส่งโรงเรียนประจำ</li></ul>
+        <li><b>โหมดคลาสสิก:</b> เริ่มแบบยังไม่สังกัดงาน ตลาดงานสุ่มรายวัน (ตู้จดหมาย 1 งาน / คอมพ์ 3 งาน), มียมทูตขอร้องได้ใน 20 วิ, หยุดเสาร์-อาทิตย์, เกรด F ติดกันส่งโรงเรียนประจำ</li></ul>
       </details>
       <div class="foot">${playing ? '<button data-act="settings">กลับหน้าตั้งค่า</button>' : '<button data-act="shut">กลับหน้าแรก</button>'}</div>`);
   }
   // Two ways to play, three short lines each. Same cards in the settings and on the new-family page.
-  const MODES = [['cozy', 'โหมดอบอุ่น', 'heart', ['✓ กู้ชีพอัตโนมัติ', '✓ เลือกงานครบ 10 สาย', '✓ หยุดเสาร์-อาทิตย์']], ['classic', 'โหมดคลาสสิก', 'reaper', ['• มีความเสี่ยงและยมทูต', '• ตลาดงานสุ่มรายวัน', '• ทำงานทุกวัน']]];
+  const MODES = [['cozy', 'โหมดอบอุ่น', 'heart', ['✓ กู้ชีพอัตโนมัติ', '✓ เลือกงานครบ 10 สาย', '✓ หยุดเสาร์-อาทิตย์']], ['classic', 'โหมดคลาสสิก', 'reaper', ['• มีความเสี่ยงและยมทูต', '• ตลาดงานสุ่มรายวัน', '• เกรด F ส่งโรงเรียนประจำ']]];
   const modeCards = (act, on) => `<div class="mode-cards">${MODES.map(([k, t, ic, lines]) => `<button data-act="${act}" data-k="${k}" aria-pressed="${on === k}"><i class="mode-tick">${on === k ? '✓ เลือกอยู่' : 'แตะเพื่อเลือก'}</i><b>${icon(ic, 20)}${t}</b>${lines.map(l => `<small>${l}</small>`).join('')}</button>`).join('')}</div>`;
   let setTab = 'look';
   function settings() {
@@ -2083,8 +2068,25 @@ async function main() {
       const firstAdult = cands.people.find(p => p.allowed && p.age !== 'child');
       tripDraft = {
         lotId: d.id || 'pet_shop',
+        visitLotId: null,
+        visitTitle: '',
         pickedPeople: firstAdult ? [firstAdult.id] : [],
         pickedPets: cands.pets.map(p => p.id),
+      };
+      renderTripModal();
+    },
+    npcVisitOpen: d => {
+      const hSim = communitySession ? communitySession.homeSim : sim;
+      const occ = hSim.lotOccupants(d.id);
+      if (!occ) return toast('บ้านหลังนี้ไม่มีครอบครัวเพื่อนบ้านอาศัยอยู่', true);
+      const cands = travelCandidates(hSim);
+      const firstAdult = cands.people.find(p => p.allowed && p.age !== 'child');
+      tripDraft = {
+        lotId: null,
+        visitLotId: d.id,
+        visitTitle: occ.family.name,
+        pickedPeople: firstAdult ? [firstAdult.id] : [],
+        pickedPets: [],
       };
       renderTripModal();
     },
@@ -2107,7 +2109,9 @@ async function main() {
       if (!tripDraft || communitySession) return;
       if (build) { build = null; scene.build(false); }
       closeTray();
-      const r = createCommunitySession(sim, tripDraft.lotId, tripDraft.pickedPeople, tripDraft.pickedPets);
+      const r = tripDraft.visitLotId
+        ? createNpcVisitSession(sim, tripDraft.visitLotId, tripDraft.pickedPeople, tripDraft.pickedPets)
+        : createCommunitySession(sim, tripDraft.lotId, tripDraft.pickedPeople, tripDraft.pickedPets);
       if (!r.ok) return toast(r.reason, true);
       sheet.close();
       communitySession = r.session;
@@ -2115,13 +2119,15 @@ async function main() {
       tripDraft = null;
       sel = 0; speed = 1; alertsOpen = false; lastCash = Math.round(sim.s.money); clearCashDelta();
       reloadSceneWithCurtain(sim, `กำลังเดินทางไป${communitySession.lotDef.name}...`); scene.home(); scene.select(0);
-      foley.emit(communitySession.lotId === 'paw_plaza' ? 'community.plaza_enter' : communitySession.lotId === 'paw_park' ? 'community.park_enter' : 'community.shop_enter');
+      foley.emit(communitySession.isNpcVisit ? 'community.shop_enter' : communitySession.lotId === 'paw_plaza' ? 'community.plaza_enter' : communitySession.lotId === 'paw_park' ? 'community.park_enter' : 'community.shop_enter');
       save(); syncAudioTime(); syncMusic(); refresh();
-      toast(communitySession.lotId === 'paw_plaza'
-        ? (data.community?.toasts?.arrivedPlaza?.text || 'มาถึงลานตลาดนัดอุ้งเท้าแล้ว!')
-        : communitySession.lotId === 'paw_park'
-          ? (data.community?.toasts?.arrivedPark?.text || 'มาถึงสวนสาธารณะอุ้งเท้าแล้ว! ฝึกทริกที่นี่ไวขึ้น +25%')
-          : (data.community?.toasts?.arrived?.text || `มาถึง${communitySession.lotDef.name}แล้ว!`));
+      toast(communitySession.isNpcVisit
+        ? `มาเที่ยว${communitySession.lotDef.name}แล้ว! แตะเจ้าบ้านเพื่อพูดคุยได้เลย`
+        : communitySession.lotId === 'paw_plaza'
+          ? (data.community?.toasts?.arrivedPlaza?.text || 'มาถึงลานตลาดนัดอุ้งเท้าแล้ว!')
+          : communitySession.lotId === 'paw_park'
+            ? (data.community?.toasts?.arrivedPark?.text || 'มาถึงสวนสาธารณะอุ้งเท้าแล้ว! ฝึกทริกที่นี่ไวขึ้น +25%')
+            : (data.community?.toasts?.arrived?.text || `มาถึง${communitySession.lotDef.name}แล้ว!`));
     },
     commReturnHome: () => returnFromCommunity(),
     plazaBuskGo: d => {

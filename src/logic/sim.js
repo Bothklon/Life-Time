@@ -3101,6 +3101,7 @@ export class Sim {
       if (Array.isArray(s.guests) && s.guests.length) {
         const sp = this.lotSpec();
         for (const g of s.guests) {
+          if (g.cur && g.cur.mate !== undefined) continue;
           if (g.cur?.path?.length) {
             let left = (b.walkSpeed || 0.16) * 0.72 * dt;
             while (left > 0 && g.cur.path.length) {

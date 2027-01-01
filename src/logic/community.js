@@ -1,7 +1,7 @@
 // Pure logic for Community Lots: Pet Shop (12x12) & Paw Park (14x12 + Live Sunday Contest Stage).
 // No Pixi, no DOM. Never touches homeSim.s.seed so 100-day parity is 100% preserved.
 // Auto-save always writes homeSim.s (never overwrites home x, y, fl with community coordinates).
-import { edgeKey, Sim } from './sim.js';
+import { edgeKey, presetLot, Sim } from './sim.js';
 import {
   defaultPetShow,
   isPetShowOpen,
@@ -522,12 +522,16 @@ export function dailyParkCrowd(data, petSeed, day, { sundayStage = false, homePe
       : [[3, 5], [10, 5], [4, 8], [9, 9]];
     const [gx, gy] = spots[i % spots.length];
     picked.push({
-      id: `park_${v.id}`,
+      id: `v_park_${v.id}`,
+      vid: v.id,
       visitorId: v.id,
       name: v.name,
+      gender: v.gender || 'n',
       age: v.age || 'adult',
+      trait: v.trait || 'sunny',
       look: structuredClone(v.look || { skin: 0, hair: 0, shirt: 0 }),
       traits: structuredClone(v.traits || {}),
+      mode: 'visit',
       parkNeighbor: true,
       x: gx,
       y: gy,
@@ -535,6 +539,16 @@ export function dailyParkCrowd(data, petSeed, day, { sundayStage = false, homePe
       dir: sundayStage ? 3 : (i % 2),
       pose: 'stand',
       cur: null,
+      idle: 0,
+      on: null,
+      away: false,
+      leaving: false,
+      fade: 1,
+      needs: { hunger: 75, energy: 80, fun: 80, clean: 85, social: 75, bladder: 80 },
+      score: 0,
+      marks: {},
+      hurt: 0,
+      leaveAt: 999999,
       _wait: 10 + i * 6,
     });
   }
@@ -681,6 +695,18 @@ export function createCommunitySession(homeSim, lotId, personIds, petIds = [], o
     extraPets = dailyKennelPets(homeSim.data, petSeed, day);
   }
 
+  const visitorsById = new Map((homeSim.data?.people?.visitors || []).map(v => [v.id, v]));
+  const clonedNeighbors = structuredClone(homeSim.s.neighbors || {});
+  parkGuests = parkGuests.map(g => {
+    const vid = g.vid || g.visitorId;
+    const tpl = visitorsById.get(vid);
+    const body = tpl && typeof homeSim.guestBody === 'function' ? homeSim.guestBody(tpl) : {};
+    if (vid && !clonedNeighbors[vid]) {
+      clonedNeighbors[vid] = { bond: 0, met: false, lastContactDay: day, tags: [] };
+    }
+    return { ...body, ...g, vid, visitorId: vid, mode: g.mode || 'visit', marks: g.marks || {}, score: g.score || 0, hurt: g.hurt || 0, leaving: false, away: false, fade: 0 };
+  });
+
   const state = {
     seed: (homeSim.s.seed || 7) ^ (isPlaza ? 0x73c9 : isPark ? 0x62b3 : 0x51a7),
     petSeed: homeSim.s.petSeed ?? 7,
@@ -707,10 +733,10 @@ export function createCommunitySession(homeSim, lotId, personIds, petIds = [], o
     memories: { ...(homeSim.s.memories || {}) },
     stats: { ...(homeSim.s.stats || {}) },
     wardrobe: [...(homeSim.s.wardrobe || [])],
-    neighbors: {},
+    neighbors: clonedNeighbors,
     visitor: null,
     guests: parkGuests,
-    life: { tags: {}, rumor: [] },
+    life: structuredClone(homeSim.s.life || { tags: {}, rumor: [] }),
     nextVisitDay: 99999,
     nextId: preset.objects.length + 1,
     goals: structuredClone(homeSim.s.goals),
@@ -736,6 +762,199 @@ export function createCommunitySession(homeSim, lotId, personIds, petIds = [], o
     sundayStage,
     plazaZone: preset.plazaZone || null,
     personMap: homePeopleByIdx, // commIdx -> homePersonId
+    petIds: [...v.petIds],
+    adoptedFromKennel: [],
+  };
+  return { ok: true, session };
+}
+
+// ---- Visit NPC House Session (Reuses Community Session Time-Freeze & Safe Home Sync) ----
+export function createNpcVisitSession(homeSim, npcLotId, personIds, petIds = []) {
+  const blocked = travelBlockedReason(homeSim);
+  if (blocked) return { ok: false, reason: blocked };
+
+  const lot = (homeSim.data?.home?.neighborhood || []).find(l => l.id === npcLotId);
+  if (!lot) return { ok: false, reason: 'ไม่พบแปลงบ้านหลังนี้' };
+  const occ = typeof homeSim.lotOccupants === 'function' ? homeSim.lotOccupants(npcLotId) : null;
+  if (!occ || !occ.members?.length) return { ok: false, reason: 'บ้านหลังนี้ไม่มีครอบครัวเพื่อนบ้านอาศัยอยู่' };
+
+  const v = validateTravelParty(homeSim, personIds, petIds);
+  if (!v.ok) return v;
+
+  const cols = lot.cols || 11;
+  const rows = lot.rows || 10;
+  const gate = lot.gate || { x: Math.floor(cols / 2), y: rows - 1 };
+  const spec = {
+    id: lot.id,
+    cols,
+    rows,
+    gate: { x: gate.x, y: gate.y },
+    theme: lot.theme || 'suburb',
+    town: lot.town || 'paper',
+    sizeTag: lot.sizeTag || 'M',
+    shape: lot.shape || 'std',
+    sizeLabel: lot.sizeLabel || `${cols}×${rows}`,
+    def: lot,
+  };
+
+  const built = presetLot(homeSim.data, lot.kind || 'starter', spec);
+  const homePeopleByIdx = v.personIds;
+  const homeIdxToShop = new Map(homePeopleByIdx.map((hid, idx) => [hid, idx]));
+
+  const clonedPeople = homePeopleByIdx.map((hid, shopIdx) => {
+    const src = homeSim.s.people[hid];
+    const p = structuredClone(src);
+    p.id = shopIdx;
+    p.away = false;
+    p.inPool = false;
+    p.fl = 0;
+    p.x = clamp(gate.x + (shopIdx % 3) - 1, 1, cols - 2);
+    p.y = clamp(gate.y - 1 - Math.floor(shopIdx / 3), 1, rows - 2);
+    p.dir = 3;
+    p.cur = null;
+    p.queue = [];
+    p.stair = null;
+    return p;
+  });
+
+  const broughtPets = v.petIds.map((pid, idx) => {
+    const src = (homeSim.s.pets || []).find(p => p.id === pid);
+    const pet = structuredClone(src);
+    pet.fl = 0;
+    pet.x = clamp(gate.x + (idx === 0 ? -1 : 1), 1, cols - 2);
+    pet.y = clamp(gate.y - 1, 1, rows - 2);
+    pet.cur = null;
+    pet.stair = null;
+    const shopBonds = {};
+    for (const [hid, shopIdx] of homeIdxToShop.entries()) {
+      shopBonds[shopIdx] = pet.bonds?.[hid] ?? 30;
+    }
+    pet.bonds = shopBonds;
+    return pet;
+  });
+
+  const day = homeSim.s.day || 1;
+  const clonedNeighbors = structuredClone(homeSim.s.neighbors || {});
+  const hostGuests = occ.members.map((tpl, i) => {
+    const body = typeof homeSim.guestBody === 'function' ? homeSim.guestBody(tpl) : { vid: tpl.id, name: tpl.name, look: { ...tpl.look }, age: tpl.age || 'adult', trait: tpl.trait || 'sunny', gender: tpl.gender || 'n' };
+    if (!clonedNeighbors[tpl.id]) {
+      clonedNeighbors[tpl.id] = { bond: 0, met: false, lastContactDay: day, tags: [] };
+    }
+    return {
+      ...body,
+      id: `v_host_${tpl.id}`,
+      vid: tpl.id,
+      visitorId: tpl.id,
+      mode: 'visit',
+      hostNpc: true,
+      x: clamp(Math.floor(cols / 2) + (i % 3) - 1, 1, cols - 2),
+      y: clamp(Math.floor(rows / 2) + Math.floor(i / 3), 1, rows - 3),
+      fl: 0,
+      dir: 1,
+      pose: 'stand',
+      cur: null,
+      idle: 0,
+      on: null,
+      away: false,
+      leaving: false,
+      fade: 1,
+      needs: { hunger: 80, energy: 85, fun: 80, clean: 85, social: 75, bladder: 80 },
+      score: 0,
+      marks: {},
+      hurt: 0,
+      leaveAt: 999999,
+      _wait: 10 + i * 7,
+    };
+  });
+
+  const state = {
+    seed: (homeSim.s.seed || 7) ^ 0x43d5,
+    petSeed: homeSim.s.petSeed ?? 7,
+    day,
+    min: homeSim.s.min || 600,
+    money: homeSim.s.money,
+    bond: homeSim.s.bond ?? 5,
+    leftovers: 0,
+    bills: null,
+    services: { maid: false, gardener: false },
+    npcs: [],
+    cozyMode: Boolean(homeSim.s.cozyMode),
+    classicJobMarket: Boolean(homeSim.s.classicJobMarket),
+    partyDay: 0,
+    oldAge: Boolean(homeSim.s.oldAge),
+    memorials: [],
+    doors: {},
+    rooms: {},
+    lotId: lot.id,
+    townId: lot.town || 'paper',
+    lot: built.lot,
+    evictedFamilies: [],
+    familyName: homeSim.s.familyName,
+    familyBio: homeSim.s.familyBio || '',
+    memories: { ...(homeSim.s.memories || {}) },
+    stats: { ...(homeSim.s.stats || {}) },
+    wardrobe: [...(homeSim.s.wardrobe || [])],
+    neighbors: clonedNeighbors,
+    visitor: null,
+    guests: hostGuests,
+    life: structuredClone(homeSim.s.life || { tags: {}, rumor: [] }),
+    nextVisitDay: 99999,
+    nextId: built.objects.length + 1,
+    goals: structuredClone(homeSim.s.goals),
+    people: clonedPeople,
+    objects: built.objects,
+    pets: broughtPets,
+    petShow: sanitizePetShow(homeSim.s.petShow),
+    stray: null,
+    strayDay: day,
+    _communityLot: `visit_${lot.id}`,
+    _communitySpec: spec,
+    _visitNpcLot: lot.id,
+    _plazaZone: null,
+    _sundayStage: false,
+    _communityClock: (day - 1) * 1440 + (homeSim.s.min || 600),
+  };
+
+  const sim = new Sim(homeSim.data, state);
+
+  // Snap host NPCs onto walkable indoor floor tiles reachable from the gate so nobody spawns inside furniture
+  const flood = sim.grid.flood(gate.x, gate.y, 0);
+  const floorCells = Object.keys(built.lot.floors || {})
+    .map(k => k.split(',').map(Number))
+    .filter(([x, y]) => flood.dist[sim.grid.k(x, y, 0)] >= 0 && !sim.grid.solid[sim.grid.k(x, y, 0)]);
+  const used = new Set();
+  for (let i = 0; i < sim.s.guests.length; i++) {
+    const g = sim.s.guests[i];
+    const spot = floorCells.find(([x, y]) => !used.has(`${x},${y}`));
+    if (spot) {
+      g.x = spot[0];
+      g.y = spot[1];
+      used.add(`${spot[0]},${spot[1]}`);
+    }
+  }
+
+  const rawName = String(occ.family.name || 'เพื่อนบ้าน').trim();
+  const visitName = rawName.startsWith('บ้าน') ? rawName : `บ้าน${rawName}`;
+  const lotDef = {
+    id: `visit_${lot.id}`,
+    name: visitName,
+    hudName: visitName,
+    icon: 'home',
+    isNpcVisit: true,
+    npcLotId: lot.id,
+    familyName: occ.family.name,
+  };
+
+  const session = {
+    lotId: lotDef.id,
+    lotDef,
+    homeSim,
+    sim,
+    isNpcVisit: true,
+    npcLotId: lot.id,
+    sundayStage: false,
+    plazaZone: null,
+    personMap: homePeopleByIdx,
     petIds: [...v.petIds],
     adoptedFromKennel: [],
   };
@@ -779,6 +998,20 @@ export function syncCommunityToHome(session) {
     session.personMap.forEach((homePid, shopIdx) => {
       if (Number.isFinite(cp.bonds?.[shopIdx])) hp.bonds[homePid] = cp.bonds[shopIdx];
     });
+  }
+
+  // 4. Neighbor relationships & social stats (so chatting/friending in community lots or NPC houses persists!)
+  if (cs.neighbors && typeof cs.neighbors === 'object') {
+    hs.neighbors ??= {};
+    for (const [vid, nb] of Object.entries(cs.neighbors)) {
+      if (nb && typeof nb === 'object') hs.neighbors[vid] = structuredClone(nb);
+    }
+  }
+  if (cs.stats && typeof cs.stats === 'object') {
+    hs.stats ??= {};
+    for (const [k, v] of Object.entries(cs.stats)) {
+      if (Number.isFinite(v)) hs.stats[k] = Math.max(hs.stats[k] || 0, v);
+    }
   }
 
   return true;
@@ -1135,8 +1368,9 @@ export function dailyPlazaCrowd(data, petSeed = 7, day = 1) {
     if (!v) continue;
     const sp = startSpots[i % startSpots.length];
     picked.push({
-      id: `g_${v.id}`,
+      id: `v_plaza_${v.id}`,
       vid: v.id,
+      visitorId: v.id,
       name: v.name,
       gender: v.gender || 'f',
       age: v.age || 'adult',
@@ -1154,8 +1388,16 @@ export function dailyPlazaCrowd(data, petSeed = 7, day = 1) {
       pose: sp.state === 'picnic' ? 'sit' : 'stand',
       cur: null,
       queue: [],
-      needs: { hunger: 75, energy: 80, fun: 80, hygiene: 85, social: 75, bladder: 80 },
-      leaveAt: 1440,
+      idle: 0,
+      on: null,
+      away: false,
+      leaving: false,
+      fade: 1,
+      needs: { hunger: 75, energy: 80, fun: 80, clean: 85, social: 75, bladder: 80 },
+      score: 0,
+      marks: {},
+      hurt: 0,
+      leaveAt: 999999,
     });
   }
 
@@ -1209,6 +1451,7 @@ export function stepPlazaNpcs(session, dtMin = 0) {
   const clock = cs._communityClock || 0;
   for (let i = 0; i < guests.length; i++) {
     const g = guests[i];
+    if (g.cur && g.cur.mate !== undefined) continue;
     g.plazaTimer = (g.plazaTimer ?? 15) - dtMin;
     if (g.plazaTarget) {
       const dx = g.plazaTarget.x - g.x;

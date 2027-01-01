@@ -15,7 +15,7 @@
   "elder": { "hairColors": [10, 11], "energyDecay": 1.15, "socialGain": 1.15, "walk": 0.85 },
   "grow": { "minutes": 1600, "wet": 720, "dryRate": 0.25 },
   "work": {
-    "start": 540, "end": 960, "leave": 60, "carpoolWait": 60, "carpoolWarn": 15, "daysOff": [6, 0], "classicDaysOff": [],
+    "start": 540, "end": 960, "leave": 60, "carpoolWait": 60, "carpoolWarn": 15, "daysOff": [6, 0], "classicDaysOff": [6, 0],
     "maxLevel": 10, "promote": 100, "friendBond": 50, "missMax": 2, "missPerf": -35,
     "promoMood": 65, "promoMoodHigh": 70, "highRank": 6, "fastTrackDays": 2,
     "drainStep": 0.08, "drainCap": 75, "carRanks": [1, 4, 7, 10],
