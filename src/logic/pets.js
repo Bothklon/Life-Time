@@ -72,37 +72,64 @@ export function defaultPetShow() {
   return { lastWeek: 0, trophies: [] };
 }
 
+export const SHOP_COLLAR_IDS = [7, 8];
+export const MAX_PREMIUM_TREATS = 20;
+
 export function sanitizePetShow(raw) {
   if (!raw || typeof raw !== 'object') return defaultPetShow();
   const trophies = Array.isArray(raw.trophies)
     ? raw.trophies.filter(t => typeof t === 'string' && t.trim()).map(t => t.trim().slice(0, 32)).slice(0, 30)
     : [];
   const goldCollar = Boolean(raw.goldCollar) || trophies.some(t => t.includes('ถ้วยทอง') || t.includes('แชมป์'));
+  const shopCollars = Array.isArray(raw.shopCollars)
+    ? [...new Set(raw.shopCollars.map(Number).filter(id => SHOP_COLLAR_IDS.includes(id)))].sort((a, b) => a - b)
+    : [];
+  const premiumTreats = Math.floor(num(raw.premiumTreats, 0, 0, MAX_PREMIUM_TREATS));
   return {
     lastWeek: Math.floor(num(raw.lastWeek, 0, 0, 1e6)),
     trophies,
     ...(goldCollar ? { goldCollar: true } : {}),
+    ...(shopCollars.length ? { shopCollars } : {}),
+    ...(premiumTreats > 0 ? { premiumTreats } : {}),
   };
 }
 
 export function serializePetShow(ps) {
   const trophies = Array.isArray(ps?.trophies) ? ps.trophies.slice(0, 30) : [];
   const goldCollar = Boolean(ps?.goldCollar);
+  const shopCollars = Array.isArray(ps?.shopCollars)
+    ? [...new Set(ps.shopCollars.map(Number).filter(id => SHOP_COLLAR_IDS.includes(id)))].sort((a, b) => a - b)
+    : [];
+  const premiumTreats = Math.floor(num(ps?.premiumTreats, 0, 0, MAX_PREMIUM_TREATS));
   return {
     lastWeek: Math.floor(num(ps?.lastWeek, 0, 0, 1e6)),
     trophies,
     ...(goldCollar ? { goldCollar: true } : {}),
+    ...(shopCollars.length ? { shopCollars } : {}),
+    ...(premiumTreats > 0 ? { premiumTreats } : {}),
   };
 }
 
-export function sanitizePets(data, rawPets, peopleCount, spec, baseSeed = 7, allowGoldCollar = false) {
+export function isCollarUnlocked(collarId, baseMax = 5, petShow = null) {
+  const id = Math.floor(Number(collarId));
+  if (!Number.isFinite(id) || id < 0) return false;
+  if (id <= baseMax) return true;
+  if (id === 6) return Boolean(petShow?.goldCollar);
+  if (SHOP_COLLAR_IDS.includes(id)) return Array.isArray(petShow?.shopCollars) && petShow.shopCollars.includes(id);
+  return false;
+}
+
+export function sanitizePets(data, rawPets, peopleCount, spec, baseSeed = 7, allowCollars = false) {
   if (!Array.isArray(rawPets) || !rawPets.length) return [];
   const cfg = petConfig(data);
   const maxPets = cfg.maxPets ?? 2;
   const breeds = cfg.breeds || [];
   const breedMap = new Map(breeds.map(b => [b.id, b]));
   const maxCoat = Math.max(0, (cfg.coats?.length ?? 8) - 1);
-  const maxCollar = Math.max(0, (cfg.collars?.length ?? 6) - 1) + (allowGoldCollar ? 1 : 0);
+  const baseMaxCollar = Math.max(0, (cfg.collars?.length ?? 6) - 1);
+  const collarPolicy = typeof allowCollars === 'object' && allowCollars
+    ? allowCollars
+    : { goldCollar: Boolean(allowCollars), shopCollars: [] };
   const cols = spec?.cols ?? 11, rows = spec?.rows ?? 10;
   const gx = spec?.gate?.x ?? Math.floor(cols / 2), gy = spec?.gate?.y ?? (rows - 2);
   const L = cfg.lifespan || { min: 24, max: 28 };
@@ -123,7 +150,8 @@ export function sanitizePets(data, rawPets, peopleCount, spec, baseSeed = 7, all
       ? r.name.trim().slice(0, 14)
       : (cfg.names?.[out.length % (cfg.names?.length || 1)] || 'ข้าวต้ม');
     const coat = Math.floor(num(r.coat, 0, 0, maxCoat));
-    const collar = Math.floor(num(r.collar, 0, 0, maxCollar));
+    const rawCollar = Math.floor(Number(r.collar));
+    const collar = isCollarUnlocked(rawCollar, baseMaxCollar, collarPolicy) ? rawCollar : 0;
     const ageDays = Math.floor(num(r.ageDays, 0, 0, 9999));
     const lifespan = Number.isInteger(r.lifespan) ? clamp(r.lifespan, L.min ?? 24, L.max ?? 28) : petLifespan(data, `${baseSeed}:${id}`);
     const farewellDay = Number.isInteger(r.farewellDay) && r.farewellDay > 0 ? r.farewellDay : null;
@@ -394,8 +422,11 @@ export function setPetCollar(sim, petId, collar) {
   const pet = (sim.s.pets || []).find(p => p.id === petId);
   if (!pet) return { ok: false, reason: 'ไม่พบสัตว์เลี้ยง' };
   const baseMax = Math.max(0, (petConfig(sim.data).collars?.length ?? 6) - 1);
-  const maxCollar = sim.s.petShow?.goldCollar ? baseMax + 1 : baseMax;
-  pet.collar = Math.floor(num(collar, 0, 0, maxCollar));
+  const want = Math.floor(Number(collar));
+  if (!isCollarUnlocked(want, baseMax, sim.s.petShow)) {
+    return { ok: false, reason: 'ยังไม่ได้ปลดล็อกปลอกคอนี้' };
+  }
+  pet.collar = want;
   sim.emit('petCollar', { petId: pet.id, collar: pet.collar });
   return { ok: true, pet };
 }
@@ -421,11 +452,16 @@ function pickPetTarget(sim, pet, urgentStepAside = false) {
   const px = Math.round(pet.x), py = Math.round(pet.y), pfl = pet.fl === 1 ? 1 : 0;
   const flood = g.flood(px, py, pfl);
   const candidates = [];
-  const floorsToScan = sim.hasUpperFloor() && sim.stairsList().length ? [0, 1] : [0];
+  const kb = pet.kennelBounds;
+  const floorsToScan = kb ? [0] : (sim.hasUpperFloor() && sim.stairsList().length ? [0, 1] : [0]);
 
   for (const fl of floorsToScan) {
-    for (let y = 0; y < g.rows - (fl === 0 ? 1 : 0); y++) {
-      for (let x = 0; x < g.cols; x++) {
+    const yStart = kb ? kb.y0 : 0;
+    const yEnd = kb ? kb.y1 + 1 : g.rows - (fl === 0 ? 1 : 0);
+    const xStart = kb ? kb.x0 : 0;
+    const xEnd = kb ? kb.x1 + 1 : g.cols;
+    for (let y = yStart; y < yEnd; y++) {
+      for (let x = xStart; x < xEnd; x++) {
         if (x === px && y === py && fl === pfl) continue;
         const d = flood.dist[g.k(x, y, fl)];
         if (d <= 0) continue;
@@ -473,11 +509,13 @@ export function stepPets(sim, dt) {
   const selfCareGain = bal.selfCareGain ?? 26;
 
   for (const pet of pets) {
-    // 1. Gentle need decay (never touches human needs or money)
+    // 1. Gentle need decay (never touches human needs or money; kennel shop pets stay fresh)
     const hr = dt / 60;
     if (pet.happyMin > 0) pet.happyMin = Math.max(0, pet.happyMin - dt);
-    for (const k of PET_NEED_KEYS) {
-      pet.needs[k] = clamp((pet.needs[k] ?? 75) - (decay[k] ?? 0.9) * hr, 0, 100);
+    if (!pet.kennel) {
+      for (const k of PET_NEED_KEYS) {
+        pet.needs[k] = clamp((pet.needs[k] ?? 75) - (decay[k] ?? 0.9) * hr, 0, 100);
+      }
     }
 
     // 2. Movement along path (including 1F <-> 2F stairs)
@@ -525,6 +563,11 @@ export function stepPets(sim, dt) {
           pet.y += Math.sign(dy) * Math.min(Math.abs(dy), left);
           left = 0;
         }
+        if (pet.kennelBounds) {
+          const kb = pet.kennelBounds;
+          pet.x = clamp(pet.x, kb.x0, kb.x1);
+          pet.y = clamp(pet.y, kb.y0, kb.y1);
+        }
       }
 
       if (!pet.cur.path.length) {
@@ -532,6 +575,11 @@ export function stepPets(sim, dt) {
         pet.decisionT = 0;
       }
       continue;
+    }
+    if (pet.kennelBounds) {
+      const kb = pet.kennelBounds;
+      pet.x = clamp(pet.x, kb.x0, kb.x1);
+      pet.y = clamp(pet.y, kb.y0, kb.y1);
     }
 
     // 3. Yield immediately if standing on a door/stair cell or in a person's path
@@ -550,13 +598,24 @@ export function stepPets(sim, dt) {
     if (pet.decisionT < decisionMin) continue;
     pet.decisionT = 0;
 
+    // 4z. In Paw Park, pets greet & sniff each other when nearby
+    if (sim.s._communityLot === 'paw_park' && !pet.kennel) {
+      const peer = pets.find(o => o.id !== pet.id && Math.abs(o.x - pet.x) + Math.abs(o.y - pet.y) <= 2.2);
+      if (peer && petRand(sim.s) < 0.35) {
+        pet.happyMin = Math.max(pet.happyMin || 0, 26);
+        pet.needs.fun = clamp((pet.needs.fun ?? 50) + 4, 0, 100);
+        pet.needs.bond = clamp((pet.needs.bond ?? 50) + 2, 0, 100);
+        peer.happyMin = Math.max(peer.happyMin || 0, 26);
+      }
+    }
+
     // 4a. Use pet furniture when available (food bowls, litter box, scratcher, toys, beds)
     const objs = sim.s.objects || [];
     const items = sim.data?.catalog?.items || {};
     if ((pet.needs.hunger ?? 100) < 55) {
       const bowl = objs.find(o => {
         const it = items[o.type];
-        return it?.petRole === 'food' && (it.petAuto || (o.petFood ?? 100) > 10);
+        return (it?.petRole === 'food' || it?.parkWater) && (it.petAuto || (o.petFood ?? 100) > 10);
       });
       if (bowl) {
         const it = items[bowl.type];
@@ -724,7 +783,7 @@ export function newDayPets(sim) {
 // ---- Phase 2 & 3: Direct Pet Interactions, Cooldowns, Pause Guard & Ordered Action Menu ----
 const PET_COOLDOWN_MIN = { pet: 20, play: 25, train: 30 };
 const STRAY_GREET_COOLDOWN_MIN = 25;
-const absMin = s => ((s?.day || 1) - 1) * 1440 + (s?.min || 0);
+const absMin = s => (Number.isFinite(s?._communityClock) ? s._communityClock : (((s?.day || 1) - 1) * 1440 + (s?.min || 0)));
 
 export function petActionsFor(sim, pet, person, opts = {}) {
   if (!pet) return [];
@@ -751,6 +810,18 @@ export function petActionsFor(sim, pet, person, opts = {}) {
     { id: 'bathe', name: 'อุ้มอาบน้ำ', icon: 'petBath', sub: dirty ? 'ตัวเริ่มเลอะแล้ว' : 'ให้หอมสดชื่น', available: !away && hasTub, reason: away ? 'คนไม่อยู่บ้าน' : 'ต้องมีอ่างอาบน้ำหรืออ่างล้างมือ', priority: dirty ? 96 : 20 },
     { id: 'train', name: 'ฝึกทริก', icon: 'star', sub: cdTrain > 0 ? `พักอีก ${cdTrain} นาที` : trainable.length ? `ฝึกต่อได้ ${trainable.length} ท่า` : 'ฝึกครบทุกท่าแล้ว', available: !away && trainable.length > 0, reason: away ? 'คนไม่อยู่บ้าน' : 'ฝึกครบทุกท่าแล้ว', priority: 30 },
   ];
+  const prem = Math.floor(num(sim.s.petShow?.premiumTreats, 0, 0, MAX_PREMIUM_TREATS));
+  if (prem > 0) {
+    list.push({
+      id: 'premium_treat',
+      name: `คุกกี้อุ้งเท้า (${prem})`,
+      icon: 'petFood',
+      sub: 'ผูกพัน ×2 · อิ่มแรง',
+      available: !away,
+      reason: 'คนไม่อยู่บ้าน',
+      priority: 97,
+    });
+  }
   // Sort available actions first, then by urgency priority descending (matches guest menu UX)
   list.sort((a, b) => (Number(b.available) - Number(a.available)) || (b.priority - a.priority));
   return list;
@@ -785,6 +856,20 @@ export function interactPet(sim, personId, petId, kind, opt = {}) {
     pet.happyMin = 40;
     sim.emit(pet.species === 'cat' ? 'petPurr' : 'petBark', { petId: pet.id, name: pet.name, personId: pid });
     return { ok: true, pet, msg: `${person.name} ลูบหัว${pet.name}อย่างเอ็นดู` };
+  }
+
+  if (kind === 'premium_treat') {
+    sim.s.petShow ??= defaultPetShow();
+    const prem = Math.floor(num(sim.s.petShow.premiumTreats, 0, 0, MAX_PREMIUM_TREATS));
+    if (prem <= 0) return { ok: false, reason: 'ไม่มีคุกกี้อุ้งเท้าแล้ว ซื้อเพิ่มได้ที่ร้านสี่ขาบ้านกระดาษ' };
+    sim.s.petShow.premiumTreats = prem - 1;
+    pet.needs.hunger = clamp((pet.needs.hunger ?? 50) + 45, 0, 100);
+    pet.needs.fun = clamp((pet.needs.fun ?? 50) + 18, 0, 100);
+    pet.needs.bond = clamp((pet.needs.bond ?? 50) + 16, 0, 100);
+    pet.bonds[pid] = clamp((pet.bonds[pid] ?? 30) + 10, 0, 100);
+    pet.happyMin = 60;
+    sim.emit('petEat', { petId: pet.id, name: pet.name, species: pet.species, personId: pid, premium: true });
+    return { ok: true, pet, remaining: sim.s.petShow.premiumTreats, msg: `${person.name} ให้คุกกี้อุ้งเท้า${pet.name}! ผูกพันพุ่ง ×2 (เหลือ ${sim.s.petShow.premiumTreats} ชิ้น)` };
   }
 
   if (kind === 'treat') {
@@ -833,16 +918,20 @@ export function interactPet(sim, personId, petId, kind, opt = {}) {
     if (tr.bondReq && maxBond < tr.bondReq) return { ok: false, reason: `ต้องผูกพัน ${tr.bondReq}+ ก่อนฝึกท่านี้` };
     const lv = pet.tricks?.[tr.id] ?? 0;
     if (lv >= (tr.maxLevel || 5)) return { ok: false, reason: 'ฝึกท่านี้เต็มเลเวลแล้ว' };
-    pet.cd ??= {}; pet.cd.train = absMin(sim.s) + PET_COOLDOWN_MIN.train;
+    const inPark = sim.s._communityLot === 'paw_park';
+    const maxLv = tr.maxLevel || 5;
+    const bonusLv = inPark && lv + 1 < maxLv && petRand(sim.s) < 0.25 ? 1 : 0;
+    const nextLv = Math.min(maxLv, lv + 1 + bonusLv);
+    pet.cd ??= {}; pet.cd.train = absMin(sim.s) + (inPark ? Math.round(PET_COOLDOWN_MIN.train * 0.75) : PET_COOLDOWN_MIN.train);
     pet.tricks ??= { sit: 0, spin: 0, instinct: 0, bond: 0 };
-    pet.tricks[tr.id] = lv + 1;
-    pet.needs.fun = clamp((pet.needs.fun ?? 50) + 10, 0, 100);
-    pet.needs.bond = clamp((pet.needs.bond ?? 50) + 8, 0, 100);
-    pet.bonds[pid] = clamp((pet.bonds[pid] ?? 30) + 6, 0, 100);
-    pet.happyMin = 40;
+    pet.tricks[tr.id] = nextLv;
+    pet.needs.fun = clamp((pet.needs.fun ?? 50) + (inPark ? 13 : 10), 0, 100);
+    pet.needs.bond = clamp((pet.needs.bond ?? 50) + (inPark ? 10 : 8), 0, 100);
+    pet.bonds[pid] = clamp((pet.bonds[pid] ?? 30) + (inPark ? 8 : 6), 0, 100);
+    pet.happyMin = inPark ? 50 : 40;
     const label = pet.species === 'cat' ? (tr.cat || tr.dog) : tr.dog;
-    sim.emit('petTrain', { petId: pet.id, name: pet.name, species: pet.species, trickId: tr.id, level: lv + 1, label });
-    return { ok: true, pet, trickId: tr.id, level: lv + 1, msg: `${pet.name} ฝึกท่า "${label}" ขึ้น Lv.${lv + 1}!` };
+    sim.emit('petTrain', { petId: pet.id, name: pet.name, species: pet.species, trickId: tr.id, level: nextLv, label, parkBonus: inPark });
+    return { ok: true, pet, trickId: tr.id, level: nextLv, parkBonus: inPark, msg: `${pet.name} ฝึกท่า "${label}" ขึ้น Lv.${nextLv}!${inPark ? ' (โบนัสสวนอุ้งเท้า +25%)' : ''}` };
   }
 
   return { ok: false, reason: 'ไม่พบคำสั่ง' };
@@ -956,11 +1045,11 @@ export function stepStray(sim, dt) {
   const maxPets = cfg.maxPets ?? 2;
   if (s.stray) {
     const st = s.stray;
-    if ((s.pets || []).length >= maxPets || s.day !== st.day || s.min >= st.leaveAt) {
+    if (!s._communityLot && ((s.pets || []).length >= maxPets || s.day !== st.day || s.min >= st.leaveAt)) {
       s.stray = null;
       return;
     }
-    // Gentle stroll along front sidewalk
+    // Gentle stroll along front sidewalk (or park lawn)
     const cols = sim.lotSpec().cols;
     const speed = 0.045 * dt;
     if (st.dir === 0) {
@@ -1004,6 +1093,19 @@ export function interactStray(sim, personId, kind, opt = {}) {
     sim.emit(st.species === 'cat' ? 'petMeow' : 'petBark', { name: st.name, stray: true });
     sim.emit('strayBond', { name: st.name, bond: st.bond, kind: 'greet' });
     return { ok: true, stray: st, bond: st.bond, msg: `${person.name} ทักทาย${st.name} (ผูกพัน ${st.bond}/60)` };
+  }
+
+  if (kind === 'premium_treat') {
+    sim.s.petShow ??= defaultPetShow();
+    const prem = Math.floor(num(sim.s.petShow.premiumTreats, 0, 0, MAX_PREMIUM_TREATS));
+    if (prem <= 0) return { ok: false, reason: 'ไม่มีคุกกี้อุ้งเท้าแล้ว ซื้อเพิ่มได้ที่ร้านสี่ขาบ้านกระดาษ' };
+    sim.s.petShow.premiumTreats = prem - 1;
+    st.bond = clamp(st.bond + 40, 0, 100);
+    st.greeted = true;
+    st.leaveAt = Math.min(1380, Math.max(st.leaveAt, sim.s.min + 180));
+    sim.emit('petEat', { name: st.name, species: st.species, stray: true, premium: true });
+    sim.emit('strayBond', { name: st.name, bond: st.bond, kind: 'premium_treat' });
+    return { ok: true, stray: st, bond: st.bond, remaining: sim.s.petShow.premiumTreats, msg: `${person.name} ให้คุกกี้อุ้งเท้า${st.name}! (ผูกพัน ${st.bond}/60 · เหลือ ${sim.s.petShow.premiumTreats} ชิ้น)` };
   }
 
   if (kind === 'treat') {

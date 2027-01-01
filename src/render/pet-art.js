@@ -31,12 +31,23 @@ function breedSpec(pet, petData) {
   const point = def.pointTones?.[idx] || mix(base, '#3f3444', 0.56);
   const patchA = def.patchA?.[idx] || '#e39c66';
   const patchB = def.patchB?.[idx] || '#544e5c';
-  const collarDef = (petData?.collars || []).find(c => c.id === (pet.collar ?? 0)) || petData?.collars?.[pet.collar ?? 0];
-  const isGoldCollar = Boolean(collarDef?.gold || collarDef?.champion || collarDef?.id === 'gold' || pet.collar === 6);
-  const collar = isGoldCollar ? (petData?.goldCollar?.color || '#e5b53d') : (collarDef?.color || '#c85b4c');
+  const allCollars = [...(petData?.collars || []), ...(petData?.shopCollars || [])];
+  const collarId = pet.collar ?? 0;
+  const collarDef = allCollars.find(c => c.id === collarId) || petData?.collars?.[collarId];
+  const isGoldCollar = Boolean(collarDef?.gold || collarDef?.champion || collarDef?.id === 'gold' || collarId === 6);
+  const isTartanCollar = Boolean(collarDef?.style === 'tartan' || collarDef?.id === 'tartan' || collarId === 7);
+  const isBowCollar = Boolean(collarDef?.style === 'bow' || collarDef?.id === 'bow' || collarId === 8);
+  const collarStyle = isGoldCollar ? 'gold' : isTartanCollar ? 'tartan' : isBowCollar ? 'bow' : 'classic';
+  const collar = isGoldCollar
+    ? (petData?.goldCollar?.color || '#e5b53d')
+    : isTartanCollar
+      ? (collarDef?.color || '#c44b3d')
+      : isBowCollar
+        ? (collarDef?.color || '#8cc4b6')
+        : (collarDef?.color || '#c85b4c');
   const dark = mix(base, '#3c2d3e', 0.34);
   const light = mix(base, '#fff8ea', 0.52);
-  return { def, base, point, patchA, patchB, collar, isGoldCollar, dark, light };
+  return { def, base, point, patchA, patchB, collar, isGoldCollar, collarStyle, dark, light };
 }
 
 // Solid cut paper identical to doll.js: no dark outline, layers read by soft #161B33 shadow + gouache flecks + lit inner edge.
@@ -99,7 +110,7 @@ function dieCutRim(g, shapes, width = 3.0) {
 
 // ---- BODY (Chubby 3/4 Bean Standee + Stubby Paper Legs + Collar) ----
 function drawBody(g, pet, stage, petData) {
-  const { def, base, point, patchA, patchB, collar, isGoldCollar, dark, light } = breedSpec(pet, petData);
+  const { def, base, point, patchA, patchB, collar, collarStyle, dark, light } = breedSpec(pet, petData);
   const isCat = def.species === 'cat';
   const isCorgi = def.id === 'corgi';
   const isPoodle = def.id === 'poodle';
@@ -180,14 +191,40 @@ function drawBody(g, pet, stage, petData) {
   dollCut(g, legM, mix(fLegCol, '#2b2238', 0.06), { depth: 0.9, wash: 0.45 });
   dollCut(g, legF, fLegCol, { depth: 1.0, wash: 0.45 });
 
-  // 6. Collar ribbon + tiny brass bell (or golden champion star charm) under the chin
+  // 6. Collar ribbon + charm / fashion shop collar (id 7: tartan scarf, id 8: pastel paper bow)
   const colRibbon = path('M14.5 9.2 Q20.5 13.2 26.8 9.6 L26.0 13.0 Q20.5 16.4 15.2 12.6 Z', 14, 9, 13, 8);
   dollCut(g, colRibbon, collar, { depth: 0.9, wash: 0.4 });
-  if (isGoldCollar) {
+  if (collarStyle === 'gold') {
     line(g, 'M15.8 10.6 Q20.5 13.8 25.4 10.8', '#fff5cc', 1.1, 0.88);
     dollCut(g, oval(21.8, 15.4, 2.6, 2.5), '#f5cb5c', { depth: 0.7, wash: 0.25 });
     dot(g, 21.8, 15.4, 1.15, '#c84b3e', 0.92);
     dot(g, 20.9, 14.4, 0.75, '#fffaf0', 0.96);
+  } else if (collarStyle === 'tartan') {
+    // id 7: ผ้าพันคอลายสก๊อต — triangular folded paper bandana draped clearly on chest below chibi chin
+    const bandana = path('M14.2 12.2 Q21.2 15.8 27.6 12.4 L22.0 24.0 Q21.0 25.0 20.0 23.9 Z', 14, 12, 14, 13);
+    dollCut(g, bandana, '#c44b3d', { depth: 1.15, wash: 0.45 });
+    g.save();
+    g.clip(bandana.path);
+    line(g, 'M14.8 16.4 L27.0 16.4 M16.4 19.6 L25.4 19.6 M18.4 22.4 L23.6 22.4', '#f8ebd0', 1.2, 0.9);
+    line(g, 'M18.2 12.4 L19.4 24.6 M23.4 12.4 L22.4 24.6', '#2b425c', 1.35, 0.85);
+    line(g, 'M20.9 13.0 L20.9 24.6', '#e8c066', 0.8, 0.88);
+    g.restore();
+    line(g, 'M15.0 13.2 L21.0 23.2 L26.8 13.2', '#fff8ee', 0.75, 0.75);
+  } else if (collarStyle === 'bow') {
+    // id 8: โบว์กระดาษพาสเทล — layered 2-piece origami peach bow on soft mint ribbon, clearly visible on chest
+    line(g, 'M15.6 11.4 Q20.8 14.6 25.8 11.6', '#fff8ee', 0.9, 0.8);
+    const tailL = path('M20.4 18.0 L17.4 23.6 L19.8 22.8 L21.2 19.0 Z', 17, 17, 5, 7);
+    const tailR = path('M22.2 18.0 L25.2 23.6 L22.8 22.8 L21.4 19.0 Z', 21, 17, 5, 7);
+    dollCut(g, tailL, '#e89896', { depth: 0.8, wash: 0.35 });
+    dollCut(g, tailR, '#df8f8e', { depth: 0.8, wash: 0.35 });
+    const wingL = path('M21.0 17.6 C17.2 14.4 13.8 15.6 14.2 18.6 C14.6 21.4 18.0 21.6 21.0 18.4 Z', 14, 14, 8, 8);
+    const wingR = path('M21.8 17.6 C25.6 14.4 29.0 15.6 28.6 18.6 C28.2 21.4 24.8 21.6 21.8 18.4 Z', 21, 14, 8, 8);
+    dollCut(g, wingL, '#f4aea9', { depth: 1.1, wash: 0.35 });
+    dollCut(g, wingR, '#eba09b', { depth: 1.1, wash: 0.35 });
+    dollCut(g, oval(21.4, 18.1, 2.5, 2.2), '#f8d89c', { depth: 1.0, wash: 0.25 });
+    dot(g, 20.8, 17.4, 0.75, '#fffaf0', 0.96);
+    dot(g, 16.8, 17.6, 0.7, '#fff8ee', 0.88);
+    dot(g, 26.0, 17.6, 0.7, '#fff8ee', 0.88);
   } else {
     dollCut(g, oval(21.8, 15.2, 2.2, 2.1), '#f2c864', { depth: 0.6, wash: 0.2 });
     dot(g, 21.2, 14.6, 0.65, '#fffaf0', 0.92);

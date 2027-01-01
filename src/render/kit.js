@@ -31,6 +31,7 @@ const FACES = { // corners in local space: top-left, top-right, bottom-left (see
 
 // model = { w, d, parts: [{ b:[x0,y0,z0,x1,y1,z1], c:'#hex', front/right/back/left/top:(g,W,H)=>{}, free:(g,P)=>{} }], pad }
 export function frame(model, rot) {
+  if (model.forRot) model = model.forRot(rot);
   const [w, d] = footprint(model.w, model.d, rot), h = Math.max(...model.parts.map(p => p.b[5])), pad = model.pad ?? 10;
   const x = -d * 32 - pad, y = -h * U - pad, W = (w + d) * 32 + pad * 2, H = (w + d) * 16 + h * U + pad * 2;
   return { x, y, w: W, h: H, ax: -x / W, ay: -y / H };
@@ -40,6 +41,7 @@ export function bakeModel(model, rot, seed = 5) {
   return bakeCanvas(f.w, f.h, g => { g.translate(-f.x, -f.y); drawModel(g, model, rot, seed); });
 }
 export function drawModel(g, model, rot, seed = 5) {
+  if (model.forRot) model = model.forRot(rot);
   const P = (x, y, z = 0) => iso(...turn(x, y, model.w, model.d, rot), z);
   if (!model.flat) { // soft contact shadow on the floor
     const [w, d] = footprint(model.w, model.d, rot), i = .08, s = g.getTransform().a, m = model.shade ?? 1;

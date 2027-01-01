@@ -278,6 +278,14 @@
         "win": { "anim": "bounce", "fx": "cash_burst", "sfx": "pet.show_win" },
         "lose": { "anim": "sway", "fx": "sparkle", "sfx": "pet.show_applause" }
       }
+    },
+    "premiumTreat": {
+      "name": "คุกกี้อุ้งเท้า",
+      "btn": "คุกกี้อุ้งเท้า ({count})",
+      "hint": "ผูกพัน ×2 ไม่ติดคูลดาวน์",
+      "empty": "ยังไม่มีคุกกี้อุ้งเท้า ซื้อได้ที่ร้านสี่ขา",
+      "toast": "{petName} กินคุกกี้อุ้งเท้าแล้วตาหยีเลย!",
+      "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "pet.eat" }
     }
   },
   "goldCollar": {
@@ -286,6 +294,28 @@
     "color": "#e2b245",
     "unlockBy": "pet_show_champ"
   },
+  "shopCollars": [
+    {
+      "id": 7,
+      "key": "collar_plaid",
+      "name": "ผ้าพันคอลายสก๊อต",
+      "color": "#c45344",
+      "accent": "#f6ead6",
+      "price": 150,
+      "style": "plaid",
+      "unlockBy": "pet_shop"
+    },
+    {
+      "id": 8,
+      "key": "collar_bow",
+      "name": "โบว์กระดาษพาสเทล",
+      "color": "#e8a2a8",
+      "accent": "#b8dcd0",
+      "price": 150,
+      "style": "bow",
+      "unlockBy": "pet_shop"
+    }
+  ],
   "petShow": {
     "entryFee": 100,
     "startMin": 600,

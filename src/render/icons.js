@@ -84,5 +84,6 @@ export const ICONS = {
   petBall: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM5.5 9.5c4 1 9 1 13 0M7.5 16.5c3-2 6-2 9 0',
   petBath: 'M7 14a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0zM15.5 9a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0zM9 7.5a2 2 0 1 0 4 0a2 2 0 1 0-4 0z',
   petHeart: 'M12 19.5S4.5 14.8 4.5 9.8a4.2 4.2 0 0 1 7.5-2.6 4.2 4.2 0 0 1 7.5 2.6c0 5-7.5 9.7-7.5 9.7z',
+  shop: 'M3 9.5 5 5h14l2 4.5M3 9.5a2.5 2.5 0 0 0 4.5 1.5 2.5 2.5 0 0 0 4.5 0 2.5 2.5 0 0 0 4.5 0A2.5 2.5 0 0 0 21 9.5M5 12v8h14v-8M10 20v-5h4v5',
 };
 export const icon = (id, size = 22) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${ICONS[id] || ICONS.star}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;

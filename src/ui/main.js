@@ -34,12 +34,14 @@ import { applyFamilies, createFamilyCodec, familiesMeta, readFamilies } from '..
 import { cloudButton, createCloudPanel } from './cloud-ui.js';
 import { albumDetailHtml, albumGalleryHtml } from './album-ui.js';
 import { adoptModalHtml, paintPetCanvases, petRailHtml, petSheetHtml, petShowModalHtml } from './pet-ui.js';
+import { adoptKennelPet, buyCommunityItem, chatParkNeighbor, createCommunitySession, enterCommunityPetContest, interactParkStray, isSundayContestWindow, petKennelAnimal, syncCommunityToHome, travelCandidates } from '../logic/community.js';
+import { communityTabHtml, communityTabsHtml, kennelPetSheetHtml, shopCounterModalHtml, shopPreviewTarget, tripModalHtml } from './community-ui.js';
 
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.9.1';
 
 const $ = id => document.getElementById(id), hud = $('hud'), dock = $('dock'), tray = $('tray'), sheet = $('sheet'), boot = $('boot'), titleEl = $('title'), saveFile = $('saveFile'), milestoneEl = $('milestone');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), baht = n => Math.round(n).toLocaleString('en-US');
-const q = new URLSearchParams(location.search), files = ['home', 'catalog', 'actions', 'balance', 'people', 'memories', 'foley', 'narrative', 'sfx-cues', 'music', 'goals', 'coach', 'pets'];
+const q = new URLSearchParams(location.search), files = ['home', 'catalog', 'actions', 'balance', 'people', 'memories', 'foley', 'narrative', 'sfx-cues', 'music', 'goals', 'coach', 'pets', 'community'];
 // Rewrites a panel only when its text changed, and keeps keyboard focus and sideways scrolling where they were.
 const nb = s => String(s).replace(/(\d\)?|\)) บ\./g, '$1\u00a0บ.'); // the number and its บ. never break apart
 const kept = new WeakMap(), ROWS = '.queue,.tabs,.shelf';
@@ -155,9 +157,11 @@ async function main() {
   // true = saved. A house that another tab opened or deleted stops here, so two tabs never write over each other.
   function save() {
     if (!playing) return true;
-    const r = slots.save(cur, toSave(sim.s), token);
+    if (communitySession) syncCommunityToHome(communitySession);
+    const saveTarget = communitySession ? communitySession.homeSim.s : sim.s;
+    const r = slots.save(cur, toSave(saveTarget), token);
     if (r === 'taken') { playing = false; setTimeout(() => { leave(); open(`<h2>บ้านนี้เปิดอยู่ในอีกหน้าต่าง</h2><p>ครอบครัวนี้ถูกเปิดหรือลบจากอีกหน้าต่าง เกมเลยหยุดตรงนี้ให้ เซฟจะได้ไม่ทับกัน</p><div class="foot"><button class="main" data-act="shut">กลับหน้าแรก</button></div>`); }); return false; }
-    if (r) { town.ensure(cur, sim.s); cloud.touch(); }
+    if (r) { town.ensure(cur, saveTarget); cloud.touch(); }
     saveBad = !r;
     return r;
   }
@@ -326,12 +330,16 @@ async function main() {
     lv = 4;
     for (const g of s.guests) if (g.mode === 'walk' && !g.leaving && !going(g.id)) alerts.push(bar('is-visitor', g.met ? 'door' : 'chat', `${esc(g.name)}${g.met ? 'คุยอยู่หน้าบ้าน' : 'เดินผ่าน'}`, g.met ? 'ชวนเข้าบ้าน' : 'ทักทาย', `data-act="greetGuest" data-id="${g.id}" data-k="${g.met ? 'invite_in' : 'greet'}"`, 'main'));
     if (s.stray) {
-      const st = s.stray, canAdopt = st.bond >= 60 && (s.pets || []).length < (data.pets?.maxPets ?? 2);
-      alerts.push(`<div class="alert-pill is-visitor is-stray">${icon('paw', 20)}<span>น้องจร ${esc(st.name)} หน้าบ้าน · ♥${st.bond}/60</span>${canAdopt ? '<button class="nt-go main" data-act="strayAct" data-k="adopt">รับเข้าบ้าน (ฟรี)</button>' : '<button class="nt-go" data-act="strayAct" data-k="greet">ทักทาย</button><button class="nt-go main" data-act="strayAct" data-k="treat">ขนม 15\u00A0บ.</button>'}</div>`);
+      const st = s.stray, homePets = communitySession ? (communitySession.homeSim.s.pets || []) : (s.pets || []);
+      const canAdopt = st.bond >= 60 && homePets.length < (data.pets?.maxPets ?? 2);
+      const strayPlace = communitySession?.lotId === 'paw_park' ? 'ในสวน' : 'หน้าบ้าน';
+      alerts.push(`<div class="alert-pill is-visitor is-stray">${icon('paw', 20)}<span>น้องจร ${esc(st.name)} ${strayPlace} · ♥${st.bond}/60</span>${canAdopt ? '<button class="nt-go main" data-act="strayAct" data-k="adopt">รับเข้าบ้าน (ฟรี)</button>' : '<button class="nt-go" data-act="strayAct" data-k="greet">ทักทาย</button><button class="nt-go main" data-act="strayAct" data-k="treat">ขนม 15\u00A0บ.</button>'}</div>`);
     }
     lv = 3.5;
-    if (sim.isPetShowOpen().open) {
-      alerts.push(bar('is-petshow', 'trophy', 'ประกวดสัตว์เลี้ยงวันอาทิตย์ (100\u00A0บ.)', 'ส่งประกวด', 'data-act="petShowOpen"', 'reward'));
+    if (!communitySession && sim.isPetShowOpen().open) {
+      alerts.push(`<div class="alert-bar is-petshow">${icon('trophy', 18)}<span>ประกวดสัตว์เลี้ยงวันอาทิตย์ (100\u00A0บ.)</span><button class="main" data-act="goParkContest">ไปลานประกวด</button><button class="reward" data-act="petShowOpen">ส่งประกวด</button></div>`);
+    } else if (communitySession?.lotId === 'paw_park' && communitySession.homeSim.isPetShowOpen().open) {
+      alerts.push(bar('is-petshow', 'trophy', 'เวทีประกวดวันอาทิตย์เปิดแล้ว!', 'ส่งประกวดหน้าเวที', 'data-act="petShowOpen"', 'reward'));
     }
     lv = 4;
     if (rushing()) alerts.push(`<div class="alert-pill is-rush">⚡ <span>เร่งข้าม${s.people.every(r => r.away) ? 'บ้านว่าง' : 'เวลาหลับ'}</span></div>`);
@@ -360,7 +368,7 @@ async function main() {
     if (!crisis && heldCard) { const card = heldCard; heldCard = null; setTimeout(() => showMilestone(card), 300); }
     const upd = updateVer ? `<div class="update-bar" role="status"><span>มีเวอร์ชันใหม่ (v${esc(updateVer)}) กดรีเฟรชได้เลย (เซฟไม่หาย)</span><button class="main" data-act="reloadApp">รีเฟรช</button></div>` : '';
     const redrawn = put(hud, build ? `${upd}<div class="bar is-build"><div class="tag cash"><span>เงิน</span><b class="${s.money < 0 ? 'neg' : ''}">${baht(s.money)} บ.</b></div><div class="tag"><span>มูลค่าบ้าน</span><b>${baht(sim.houseValue())} บ.</b></div></div>${crisis ? `<div class="alert-strip">${visibleAlerts.join('')}</div>` : ''}` : `${upd}<div class="bar"><div class="tag"><span>วันที่ ${s.day} ${SHORT[s.day % 7]}</span><b>${clockText(s.min)}</b></div><div class="tag cash"><b class="${s.money < 0 ? 'neg' : ''}">${baht(s.money)} บ.</b></div><button class="sq lbl" data-act="neighbors" aria-label="เพื่อนบ้าน">${icon('visitor', 18)}<span>เพื่อนบ้าน</span></button><button class="sq lbl" data-act="settings" aria-label="ตั้งค่า">${icon('gear', 18)}<span>ตั้งค่า</span></button></div>
-      <div class="time"><div class="speed" role="group" aria-label="ความเร็วเวลา">${data.balance.speeds.map(v => `<button data-act="speed" data-v="${v}" aria-pressed="${speed === v}" aria-label="${v ? `เร็ว ${v} เท่า` : 'หยุดเวลา'}">${v ? `${v}x` : '❚❚'}</button>`).join('')}</div>${pinBar(Goals.bar(sim))}</div>
+      <div class="time"><div class="speed" role="group" aria-label="ความเร็วเวลา">${data.balance.speeds.map(v => `<button data-act="speed" data-v="${v}" aria-pressed="${speed === v}" aria-label="${v ? `เร็ว ${v} เท่า` : 'หยุดเวลา'}">${v ? `${v}x` : '❚❚'}</button>`).join('')}</div>${communitySession ? `<span class="comm-hud-pill">${icon(communitySession.lotDef.icon || (communitySession.lotId === 'paw_park' ? 'paw' : 'shop'), 16)}<span>${esc(communitySession.lotDef.hudName || (communitySession.lotId === 'paw_park' ? 'สวนอุ้งเท้า' : 'ร้านสี่ขา'))}</span></span>` : pinBar(Goals.bar(sim))}</div>
       ${visibleAlerts.length ? `<div class="alert-strip${alertsOpen ? ' is-open' : ''}">${visibleAlerts.join('')}</div>` : ''}`);
     if (redrawn) { placeNews(); for (const a of hud.getAnimations({ subtree: true })) a.startTime = 0; }
     const curCash = Math.round(s.money);
@@ -376,7 +384,10 @@ async function main() {
     dock.classList.toggle('is-still', reduced());
     if (!dock.firstElementChild) dock.innerHTML = '<div></div><div class="folk"></div>'; // two parts: job progress redraws often, faces rarely
     put(dock.firstElementChild, line);
-    if (put(dock.lastElementChild, `<div class="folk-chips">${chips}</div><div class="stack"><button class="sq lbl" data-act="build" aria-label="แต่งบ้าน">${icon('hammer')}<span>แต่งบ้าน</span></button>${bookButton(Goals.waiting(sim).length)}</div>`)) {
+    const rightPrimaryBtn = communitySession
+      ? `<button class="comm-home-btn" data-act="commReturnHome" aria-label="กลับบ้าน">${icon('home', 20)}<span>กลับบ้าน</span></button>`
+      : `<button class="sq lbl" data-act="build" aria-label="แต่งบ้าน">${icon('hammer')}<span>แต่งบ้าน</span></button>`;
+    if (put(dock.lastElementChild, `<div class="folk-chips">${chips}</div><div class="stack">${rightPrimaryBtn}${bookButton(Goals.waiting(communitySession ? communitySession.homeSim : sim).length)}</div>`)) {
       for (const c of dock.querySelectorAll('canvas')) portrait(c, dollLook(sim.person(+c.dataset.face)));
       for (const a of dock.lastElementChild.getAnimations({ subtree: true })) a.startTime = 0; // a redraw keeps the turn and blink where they were
     }
@@ -389,11 +400,53 @@ async function main() {
     hit = coach.claims(at) || hit;
     foley.emit('ui.tap');
     if (!hit) return closeTray();
-    if (hit.person !== undefined) { if (hit.person === sel) { profTab = 'now'; return profile(); } moreActs = false; target = hit; return actions(); }
-    if (hit.pet !== undefined) return openPetSheet(hit.pet);
-    if (hit.stray && sim.s.stray) { const r = sim.interactStray(sel, sim.s.stray.bond >= 60 ? 'adopt' : 'greet'); toast(r.ok ? r.msg : r.reason, !r.ok); events(); save(); refresh(); return; }
-    if (hit.mailbox) { target = { mailbox: true }; foley.emit('mailbox.open'); return mailboxTray(); }
-    if (hit.obj !== undefined) { const o = sim.obj(hit.obj); if (sim.item(o).actions.length) { target = hit; return actions(); } if (!sim.item(o).flat) return toast(sim.item(o).name); [hit.x, hit.y] = cell; }
+    if (hit.person !== undefined) {
+      if (communitySession?.lotId === 'paw_park' && (sim.s.guests || []).some(g => g.id === hit.person && g.parkNeighbor)) {
+        const r = chatParkNeighbor(communitySession, hit.person, sel, { paused: speed === 0 });
+        if (!r.ok) return toast(r.reason, true);
+        foley.emit('talk');
+        scene.say(hit.person, r.line, '#2e6f62');
+        toast(r.msg);
+        save(); refresh();
+        return;
+      }
+      if (hit.person === sel) { profTab = 'now'; return profile(); }
+      moreActs = false; target = hit; return actions();
+    }
+    if (hit.pet !== undefined) {
+      const petObj = sim.pet(hit.pet);
+      if (petObj?.kennel && communitySession) return openKennelSheet(hit.pet);
+      if (petObj?.parkPet && communitySession) {
+        foley.emit(petObj.species === 'cat' ? 'pet.purr' : 'pet.bark');
+        petObj.happyMin = Math.max(petObj.happyMin || 0, 36);
+        return toast(`${petObj.name} (สัตว์เลี้ยงของ${petObj.ownerName || 'เพื่อนบ้าน'}) กำลังวิ่งเล่นในสวนอย่างร่าเริง`);
+      }
+      return openPetSheet(hit.pet);
+    }
+    if (hit.stray && sim.s.stray) {
+      const r = communitySession
+        ? interactParkStray(communitySession, sel, sim.s.stray.bond >= 60 ? 'adopt' : 'greet', { paused: speed === 0 })
+        : sim.interactStray(sel, sim.s.stray.bond >= 60 ? 'adopt' : 'greet', { paused: speed === 0 });
+      toast(r.ok ? r.msg : r.reason, !r.ok);
+      events(); save(); refresh();
+      return;
+    }
+    if (hit.mailbox) { if (communitySession) return toast('ตู้จดหมายอยู่ที่บ้านนะ'); target = { mailbox: true }; foley.emit('mailbox.open'); return mailboxTray(); }
+    if (hit.obj !== undefined) {
+      const o = sim.obj(hit.obj);
+      if (communitySession && sim.item(o)?.shopCounter) { shopDraft = { previewPetId: null, tryCollarId: null }; return renderShopCounterModal(); }
+      if (communitySession && sim.item(o)?.contestStage) {
+        const showSim = communitySession.homeSim;
+        if (!isSundayContestWindow(showSim)) return toast('เวทีประกวดเปิดทุกวันอาทิตย์ 10:00–16:00 นะ');
+        const st = showSim.isPetShowOpen();
+        const firstId = st.eligiblePets[0]?.id || null;
+        petShowDraft = { petId: firstId, tierId: 'rookie', result: null };
+        return renderPetShowModal();
+      }
+      if (sim.item(o).actions.length) { target = hit; return actions(); }
+      if (!sim.item(o).flat && !sim.item(o).walkable) return toast(sim.item(o).name);
+      [hit.x, hit.y] = cell;
+    }
     closeTray();
     const r = sim.floorTap(sel, hit.x, hit.y, hit.fl ?? scene.floor());
     if (!r.ok) { toast(r.reason, true); events(); }
@@ -506,7 +559,7 @@ async function main() {
   let petTab = 'status', petCollarDraft = null, adoptDraft = null;
   function petRail() {
     const el = $('petRail'); if (!el) return;
-    const list = sim.s.pets || [];
+    const list = (sim.s.pets || []).filter(p => !p.kennel && !p.parkPet);
     el.hidden = hud.hidden || Boolean(build) || !tray.hidden || !list.length;
     if (el.hidden) return;
     if (put(el, petRailHtml(sim, data, target?.pet))) paintPetCanvases(el, sim, data);
@@ -523,8 +576,9 @@ async function main() {
   let petShowDraft = null;
   function renderPetShowModal() {
     if (!petShowDraft) return;
-    open(petShowModalHtml(sim, data, petShowDraft));
-    paintPetCanvases(sheet, sim, data);
+    const showSim = communitySession ? communitySession.homeSim : sim;
+    open(petShowModalHtml(showSim, data, petShowDraft));
+    paintPetCanvases(sheet, showSim, data);
   }
   function renderAdoptModal() {
     if (!adoptDraft) return;
@@ -730,7 +784,46 @@ async function main() {
     }).join('');
     return `<div class="nmap-wrap"><div class="nmap">${neighborhoodBgSvg(data.home.zones)}${pins}</div></div><p class="nmap-hint">ปัดดูได้ทั้งย่าน ${lots.length} แปลง</p>`;
   }
-  let mapSel = null;
+  let mapSel = null, mapTab = 'home', communitySession = null, tripDraft = null, shopDraft = null;
+  function openKennelSheet(kennelPetId) {
+    if (!communitySession) return;
+    const kpet = sim.pet(kennelPetId);
+    if (!kpet?.kennel) return;
+    target = { pet: kennelPetId, kennel: true };
+    showTray(kennelPetSheetHtml(communitySession, data, kpet));
+    paintPetCanvases(tray, sim, data);
+  }
+  function renderTripModal() {
+    if (!tripDraft) return;
+    const hSim = communitySession ? communitySession.homeSim : sim;
+    open(tripModalHtml(hSim, data, tripDraft));
+    for (const c of sheet.querySelectorAll('canvas[data-trip-face]')) {
+      const p = hSim.person(+c.dataset.tripFace);
+      if (p) portrait(c, dollLook(p));
+    }
+    paintPetCanvases(sheet, hSim, data);
+  }
+  function renderShopCounterModal() {
+    if (!communitySession) return;
+    shopDraft ??= { previewPetId: null, tryCollarId: null };
+    open(shopCounterModalHtml(communitySession, data, shopDraft));
+    const { previewPet } = shopPreviewTarget(communitySession, shopDraft.previewPetId, shopDraft.tryCollarId);
+    paintPetCanvases(sheet, sim, data, previewPet);
+  }
+  function returnFromCommunity() {
+    if (!communitySession) return;
+    closeTray();
+    if (sheet.open) sheet.close();
+    syncCommunityToHome(communitySession);
+    sim = communitySession.homeSim;
+    communitySession = null;
+    tripDraft = null;
+    shopDraft = null;
+    sel = 0; speed = 1; alertsOpen = false; lastCash = Math.round(sim.s.money); clearCashDelta();
+    reloadSceneWithCurtain(sim, 'กำลังกลับบ้าน...'); scene.home(); scene.select(0);
+    save(); syncAudioTime(); syncMusic(); refresh();
+    toast('กลับมาถึงบ้านแล้ว!');
+  }
   function lotOccupantInfo(l) {
     if (!l) return null;
     const pf = cur >= 0 ? town.familyAtLot(cur, l.id, sim.s) : null;
@@ -744,6 +837,15 @@ async function main() {
     return sim.lotOccupants(l.id);
   }
   function neighborhoodSheet(keepScroll = false) {
+    const hSim = communitySession ? communitySession.homeSim : sim;
+    if (mapTab === 'community') {
+      open(`${head('แผนที่ย่าน')}${communityTabsHtml('community')}${communityTabHtml(hSim, data, { inCommunity: Boolean(communitySession), currentLotId: communitySession?.lotId || null })}`, true);
+      return;
+    }
+    if (communitySession) {
+      open(`${head('แผนที่ย่าน')}${communityTabsHtml('home')}<p class="note" style="margin:8px 0 12px">กำลังเที่ยวอยู่ที่ <b>${esc(communitySession.lotDef.name)}</b> — กลับบ้านก่อนเพื่อจัดการแปลงบ้านพักหรือสลับครอบครัว</p><div class="foot"><button class="main" data-act="commReturnHome">${icon('home', 18)} กลับบ้าน</button></div>`, true);
+      return;
+    }
     const prevLeft = keepScroll ? sheet.querySelector('.nmap-wrap')?.scrollLeft ?? null : null;
     const lots = data.home.neighborhood || [], curId = sim.s.lotId || 'lot_starter', eq = sim.houseValue(), billsDue = sim.s.bills?.amount || 0, netEq = eq - billsDue;
     const townList = cur >= 0 ? town.list(cur, sim.s) : [];
@@ -787,7 +889,7 @@ async function main() {
          <div class="lot-price">${here ? 'กำลังอาศัยอยู่ที่แปลงนี้' : poor ? `ราคา ${baht(picked.price || 0)} บ. · ขาดอีก ${baht(net - sim.s.money)} บ.` : `ราคา ${baht(picked.price || 0)} บ. · <b>ย้ายแล้วเหลือเงิน ${baht(Math.max(0, sim.s.money + netEq - (picked.price || 0)))} บ.</b>`}</div>
          <div class="row" style="margin-top:8px">${here ? '<button disabled style="flex:1">อยู่ที่แปลงนี้แล้ว</button>' : `<button class="main" style="flex:1" data-act="moveLot" data-id="${picked.id}" ${poor ? 'disabled' : ''}>${poor ? `ขาดอีก ${baht(net - sim.s.money)} บ.` : (picked.kind === 'empty' ? 'ย้ายมาแปลงนี้ & สร้างบ้าน' : 'ย้ายเข้าบ้านนี้')}</button>`}</div>
          ${!here ? `<div class="row" style="margin-top:6px"><button style="flex:1" data-act="newTownFam" data-id="${picked.id}" ${canNewHere ? '' : 'disabled'}>${townList.length >= town.maxFamilies ? `ย่านนี้ครบ ${town.maxFamilies} ครอบครัวแล้ว` : (picked.price || 0) > fund ? `เกินงบตั้งตัวครอบครัวใหม่ (${baht(fund)} บ.)` : `${icon('plus', 16)} สร้างครอบครัวใหม่ในย่านนี้ (${townList.length}/${town.maxFamilies})`}</button></div>` : ''}`;
-    open(`${head('แผนที่ย่าน')}
+    open(`${head('แผนที่ย่าน')}${communityTabsHtml('home')}
       <div class="g-lot">${tierBadge(sim.s.goals.tier, 52)}<p class="note">ครอบครัว <b>${esc(sim.s.familyName)}</b> · <b>${data.goals.tiers[sim.s.goals.tier - 1].name}</b>${townList.length > 1 ? ` · ย่านร่วม ${townList.length}/${town.maxFamilies} บ้าน` : ''}<br>เงินสด ${baht(sim.s.money)} บ. · ทุนสุทธิบ้านเดิม ${baht(netEq)} บ.${billsDue ? ` (หักบิล ${baht(billsDue)} บ.)` : ''}</p></div>
       ${neighborhoodMapHtml({ lots, selectedId: picked.id, currentId: curId, actName: 'mPickLot', canAfford: l => Math.max(0, (l.price || 0) - netEq) <= sim.s.money, getOccupants: lotOccupantInfo })}
       <div class="lot-detail" style="border-left-color:${picked.color}">${detailHtml}</div>
@@ -898,11 +1000,14 @@ async function main() {
   }
   function leave() { // back to the title. Save first: see safely()
     if (build) { build = null; scene.build(false); }
+    if (communitySession) { syncCommunityToHome(communitySession); sim = communitySession.homeSim; communitySession = null; }
+    tripDraft = null; shopDraft = null; mapTab = 'home';
     closeTray(); cardLine = []; hideMilestone(); clearCashDelta(); playing = false; cur = -1; token = null; saveBad = false; activeEvent = null; closet = null; alertsOpen = false; lastCash = null;
     title();
   }
   function start(slot, state) { // every way into a house goes through here
     if (build) { build = null; scene.build(false); }
+    communitySession = null; tripDraft = null; shopDraft = null; mapTab = 'home';
     closeTray(); hideMilestone();
     sim = new Sim(data, state); cur = slot; token = slots.claim(slot);
     town.ensure(slot, sim.s);
@@ -1351,7 +1456,7 @@ async function main() {
         return `<div class="${b >= th ? 'got' : ''}"><canvas data-pf="${esc(m.id)}" width="44" height="44" style="width:44px;height:44px"></canvas><span><b>${esc(m.name)} (${esc(f.familyName)})</b>${relBar(b, tier.name)}<small>${esc(lotOf(data.home.neighborhood || [], f.lotId).name)}${why && !here ? `<br>${esc(why)}` : ''}</small></span><button data-act="inviteTownMember" data-fid="${esc(f.id)}" data-id="${esc(m.id)}" ${why ? 'disabled' : ''}>${here ? 'อยู่ที่บ้าน' : 'ชวนมาบ้าน'}</button></div>`;
       })).join('')}</div>`
       : '';
-    open(`${head(`เพื่อนบ้าน · สนิท ${sim.familyFriends()}/${list.length}`)}<div class="slots"><button data-act="neighbors" aria-pressed="true">เพื่อนบ้าน</button><button data-act="services" aria-pressed="false">โทรเรียกบริการ</button></div>
+    open(`${head(`เพื่อนบ้าน · สนิท ${sim.familyFriends()}/${list.length}`)}<div class="slots"><button data-act="neighbors" aria-pressed="true">เพื่อนบ้าน</button><button data-act="services" aria-pressed="false">โทรเรียกบริการ</button><button data-act="openCommunityTab" aria-pressed="false">ย่านชุมชน</button></div>
       <div class="svc-card ${partyDone ? 'is-hired' : ''}" style="margin:8px 0">${icon('star', 24)}<span><b>จัดปาร์ตี้บ้านกระดาษ · ${pcfg.cost ?? 120} บ.</b><small>${partyDone ? 'วันนี้จัดปาร์ตี้ไปแล้ว ชวนใหม่พรุ่งนี้นะ' : 'ชวนเพื่อนบ้านทุกคนสนิทขึ้นพร้อมกัน (+10 ทุกคน + แขกมาเยี่ยม)'}</small></span><button class="svc-act" data-act="throwParty" ${canParty ? '' : 'disabled'}>${partyDone ? 'จัดแล้ว' : 'จัดปาร์ตี้'}</button></div>
       ${townMembersHtml}
       <details class="info-i"><summary><i>i</i>แถบความสัมพันธ์คืออะไร</summary><p class="note">มีค่า -100 ถึง +100 · ${th} ขึ้นไปนับเป็นเพื่อน · 90 ขึ้นไปขอแต่งงานได้</p></details><div class="mem">${list.map(v => {
@@ -1520,7 +1625,7 @@ async function main() {
     petCollarOpen: () => { const pet = sim.pet(target?.pet); if (!pet) return; petCollarDraft = pet.collar ?? 0; openPetSheet(pet.id, { focus: false }); },
     petCollarPick: d => { petCollarDraft = +d.i; if (target?.pet) openPetSheet(target.pet, { focus: false }); },
     petCollarCancel: () => { petCollarDraft = null; if (target?.pet) openPetSheet(target.pet, { focus: false }); },
-    petCollarSave: () => { const pet = sim.pet(target?.pet); if (!pet || petCollarDraft === null) return; sim.setPetCollar(pet.id, petCollarDraft); petCollarDraft = null; save(); toast(`เปลี่ยนปลอกคอให้${pet.name}แล้ว`); openPetSheet(pet.id, { focus: false }); refresh(); },
+    petCollarSave: () => { const pet = sim.pet(target?.pet); if (!pet || petCollarDraft === null) return; sim.setPetCollar(pet.id, petCollarDraft); petCollarDraft = null; foley.emit('pet.collar_equip'); save(); toast(`เปลี่ยนปลอกคอให้${pet.name}แล้ว`); openPetSheet(pet.id, { focus: false }); refresh(); },
     petRehomeAsk: d => {
       const pet = sim.pet(d.id); if (!pet) return;
       const rc = data.pets?.copy?.rehomeConfirm || {};
@@ -1573,18 +1678,47 @@ async function main() {
       events(); save(); toast(r.msg); refresh();
     },
     petShowOpen: d => {
-      const st = sim.isPetShowOpen();
+      const showSim = communitySession ? communitySession.homeSim : sim;
+      const st = showSim.isPetShowOpen();
       const firstId = d?.id && st.eligiblePets.some(p => p.id === d.id) ? d.id : st.eligiblePets[0]?.id || null;
       petShowDraft = { petId: firstId, tierId: 'rookie', result: null };
       renderPetShowModal();
+    },
+    goParkContest: () => {
+      if (communitySession) return;
+      const cands = travelCandidates(sim);
+      const firstAdult = cands.people.find(p => p.allowed && p.age !== 'child');
+      if (!firstAdult) return toast('ต้องมีผู้ใหญ่ที่อยู่บ้านอย่างน้อย 1 คนเพื่อพาไปลานประกวดนะ', true);
+      const petIds = cands.pets.slice(0, 2).map(p => p.id);
+      if (build) { build = null; scene.build(false); }
+      closeTray();
+      const r = createCommunitySession(sim, 'paw_park', [firstAdult.id], petIds, { forceSundayStage: true });
+      if (!r.ok) return toast(r.reason, true);
+      sheet.close();
+      communitySession = r.session;
+      sim = communitySession.sim;
+      sel = 0; speed = 1; alertsOpen = false; lastCash = Math.round(sim.s.money); clearCashDelta();
+      reloadSceneWithCurtain(sim, 'กำลังเดินทางไปลานประกวดสวนสาธารณะอุ้งเท้า...'); scene.home(); scene.select(0);
+      foley.emit('community.park_enter');
+      save(); syncAudioTime(); syncMusic(); refresh();
+      toast('มาถึงลานประกวดวันอาทิตย์แล้ว! แตะเวทีหรือปุ่มด้านบนเพื่อส่งน้องขึ้นประกวดได้เลย');
     },
     petShowPet: d => { if (!petShowDraft) return; petShowDraft.petId = d.id; renderPetShowModal(); },
     petShowTier: d => { if (!petShowDraft) return; petShowDraft.tierId = d.k; renderPetShowModal(); },
     petShowEnter: () => {
       if (!petShowDraft) return;
-      const r = sim.enterPetContest(petShowDraft.petId, petShowDraft.tierId);
+      const r = communitySession
+        ? enterCommunityPetContest(communitySession, petShowDraft.petId, petShowDraft.tierId)
+        : sim.enterPetContest(petShowDraft.petId, petShowDraft.tierId);
       if (!r.ok) return toast(r.reason, true);
       petShowDraft = { ...petShowDraft, result: r };
+      if (communitySession?.lotId === 'paw_park') {
+        foley.emit(r.won ? 'pet.show_win' : 'pet.show_applause');
+        scene.burst(6.5, 5, 38);
+        setTimeout(() => scene.burst(5.4, 5.2, 24), 160);
+        setTimeout(() => scene.burst(7.6, 5.2, 24), 320);
+        for (const ch of r.cheerBubbles || []) scene.say(ch.id, ch.text, '#b56c24');
+      }
       events(); save(); renderPetShowModal();
       if (target?.pet) openPetSheet(target.pet, { focus: false });
       refresh();
@@ -1869,7 +2003,92 @@ async function main() {
     leaveYes: () => { const go = leaveTo; leaveTo = null; go?.(); },
     saveHelp: () => open(`${head('บันทึกเกมไม่ได้')}<p>พื้นที่เก็บข้อมูลของเบราว์เซอร์อาจเต็ม หรือเปิดเกมในโหมดส่วนตัว ดาวน์โหลดไฟล์สำรองไว้ก่อน แล้วนำเข้ากลับทีหลังได้</p><div class="sv-acts"><button data-act="exportSave">ดาวน์โหลดไฟล์สำรอง</button><button data-act="saveAgain">ลองบันทึกอีกครั้ง</button></div>`),
     saveAgain: () => { if (save()) { sheet.close(); toast('บันทึกได้แล้ว'); } else if (playing) toast('ยังบันทึกไม่ได้', true); },
-    build: () => startBuild(), endBuild: leaveBuild, surfaces: () => surfacesSheet(), surfRoom: d => surfacesSheet(d.id), buyStyle: d => { const r = sim.buyRoomStyle(d.r, d.k, d.id); if (!r.ok) return toast(r.reason, true); events(); save(); surfacesSheet(d.r); if (build) buildTray(); }, doors: doorsSheet, dropDoor: () => { build.door = null; buildTray(); },
+    build: () => { if (communitySession) return toast('แต่งบ้านได้เฉพาะตอนอยู่บ้านนะ', true); startBuild(); }, endBuild: leaveBuild, surfaces: () => surfacesSheet(), surfRoom: d => surfacesSheet(d.id), buyStyle: d => { const r = sim.buyRoomStyle(d.r, d.k, d.id); if (!r.ok) return toast(r.reason, true); events(); save(); surfacesSheet(d.r); if (build) buildTray(); }, doors: doorsSheet, dropDoor: () => { build.door = null; buildTray(); },
+    mapTab: d => { mapTab = d.k === 'community' ? 'community' : 'home'; neighborhoodSheet(false); },
+    openCommunityTab: () => { mapTab = 'community'; neighborhoodSheet(false); },
+    commTripOpen: d => {
+      const hSim = communitySession ? communitySession.homeSim : sim;
+      const cands = travelCandidates(hSim);
+      const firstAdult = cands.people.find(p => p.allowed && p.age !== 'child');
+      tripDraft = {
+        lotId: d.id || 'pet_shop',
+        pickedPeople: firstAdult ? [firstAdult.id] : [],
+        pickedPets: cands.pets.map(p => p.id),
+      };
+      renderTripModal();
+    },
+    tripTogglePerson: d => {
+      if (!tripDraft) return;
+      const id = +d.i;
+      const idx = tripDraft.pickedPeople.indexOf(id);
+      if (idx >= 0) tripDraft.pickedPeople.splice(idx, 1);
+      else tripDraft.pickedPeople.push(id);
+      renderTripModal();
+    },
+    tripTogglePet: d => {
+      if (!tripDraft) return;
+      const idx = tripDraft.pickedPets.indexOf(d.id);
+      if (idx >= 0) tripDraft.pickedPets.splice(idx, 1);
+      else if (tripDraft.pickedPets.length < 2) tripDraft.pickedPets.push(d.id);
+      renderTripModal();
+    },
+    tripConfirm: () => {
+      if (!tripDraft || communitySession) return;
+      if (build) { build = null; scene.build(false); }
+      closeTray();
+      const r = createCommunitySession(sim, tripDraft.lotId, tripDraft.pickedPeople, tripDraft.pickedPets);
+      if (!r.ok) return toast(r.reason, true);
+      sheet.close();
+      communitySession = r.session;
+      sim = communitySession.sim;
+      tripDraft = null;
+      sel = 0; speed = 1; alertsOpen = false; lastCash = Math.round(sim.s.money); clearCashDelta();
+      reloadSceneWithCurtain(sim, `กำลังเดินทางไป${communitySession.lotDef.name}...`); scene.home(); scene.select(0);
+      foley.emit(communitySession.lotId === 'paw_park' ? 'community.park_enter' : 'community.shop_enter');
+      save(); syncAudioTime(); syncMusic(); refresh();
+      toast(communitySession.lotId === 'paw_park' ? (data.community?.toasts?.arrivedPark?.text || 'มาถึงสวนสาธารณะอุ้งเท้าแล้ว! ฝึกทริกที่นี่ไวขึ้น +25%') : (data.community?.toasts?.arrived?.text || `มาถึง${communitySession.lotDef.name}แล้ว!`));
+    },
+    commReturnHome: () => returnFromCommunity(),
+    openShopCounter: () => { if (!communitySession) return; shopDraft = { previewPetId: null, tryCollarId: null }; renderShopCounterModal(); },
+    shopPreviewPet: d => { if (!shopDraft) return; shopDraft.previewPetId = d.id; renderShopCounterModal(); },
+    shopTryCollar: d => { if (!shopDraft) return; const cid = +d.i; shopDraft.tryCollarId = shopDraft.tryCollarId === cid ? null : cid; renderShopCounterModal(); },
+    shopBuy: d => {
+      if (!communitySession) return;
+      const r = buyCommunityItem(communitySession, d.id);
+      if (!r.ok) return toast(r.reason, true);
+      foley.emit('money.in');
+      save(); renderShopCounterModal(); refresh();
+      toast(r.msg);
+    },
+    shopEquipCollar: d => {
+      if (!communitySession) return;
+      const cid = +d.i;
+      const r = sim.setPetCollar(d.id, cid);
+      if (!r.ok) {
+        const rh = communitySession.homeSim.setPetCollar(d.id, cid);
+        if (!rh.ok) return toast(rh.reason, true);
+      }
+      foley.emit('pet.collar_equip');
+      save(); renderShopCounterModal(); refresh();
+      toast('เปลี่ยนปลอกคอให้น้องเรียบร้อย!');
+    },
+    kennelPet: d => {
+      if (!communitySession) return;
+      const r = petKennelAnimal(communitySession, d.id, sel, { paused: speed === 0 });
+      if (!r.ok) return toast(r.reason, true);
+      foley.emit(r.pet.species === 'cat' ? 'pet.purr' : 'pet.bark');
+      save(); openKennelSheet(d.id); refresh();
+      toast(r.msg);
+    },
+    kennelAdopt: d => {
+      if (!communitySession) return;
+      const r = adoptKennelPet(communitySession, d.id, 300);
+      if (!r.ok) return toast(r.reason, true);
+      foley.emit('pet.adopt');
+      closeTray();
+      save(); refresh();
+      toast(r.msg);
+    },
     setDoor: d => { const r = sim.setDoorKind(d.id, d.k); if (!r.ok) return toast(r.reason, true); toast(`เปลี่ยนเป็น${DOOR_LABELS[d.k]}แล้ว`); save(); if (sheet.open) doorsSheet(); else if (build) buildTray(); },
     fixDoor, bMode: d => { build.back = null; build.mode = d.k; dropPlan(); setGhost(null); buildTray(); },
     bTab: d => { build.back = null; build.tab = d.k; dropPlan(); if (d.k === 'wall' && !['wall', 'room', 'demolish', 'railing', 'rm_railing'].includes(build.tool)) build.tool = 'wall'; if (d.k === 'open' && !['door', 'archway', 'window', 'clear_open'].includes(build.tool)) build.tool = 'door'; if (d.k === 'pool' && !['dig_pool', 'fill_pool'].includes(build.tool)) build.tool = 'dig_pool'; buildTray(); },

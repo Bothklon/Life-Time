@@ -142,6 +142,15 @@
     "pet_cat_tree": { "name": "คอนโดแมว 3 ชั้น", "group": "pets", "price": 340, "w": 1, "d": 1, "h": 1.68, "slots": 0, "place": "in", "decor": 12, "petRole": "scratch", "petMult": 1.5, "actions": [] },
     "pet_door": { "name": "ประตูสัตว์เลี้ยงติดผนัง", "group": "pets", "price": 120, "w": 1, "d": 1, "h": 0.78, "slots": 0, "place": "in", "decor": 4, "petRole": "door", "actions": [] },
     "pet_sign_guard": { "name": "ป้ายระวังหมาดุ", "group": "pets", "price": 65, "w": 1, "d": 1, "h": 1.06, "slots": 0, "place": "any", "decor": 4, "petRole": "guard", "actions": [] },
-    "pet_trophy": { "name": "ถ้วยแชมป์ประกวด", "group": "rewards", "petShowReward": true, "bonus": "ปลดล็อกเมื่อคว้าถ้วยงานประกวดสัตว์เลี้ยงวันอาทิตย์", "price": 0, "w": 1, "d": 1, "h": 0.78, "slots": 1, "place": "in", "onSurface": true, "surfaceTarget": ["table", "endtable", "counter", "desk"], "decor": 22, "depreciate": false, "petRole": "trophy", "actions": ["admire"] }
+    "pet_trophy": { "name": "ถ้วยแชมป์ประกวด", "group": "rewards", "petShowReward": true, "bonus": "ปลดล็อกเมื่อคว้าถ้วยงานประกวดสัตว์เลี้ยงวันอาทิตย์", "price": 0, "w": 1, "d": 1, "h": 0.78, "slots": 1, "place": "in", "onSurface": true, "surfaceTarget": ["table", "endtable", "counter", "desk"], "decor": 22, "depreciate": false, "petRole": "trophy", "actions": ["admire"] },
+    "pet_shop_fence": { "name": "รั้วคอกไม้กระดาษ", "group": "pets", "hidden": true, "price": 0, "w": 1, "d": 1, "h": 0.48, "slots": 0, "place": "any", "actions": [] },
+    "pet_shop_counter": { "name": "เคาน์เตอร์ร้านสี่ขา", "group": "pets", "hidden": true, "price": 0, "w": 2, "d": 1, "h": 1.22, "slots": 1, "place": "in", "shopCounter": true, "actions": ["open_pet_shop"] },
+    "pet_shop_awning": { "name": "กันสาดหน้าร้านสี่ขา", "group": "pets", "hidden": true, "price": 0, "w": 2, "d": 1, "h": 1.46, "slots": 0, "place": "out", "walkable": true, "actions": [] },
+    "pet_shop_cafe": { "name": "มุมกาแฟร้านสี่ขา", "group": "pets", "hidden": true, "price": 0, "w": 1, "d": 1, "h": 1.15, "slots": 1, "place": "in", "actions": ["shop_coffee", "shop_pastry"] },
+    "park_fountain": { "name": "บ่อน้ำพุกลางสวน", "group": "deco", "hidden": true, "price": 0, "w": 2, "d": 2, "h": 1.15, "slots": 1, "place": "out", "decor": 24, "actions": ["admire"] },
+    "park_vending": { "name": "ตู้กดน้ำสวนอุ้งเท้า", "group": "appliances", "hidden": true, "price": 0, "w": 1, "d": 1, "h": 1.45, "slots": 1, "place": "out", "actions": ["park_drink"] },
+    "park_water_bowl": { "name": "ชามน้ำสาธารณะสี่ขา", "group": "pets", "hidden": true, "price": 0, "w": 1, "d": 1, "h": 0.35, "slots": 0, "place": "out", "parkWater": true, "petAuto": true, "petMult": 1.2, "actions": [] },
+    "park_flower_bed": { "name": "แปลงดอกไม้สวนอุ้งเท้า", "group": "deco", "hidden": true, "price": 0, "w": 2, "d": 1, "h": 0.42, "slots": 1, "place": "out", "decor": 14, "actions": ["admire"] },
+    "park_contest_stage": { "name": "เวทีประกวดวันอาทิตย์", "group": "pets", "hidden": true, "price": 0, "w": 3, "d": 2, "h": 1.65, "slots": 2, "place": "out", "contestStage": true, "decor": 30, "actions": ["park_contest_enter"] }
   }
 }

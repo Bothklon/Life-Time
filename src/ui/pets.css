@@ -616,3 +616,414 @@
   line-height: 1.4;
   font-weight: 600;
 }
+
+/* ---- v0.9.1 Community Lots, Outdoor HUD, Trip Selector & Pet Shop Counter (360px / 390px) ---- */
+
+/* Shop fashion collar swatches (id 7: tartan scarf, id 8: pastel paper bow) */
+.pet-swatch.is-tartan i {
+  background:
+    repeating-linear-gradient(90deg, rgba(47, 69, 95, .55) 0 3px, transparent 3px 9px),
+    repeating-linear-gradient(0deg, rgba(248, 235, 208, .75) 0 2px, transparent 2px 8px),
+    #c44b3d;
+  box-shadow: 0 0 0 1.5px #a83c30, 0 2px 5px rgba(22, 27, 51, .3);
+}
+.pet-swatch.is-bow i {
+  background: linear-gradient(135deg, #f2aba6 0 46%, #f8d89c 46% 58%, #8cc4b6 58% 100%);
+  box-shadow: 0 0 0 1.5px #d48c88, 0 2px 5px rgba(22, 27, 51, .3);
+}
+
+/* Outdoor HUD: Compact Location Pill tucked under top bar (never pushes alert-strip) */
+.comm-hud-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff9eb var(--grain);
+  color: var(--primary);
+  border: 1.5px solid var(--primary);
+  box-shadow: inset 1px 1px 0 #fff8ee, 0 3px 7px rgba(22, 27, 51, .28);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.comm-hud-pill .ic {
+  width: 16px;
+  height: 16px;
+  color: var(--coral);
+}
+
+/* Outdoor HUD: Return Home button replacing bottom-right Build button (>= 44x44px, --primary) */
+.stack button.comm-home-btn,
+button.comm-home-btn {
+  min-width: 74px;
+  min-height: 54px;
+  padding: 4px 10px;
+  background: var(--primary) var(--grain);
+  color: #fff8ee;
+  border-radius: 10px 8px 11px 7px;
+  box-shadow: inset 1px 1.5px 0 rgba(255, 248, 238, .42), 0 4px 9px rgba(22, 27, 51, .42);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.stack button.comm-home-btn .ic,
+button.comm-home-btn .ic {
+  width: 20px;
+  height: 20px;
+  color: #fff8ee;
+}
+
+/* Neighborhood Map: 2-Tab switcher (ย่านบ้านพัก | ย่านชุมชน) & Community Lot Cards */
+.comm-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.comm-tabs button {
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  border-radius: 10px;
+  background: #efe6d4;
+  color: var(--ink);
+}
+.comm-tabs button[aria-selected="true"],
+.comm-tabs button[aria-pressed="true"] {
+  background: var(--tab);
+  color: #fff8ee;
+}
+.comm-lot-list {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 8px;
+  contain: layout style;
+}
+.comm-lot-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px 10px 13px 9px;
+  background: #fffaf0 var(--grain);
+  border: 1.5px solid #d9c7a6;
+  box-shadow: inset 1px 1.5px 0 #fff8ee, 0 4px 10px rgba(22, 27, 51, .16);
+}
+.comm-lot-card.is-soon {
+  background: #f4ecdc var(--grain);
+  border-style: dashed;
+  border-color: #c7b595;
+}
+.comm-lot-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.comm-lot-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.comm-lot-title b {
+  font-family: var(--head);
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--navy);
+}
+.comm-lot-badge {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  background: #dcece5;
+  color: #1c554e;
+}
+.comm-lot-badge.is-soon {
+  background: #f5e2b5;
+  color: #6b4308;
+}
+.comm-lot-desc {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--soft);
+}
+.comm-lot-card .comm-go-btn {
+  width: 100%;
+  min-height: 44px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+/* Trip Selection Modal ("พาน้องไปเที่ยว") */
+.trip-safe-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #e7f2ec;
+  border: 1.5px solid #9dc3b2;
+  color: #1e4f44;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.trip-safe-note .ic {
+  margin-top: 2px;
+  color: var(--primary);
+}
+.trip-sec-h {
+  margin: 8px 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--navy);
+}
+.trip-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 8px;
+  contain: layout style;
+}
+.trip-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: #fffaf0 var(--grain);
+  border: 1.5px solid #dfd3bd;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.trip-pick[aria-pressed="true"] {
+  background: #e3f1ea var(--grain);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(46, 111, 98, .22);
+}
+.trip-pick:disabled,
+.trip-pick.is-blocked {
+  opacity: .68;
+  background: #efe7d7;
+  border-style: dashed;
+}
+.trip-pick-ava {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  background: #fff8ee;
+  border: 2px solid #d5c4a3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.trip-pick-ava canvas {
+  width: 34px;
+  height: 34px;
+  display: block;
+}
+.trip-pick-info {
+  flex: 1;
+  min-width: 0;
+}
+.trip-pick-info b {
+  display: block;
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trip-pick-info small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Pet Shop Counter & Live Collar Try-On Stage */
+.shop-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 62%, #fffaf0 0%, #efe1c4 82%);
+  border: 1.5px solid #dccba9;
+  box-shadow: inset 0 1px 0 #fff8ee;
+  contain: layout style;
+}
+.shop-preview canvas {
+  width: 128px;
+  height: 98px;
+  display: block;
+}
+.shop-preview-cap {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--navy);
+  text-align: center;
+}
+.shop-pet-sw {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.shop-pet-sw button {
+  min-height: 44px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 14px;
+  line-height: 1.4;
+  background: #fffaf0;
+  border: 1.5px solid #d5c4a3;
+}
+.shop-pet-sw button[aria-pressed="true"] {
+  background: var(--tab);
+  border-color: var(--tab);
+  color: #fff8ee;
+}
+.shop-items {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+  contain: layout style;
+}
+.shop-item {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #fffaf0 var(--grain);
+  border: 1.5px solid #dfd3bd;
+}
+.shop-item.is-trying {
+  border-color: var(--reward);
+  box-shadow: 0 0 0 2px rgba(217, 155, 38, .25);
+}
+.shop-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.shop-item-top b {
+  display: block;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.shop-item-top small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--soft);
+}
+.shop-item-acts {
+  display: flex;
+  gap: 6px;
+}
+.shop-item-acts button {
+  flex: 1;
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.shop-stock-pill {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f3e6ca;
+  color: var(--navy);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* Kennel Pet 1-Line Trait Bark */
+.kennel-bark {
+  padding: 8px 11px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #fff8e6;
+  border: 1.5px solid #e2cfab;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* Phase 1 Fix: prevent mid-word wrapping of pet name in try-on caption on 360px */
+.shop-pet-name {
+  white-space: nowrap;
+}
+
+/* Phase 2: Paw Park Live Contest Stage Card & Bonus Pill (360px / 390px) */
+.park-stage-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+  border-radius: 12px 10px 13px 9px;
+  background: #fff8e4 var(--grain);
+  border: 1.5px solid var(--reward);
+  box-shadow: inset 1px 1.5px 0 #fff8ee, 0 4px 10px rgba(22, 27, 51, .16);
+  contain: layout style;
+}
+.park-stage-card b {
+  font-family: var(--head);
+  font-size: 16px;
+  line-height: 1.4;
+  color: #5b3806;
+}
+.park-stage-card small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--soft);
+}
+.park-stage-card button {
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.park-bonus-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #fce7b2;
+  border: 1.5px solid #d89f38;
+  color: #5b3806;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}

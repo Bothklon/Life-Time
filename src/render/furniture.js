@@ -291,6 +291,10 @@ const M = {
   espresso: () => ({ w: 1, d: 1, shade: .3, parts: [
     { b: [.22, .24, 0, .78, .76, .46], c: '#b84f36', front: (g, W, H) => { cut(g, round(4, H * .4, W - 8, H * .5, 3), '#3a3350', flat); dot(g, W * .35, 5, 2, BRASS); dot(g, W * .65, 5, 2, BRASS); } },
   ] }),
+  pet_shop_cafe: () => ({ w: 1, d: 1, shade: .6, parts: [
+    { b: [.06, .08, 0, .94, .9, .74], c: '#e8d7ba', top0: '#c79263' },
+    { b: [.18, .22, .74, .82, .78, 1.15], c: '#b84f36', front: (g, W, H) => { cut(g, round(4, H * .36, W - 8, H * .5, 3), '#3a3350', flat); dot(g, W * .34, 5, 2, BRASS); dot(g, W * .66, 5, 2, BRASS); } },
+  ] }),
   dishwasher: () => ({ w: 1, d: 1, parts: [
     { b: [.06, .06, 0, .94, .9, .78], c: '#d8e0e2', front: (g, W, H) => { cut(g, rect(3, 3, W - 6, 9, 2), '#48596e', flat); dot(g, W - 7, 7.5, 1.8, '#5aa27c'); line(g, `M6 16H${W - 6}`, '#8d99a6', 2); } },
   ] }),

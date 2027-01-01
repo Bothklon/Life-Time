@@ -6,11 +6,11 @@ import { lowestPetNeed, petConfig, petContestConfig, petStage, scorePetForContes
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function petRailHtml(sim, data, activePetId) {
-  const pets = sim.s.pets || [];
+  const pets = (sim.s.pets || []).filter(p => !p.kennel && !p.parkPet);
   if (!pets.length) return '';
   const cfg = petConfig(data);
   const has2F = sim.hasUpperFloor();
-  const collarColorOf = (cfg, id) => (id === 6 ? (cfg.goldCollar?.color || '#e2b245') : (cfg.collars?.[id]?.color || '#c84b3e'));
+  const collarColorOf = (cfg, id) => (id === 6 ? (cfg.goldCollar?.color || '#e2b245') : id === 7 ? '#c44b3d' : id === 8 ? '#f2aba6' : (cfg.collars?.[id]?.color || '#c84b3e'));
   return pets.map(pet => {
     const collarCol = collarColorOf(cfg, pet.collar ?? 0);
     const low = lowestPetNeed(data, pet);
@@ -40,7 +40,7 @@ export function petSheetHtml(sim, data, pet, { tab = 'status', collarDraft = nul
   const spDef = cfg.species?.[pet.species] || { name: pet.species === 'cat' ? 'แมว' : 'สุนัข', baby: 'ลูกสัตว์', adult: 'โตเต็มวัย', senior: 'สูงวัย' };
   const breedDef = (cfg.breeds || []).find(b => b.id === pet.breed) || { name: pet.breed };
   const shownCollar = collarDraft !== null ? collarDraft : (pet.collar ?? 0);
-  const collarCol = shownCollar === 6 ? (cfg.goldCollar?.color || '#e2b245') : (cfg.collars?.[shownCollar]?.color || '#c84b3e');
+  const collarCol = shownCollar === 6 ? (cfg.goldCollar?.color || '#e2b245') : shownCollar === 7 ? '#c44b3d' : shownCollar === 8 ? '#f2aba6' : (cfg.collars?.[shownCollar]?.color || '#c84b3e');
   const stageLabel = spDef[stage] || stage;
   const ageText = `อายุ ${pet.ageDays ?? 0} วัน`;
 
@@ -80,10 +80,19 @@ export function petSheetHtml(sim, data, pet, { tab = 'status', collarDraft = nul
       return `<span class="pet-bond-chip">${esc(p.name)} <b>♥ ${v}</b></span>`;
     }).join('');
 
-    const allCollars = [...(cfg.collars || []), ...(sim.s.petShow?.goldCollar && cfg.goldCollar ? [cfg.goldCollar] : [])];
+    const shopCollarsUnlocked = sim.s.petShow?.shopCollars || [];
+    const shopCollarDefs = [
+      ...(shopCollarsUnlocked.includes(7) ? [{ id: 7, name: 'ผ้าพันคอลายสก๊อต', color: '#c44b3d', cls: 'is-tartan' }] : []),
+      ...(shopCollarsUnlocked.includes(8) ? [{ id: 8, name: 'โบว์กระดาษพาสเทล', color: '#f2aba6', cls: 'is-bow' }] : []),
+    ];
+    const allCollars = [
+      ...(cfg.collars || []),
+      ...(sim.s.petShow?.goldCollar && cfg.goldCollar ? [{ ...cfg.goldCollar, cls: 'is-gold' }] : []),
+      ...shopCollarDefs,
+    ];
     const collarEditor = collarDraft !== null ? `<div class="pet-collar-box">
       <div class="pet-sec-h" style="margin-top:0">เลือกสีปลอกคอ</div>
-      <div class="pet-swatches">${allCollars.map(c => `<button class="pet-swatch${c.id === 6 ? ' is-gold' : ''}" data-act="petCollarPick" data-i="${c.id}" aria-pressed="${collarDraft === c.id}" aria-label="${esc(c.name)}" style="--sw:${c.color}"><i></i></button>`).join('')}</div>
+      <div class="pet-swatches">${allCollars.map(c => `<button class="pet-swatch${c.cls ? ` ${c.cls}` : (c.id === 6 ? ' is-gold' : '')}" data-act="petCollarPick" data-i="${c.id}" aria-pressed="${collarDraft === c.id}" aria-label="${esc(c.name)}" style="--sw:${c.color}"><i></i></button>`).join('')}</div>
       <div class="pet-actions" style="padding-bottom:0">
         <button data-act="petCollarCancel">ยกเลิก</button>
         <button class="main" data-act="petCollarSave">${esc(copy.collarSave || 'ใส่ปลอกคอนี้')}</button>

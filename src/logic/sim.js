@@ -608,7 +608,7 @@ export function sanitize(data, raw) {
   if (s.people.length && s.people.every(p => p.age === 'child')) { s.people[0].age = 'adult'; s.people[0].school = null; s.people[0].years = b.life.start.adult; }
   s.petSeed = (Number.isFinite(raw.petSeed) ? raw.petSeed : ((s.seed * 2654435761) ^ 0x9e3779b9)) >>> 0;
   s.petShow = sanitizePetShow(raw.petShow);
-  s.pets = sanitizePets(data, raw.pets, s.people.length, spec, s.petSeed, Boolean(s.petShow.goldCollar));
+  s.pets = sanitizePets(data, raw.pets, s.people.length, spec, s.petSeed, { goldCollar: Boolean(s.petShow.goldCollar), shopCollars: s.petShow.shopCollars || [] });
   s.stray = sanitizeStray(data, raw.stray, spec);
   s.strayDay = Math.floor(num(raw.strayDay, 0, 0, 1e6));
   s.goals = sanitizeGoals(data, raw.goals, idOf);
@@ -1655,7 +1655,7 @@ export class Sim {
     return { ok: true, cost: bill.cost, bought: bill.items.length };
   }
   // ---- the house & sandbox build mode ----
-  lotSpec(lotId = this.s?.lotId) { return lotSpec(this.data, lotId); }
+  lotSpec(lotId = this.s?.lotId) { return this.s?._communitySpec || lotSpec(this.data, lotId); }
   rebuild() {
     const h = this.lotSpec(), lot = this.s.lot || defaultLot(this.data, false, this.s.rooms, this.s.doors);
     lot.upper ??= emptyUpper();
@@ -1697,7 +1697,7 @@ export class Sim {
       if (g.inside(sx, sy, 1)) g.solid[g.k(sx, sy, 1)] = 1;
     }
     for (const o of this.s.objects) {
-      if (this.item(o).flat) continue;
+      if (this.item(o).flat || this.item(o).walkable) continue;
       const ofl = o.fl === 1 ? 1 : 0;
       for (const [x, y] of this.cells(o)) if (g.inside(x, y, ofl)) g.solid[g.k(x, y, ofl)] = 1;
     }
@@ -1765,7 +1765,7 @@ export class Sim {
   }
   edgeSplitsObject(dir, x, y, fl = 0) {
     for (const o of this.s.objects) {
-      if ((o.fl || 0) !== fl || this.item(o).flat) continue;
+      if ((o.fl || 0) !== fl || this.item(o).flat || this.item(o).walkable) continue;
       const [w, d] = this.size(o);
       if (dir === 'h' && y > o.y && y < o.y + d && x >= o.x && x < o.x + w) return true;
       if (dir === 'v' && x > o.x && x < o.x + w && y >= o.y && y < o.y + d) return true;
@@ -3057,6 +3057,39 @@ export class Sim {
   advance(minutes) { this.acc += minutes; const d = this.data.balance.step; while (this.acc >= d) { this.acc -= d; this.step(d); } }
   step(dt) {
     const s = this.s, b = this.data.balance;
+    if (s._communityLot) {
+      s._communityClock = (s._communityClock || 0) + dt;
+      for (const p of s.people) this.live(p, dt);
+      if (Array.isArray(s.guests) && s.guests.length) {
+        const sp = this.lotSpec();
+        for (const g of s.guests) {
+          if (g.cur?.path?.length) {
+            let left = (b.walkSpeed || 0.16) * 0.72 * dt;
+            while (left > 0 && g.cur.path.length) {
+              const [tx, ty] = g.cur.path[0];
+              const dx = tx - g.x, dy = ty - g.y, d = Math.abs(dx) + Math.abs(dy);
+              if (d > 1e-6) g.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+              if (d <= left) { g.x = tx; g.y = ty; left -= d; g.cur.path.shift(); }
+              else { g.x += Math.sign(dx) * Math.min(Math.abs(dx), left); g.y += Math.sign(dy) * Math.min(Math.abs(dy), left); left = 0; }
+            }
+            if (!g.cur.path.length) { g.cur = null; g.pose = 'stand'; g._wait = 12; }
+          } else {
+            g._wait = (g._wait || 0) - dt;
+            if (g._wait <= 0) {
+              g._wait = 18 + (petRand(s) * 20);
+              const tx = 1 + Math.floor(petRand(s) * Math.max(1, sp.cols - 2));
+              const ty = 3 + Math.floor(petRand(s) * Math.max(1, sp.rows - 4));
+              const fl = this.grid.flood(Math.round(g.x), Math.round(g.y), 0);
+              const path = this.grid.path(fl, tx, ty, 0);
+              if (path.length && path.length <= 12) { g.cur = { phase: 'walk', path }; g.pose = 'walk'; }
+            }
+          }
+        }
+      }
+      stepPets(this, dt);
+      if (s.stray) stepStray(this, dt);
+      return;
+    }
     s.min += dt;
     if (s.min >= 1440) { s.min -= 1440; s.day++; this.newDay(); }
     const gardenBoost = this.hasRewardItem('firefly_lantern') ? 1.15 : 1;
