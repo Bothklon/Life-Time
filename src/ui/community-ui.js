@@ -325,7 +325,7 @@ export function plazaLuckyModalHtml(session, data, { lastReward = null } = {}) {
 
   return `<div class="head"><h2>${esc(copy.title || 'ซุ้มสอยดาวอุ้งเท้า')}</h2><button class="sq" data-act="closeSheet" aria-label="ปิด">${icon('close', 18)}</button></div>
     <p class="note">${esc(copy.desc || 'สอยดาวกระดาษ 50\u00A0บ. (จำกัด 2 ครั้ง/วัน) ลุ้นของแต่งบ้านลิมิเต็ด 4 ชิ้นไม่ซ้ำ เก็บครบแล้วรับคุกกี้อุ้งเท้าแทน')}</p>
-    <div class="plaza-quota-bar"><span>สะสมลิมิเต็ด: <b>${st.owned.length}/4 ชิ้น</b></span><span>สอยดาววันนี้: <b>${st.used}/${st.max} ครั้ง</b></span></div>
+    <div class="plaza-quota-bar"><span>ลิมิเต็ด: <b>${st.owned.length}/4 ชิ้น</b></span><span>วันนี้: <b>${st.used}/${st.max} ครั้ง</b></span></div>
     ${revealHtml}
     ${ownedChips}
     <div class="foot" style="margin-top:10px">

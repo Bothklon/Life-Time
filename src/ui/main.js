@@ -2131,7 +2131,17 @@ async function main() {
       sheet.close();
       scene.syncNow();
       scene.burst(6.5, 6.2, '#f2c14e', 16);
-      for (const cb of (r.cheerBubbles || []).slice(0, 4)) scene.say(cb.id, cb.text, '#d97c4a');
+      const cheers = r.cheerBubbles || [];
+      const firstWave = cheers.length >= 4 ? [cheers[0], cheers[3]] : cheers.slice(0, 2);
+      const secondWave = cheers.length >= 5 ? [cheers[4]] : cheers.slice(2, 3);
+      for (const cb of firstWave) scene.say(cb.id, cb.text, '#d97c4a');
+      if (secondWave.length) {
+        const snapLot = communitySession?.lotId;
+        setTimeout(() => {
+          if (communitySession?.lotId !== snapLot) return;
+          for (const cb of secondWave) scene.say(cb.id, cb.text, '#d97c4a');
+        }, 1100);
+      }
       foley.emit('community.busk_tip');
       save(); refresh();
       toast(r.msg);
