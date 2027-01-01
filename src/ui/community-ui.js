@@ -6,6 +6,9 @@ import {
   communityLots,
   isSundayContestWindow,
   kennelBarkFor,
+  plazaBuskStatus,
+  plazaFoodItems,
+  plazaLuckyStatus,
   shopItems,
   travelBlockedReason,
   travelCandidates,
@@ -14,6 +17,41 @@ import {
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const baht = n => Math.round(n || 0).toLocaleString('en-US');
+
+export function townTabsHtml(activeTown = 'paper', data = null, actName = 'mapTown') {
+  const copy = communityCopy(data);
+  const paperLabel = copy.towns?.paper?.short || 'บ้านกระดาษ';
+  const pawLabel = copy.towns?.paw?.short || 'เมืองอุ้งเท้า';
+  return `<div class="comm-tabs town-tabs" role="tablist" aria-label="เลือกเมือง">
+    <button role="tab" data-act="${esc(actName)}" data-k="paper" aria-selected="${activeTown === 'paper'}">${esc(paperLabel)}</button>
+    <button role="tab" data-act="${esc(actName)}" data-k="paw" aria-selected="${activeTown === 'paw'}">${esc(pawLabel)}</button>
+  </div>`;
+}
+
+export function communityLotDetailHtml(lot, homeSim, data, { inCommunity = false, currentLotId = null } = {}) {
+  const blocked = !inCommunity ? travelBlockedReason(homeSim) : null;
+  const sundayLive = isSundayContestWindow(homeSim);
+  const isHere = inCommunity && currentLotId === lot.id;
+  const isSoon = !lot.open;
+  const liveBadge = lot.id === 'paw_park' && sundayLive && !isHere ? 'เวทีประกวดเปิด!' : null;
+  const badge = isHere ? 'อยู่ที่นี่แล้ว' : (liveBadge || lot.badge || (isSoon ? 'เปิดเร็วๆ นี้' : 'เปิดให้บริการ'));
+  const sizeLabel = lot.size ? `${lot.size.cols}×${lot.size.rows} ช่อง` : '';
+  let btnHtml = '';
+  if (isSoon) {
+    btnHtml = `<button class="comm-go-btn" disabled>เปิดเร็วๆ นี้</button>`;
+  } else if (isHere) {
+    btnHtml = `<button class="main comm-go-btn" data-act="commReturnHome">${icon('home', 18)} กลับบ้าน</button>`;
+  } else if (inCommunity) {
+    btnHtml = `<button class="main comm-go-btn" data-act="commReturnHome">${icon('home', 18)} กลับบ้านก่อนค่อยเปลี่ยนสถานที่</button>`;
+  } else {
+    btnHtml = `<button class="main comm-go-btn" data-act="commTripOpen" data-id="${esc(lot.id)}" ${blocked ? 'disabled' : ''}>${icon('paw', 18)} ${esc(lot.btn || 'พาน้องไปเที่ยว')}</button>`;
+  }
+  return `<div class="lot-top"><b>${esc(lot.name)}</b><span class="lot-badge comm${isSoon ? ' lock' : ''}">${esc(badge)}</span></div>
+    <div class="lot-meta-row"><span class="lot-size-chip is-comm">ย่านชุมชน${sizeLabel ? ` · ${esc(sizeLabel)}` : ''}</span>${lot.id === 'paw_park' ? '<span class="lot-size-chip">ฝึกทริก +25%</span>' : ''}</div>
+    <small>${esc(lot.tagline || '')}</small>
+    ${blocked && !isSoon ? `<p class="note bad" style="margin:6px 0 0">${esc(blocked)}</p>` : ''}
+    <div class="row" style="margin-top:8px">${btnHtml}</div>`;
+}
 
 export function communityTabsHtml(activeTab = 'home') {
   return `<div class="comm-tabs" role="tablist">
@@ -206,5 +244,106 @@ export function kennelPetSheetHtml(session, data, kpet) {
     <div class="pet-actions">
       <button data-act="kennelPet" data-id="${esc(kpet.id)}">${icon('petHeart', 18)} ลูบหัว</button>
       <button class="main" data-act="kennelAdopt" data-id="${esc(kpet.id)}" ${full || poor ? 'disabled' : ''}>${full ? `บ้านมีครบ ${maxPets} ตัวแล้ว` : poor ? `เงินไม่พอ (${fee}\u00A0บ.)` : `รับกลับบ้าน (${fee}\u00A0บ.)`}</button>
+    </div>`;
+}
+
+// ---- v0.9.2 Phase 2: Paw Market Plaza 4 Activity Modals ----
+export function plazaBuskModalHtml(session, data) {
+  const copy = communityCopy(data).plaza?.busk || {};
+  const st = plazaBuskStatus(session);
+  const canGo = st.left > 0 && st.cooldownLeft === 0 && st.eligiblePets.length > 0;
+  const petsHtml = st.eligiblePets.length
+    ? st.eligiblePets.map(p => {
+        const totalLv = Object.values(p.tricks || {}).reduce((a, n) => a + (Number(n) || 0), 0);
+        const estTip = Math.min(100, 60 + Math.min(8, totalLv) * 5);
+        return `<div class="shop-item">
+          <div class="shop-item-top">
+            <div><b>${esc(p.name)}</b><small>ทริกรวม Lv.${totalLv} · ทิปโดยประมาณ ~${estTip}\u00A0บ.</small></div>
+            <span class="shop-stock-pill">พร้อมโชว์</span>
+          </div>
+          <div class="shop-item-acts">
+            <button class="main" data-act="plazaBuskGo" data-id="${esc(p.id)}" ${canGo ? '' : 'disabled'}>${icon('star', 18)} เปิดหมวกโชว์ทริก!</button>
+          </div>
+        </div>`;
+      }).join('')
+    : `<p class="note bad">${esc(copy.needPet || 'พาสัตว์เลี้ยงที่ฝึกทริกอย่างน้อย Lv.1 มาด้วยนะ')}</p>`;
+
+  const warn = st.left <= 0
+    ? `<p class="note bad">${esc(copy.capReached || 'วันนี้เปิดหมวกครบ 3 รอบแล้ว พรุ่งนี้ค่อยมาโชว์ใหม่นะ')}</p>`
+    : st.cooldownLeft > 0
+      ? `<p class="note">${esc(copy.cooldown || 'น้องเพิ่งโชว์เสร็จ พักสักครู่')} (อีก ${st.cooldownLeft} นาที)</p>`
+      : '';
+
+  return `<div class="head"><h2>${esc(copy.title || 'เสื่อเปิดหมวกโชว์ทริก')}</h2><button class="sq" data-act="closeSheet" aria-label="ปิด">${icon('close', 18)}</button></div>
+    <p class="note">${esc(copy.desc || 'พาสัตว์เลี้ยงที่ฝึกทริก Lv.1+ มาโชว์กลางลาน เพื่อนบ้านจะเดินมามุงปรบมือและให้ทิปตามเลเวลทริก')}</p>
+    <div class="plaza-quota-bar"><span>โควตาวันนี้: <b>${st.used}/${st.max} รอบ</b></span><span>เหลือ ${st.left} รอบ</span></div>
+    ${warn}
+    <div class="shop-items">${petsHtml}</div>`;
+}
+
+export function plazaFoodModalHtml(session, data) {
+  const copy = communityCopy(data).plaza?.food || {};
+  const cs = session.sim.s;
+  const items = plazaFoodItems(data);
+  const cards = items.map(it => {
+    const poor = cs.money < it.price;
+    return `<div class="shop-item">
+      <div class="shop-item-top">
+        <div><b>${esc(it.name)}</b><small>${esc(it.hint)}</small></div>
+        <span class="shop-stock-pill">${baht(it.price)}\u00A0บ.</span>
+      </div>
+      <div class="shop-item-acts">
+        <button class="main" data-act="plazaFoodBuy" data-id="${esc(it.id)}" ${poor ? 'disabled' : ''}>${poor ? `เงินไม่พอ (${baht(it.price)}\u00A0บ.)` : `ซื้อและนั่งปิกนิก (${baht(it.price)}\u00A0บ.)`}</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  return `<div class="head"><h2>${esc(copy.title || 'ซุ้มคาเฟ่ & ขนมสี่ขา')}</h2><button class="sq" data-act="closeSheet" aria-label="ปิด">${icon('close', 18)}</button></div>
+    <p class="note">${esc(copy.desc || 'ซื้อเครื่องดื่มหรือขนมอุ่นๆ แล้วเดินไปนั่งกินคุยกับเพื่อนบ้านที่โต๊ะปิกนิกได้เลย')} · เงินสด <b>${baht(cs.money)}\u00A0บ.</b></p>
+    <div class="shop-items">${cards}</div>`;
+}
+
+export function plazaLuckyModalHtml(session, data, { lastReward = null } = {}) {
+  const copy = communityCopy(data).plaza?.lucky || {};
+  const cs = session.sim.s;
+  const st = plazaLuckyStatus(session);
+  const poor = cs.money < st.price;
+  const disabled = st.left <= 0 || poor;
+
+  const revealHtml = lastReward
+    ? `<div class="lucky-reveal-card">
+        <div class="lucky-reveal-badge">${lastReward.kind === 'limited' ? 'ของแต่งบ้านลิมิเต็ด!' : 'คุกกี้อุ้งเท้า +2'}</div>
+        ${lastReward.kind === 'limited' ? `<div class="lucky-preview"><canvas data-lucky-item="${esc(lastReward.itemId)}" width="100" height="74"></canvas></div>` : ''}
+        <b>${esc(lastReward.kind === 'limited' ? lastReward.itemName : 'คุกกี้อุ้งเท้า +2 ชิ้น')}</b>
+        <small>${esc(lastReward.msg)}</small>
+      </div>`
+    : '';
+
+  const ownedChips = st.owned.length
+    ? `<div class="lucky-owned">${st.owned.map(id => `<span class="lot-size-chip is-comm">✓ ${esc(data.catalog?.items?.[id]?.name || id)}</span>`).join('')}</div>`
+    : '<p class="note">ยังไม่มีของแต่งบ้านลิมิเต็ด — สอยดาวลุ้นปลดล็อกได้ 4 ชิ้นไม่ซ้ำ!</p>';
+
+  return `<div class="head"><h2>${esc(copy.title || 'ซุ้มสอยดาวอุ้งเท้า')}</h2><button class="sq" data-act="closeSheet" aria-label="ปิด">${icon('close', 18)}</button></div>
+    <p class="note">${esc(copy.desc || 'สอยดาวกระดาษ 50\u00A0บ. (จำกัด 2 ครั้ง/วัน) ลุ้นของแต่งบ้านลิมิเต็ด 4 ชิ้นไม่ซ้ำ เก็บครบแล้วรับคุกกี้อุ้งเท้าแทน')}</p>
+    <div class="plaza-quota-bar"><span>สะสมลิมิเต็ด: <b>${st.owned.length}/4 ชิ้น</b></span><span>สอยดาววันนี้: <b>${st.used}/${st.max} ครั้ง</b></span></div>
+    ${revealHtml}
+    ${ownedChips}
+    <div class="foot" style="margin-top:10px">
+      <button data-act="closeSheet">ปิด</button>
+      <button class="main" data-act="plazaLuckyDraw" ${disabled ? 'disabled' : ''}>${icon('star', 18)} ${st.left <= 0 ? 'ครบ 2 ครั้งวันนี้แล้ว' : poor ? `เงินไม่พอ (${st.price}\u00A0บ.)` : `สอยดาวลุ้นรางวัล (${st.price}\u00A0บ.)`}</button>
+    </div>`;
+}
+
+export function plazaPhotoModalHtml(session, data) {
+  const copy = communityCopy(data).plaza?.photo || {};
+  const people = session?.sim?.s?.people || [];
+  const pets = (session?.sim?.s?.pets || []).filter(p => !p.kennel && !p.parkPet && !p.plazaPet);
+  const cast = [...people.map(p => p.name), ...pets.map(p => p.name)].join(', ');
+  return `<div class="head"><h2>${esc(copy.title || 'ซุ้มถ่ายรูปเมืองอุ้งเท้า')}</h2><button class="sq" data-act="closeSheet" aria-label="ปิด">${icon('close', 18)}</button></div>
+    <p class="note">${esc(copy.desc || 'จัดสมาชิกและสัตว์เลี้ยงยืนโพสหน้าป้ายเมืองอุ้งเท้า แล้วบันทึกลงอัลบั้มครอบครัว')}</p>
+    <div class="trip-safe-note">${icon('camera', 18)}<span>ผู้ร่วมเฟรม: <b>${esc(cast || 'ชาวบ้านของเรา')}</b> · บันทึกลงอัลบั้มครอบครัวอัตโนมัติ</span></div>
+    <div class="foot" style="margin-top:10px">
+      <button data-act="closeSheet">ไว้ก่อน</button>
+      <button class="main" data-act="plazaPhotoSnap">${icon('camera', 18)} โพสถ่ายรูปลงอัลบั้ม</button>
     </div>`;
 }

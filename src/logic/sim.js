@@ -45,6 +45,7 @@ export function lotSpec(data, lotId) {
     rows,
     gate: { x: Math.max(1, Math.min(cols - 2, gx)), y: Math.max(1, Math.min(rows - 1, gy)) },
     theme: def?.theme || 'suburb',
+    town: def?.town || 'paper',
     sizeTag: def?.sizeTag || 'M',
     shape: def?.shape || 'std',
     sizeLabel: def?.sizeLabel || `${cols}×${rows}`,
@@ -126,6 +127,40 @@ export function presetLot(data, kind = 'starter', spec = null) {
       { type: 'toilet', x: 7, y: 1, rot: 0 }, { type: 'shower', x: 6, y: 1, rot: 0 },
       { type: 'fridge', x: 4, y: 1, rot: 0 }, { type: 'stove', x: 5, y: 1, rot: 0 },
       { type: 'sofa', x: 2, y: 5, rot: 0 }, { type: 'table', x: 5, y: 4, rot: 0 },
+    ].map((o, i) => ({ id: i + 1, ...o, boughtDay: 1 }));
+    return { lot, objects: objs };
+  }
+  if (kind === 'paw_garden') {
+    const lot = rectRoom(1, 0, 6, 4, 'oak', 'sage_leaves', 'h:4,5', ['h:2,0', 'h:5,0', 'v:1,2'], 'clapboard');
+    const objs = [
+      { type: 'bed', x: 1, y: 0, rot: 0 }, { type: 'lamp', x: 2, y: 0, rot: 0 }, { type: 'wardrobe', x: 3, y: 0, rot: 0 },
+      { type: 'toilet', x: 6, y: 0, rot: 0 }, { type: 'shower', x: 5, y: 0, rot: 0 },
+      { type: 'fridge', x: 1, y: 3, rot: 3 }, { type: 'stove', x: 1, y: 4, rot: 3 },
+      { type: 'table', x: 5, y: 3, rot: 0 }, { type: 'chair', x: 4, y: 3, rot: 3 },
+      { type: 'bench', x: 2, y: 7, rot: 0 }, { type: 'bush', x: 8, y: 7, rot: 0 }, { type: 'tree', x: 8, y: 1, rot: 0 },
+    ].map((o, i) => ({ id: i + 1, ...o, boughtDay: 1 }));
+    return { lot, objects: objs };
+  }
+  if (kind === 'paw_alley') {
+    const lot = rectRoom(1, 0, 8, 5, 'birch', 'honey_stripes', 'h:5,6', ['h:2,0', 'h:7,0', 'v:1,2', 'v:1,4'], 'brick');
+    const objs = [
+      { type: 'bed', x: 1, y: 0, rot: 0 }, { type: 'bed', x: 3, y: 0, rot: 0 }, { type: 'lamp', x: 2, y: 0, rot: 0 }, { type: 'wardrobe', x: 4, y: 0, rot: 0 },
+      { type: 'shower', x: 7, y: 0, rot: 0 }, { type: 'sink', x: 6, y: 0, rot: 0 }, { type: 'toilet', x: 8, y: 0, rot: 0 },
+      { type: 'fridge', x: 1, y: 3, rot: 3 }, { type: 'stove', x: 1, y: 4, rot: 3 }, { type: 'counter', x: 1, y: 5, rot: 3 },
+      { type: 'sofa', x: 5, y: 3, rot: 1 }, { type: 'table', x: 6, y: 4, rot: 0 }, { type: 'chair', x: 5, y: 4, rot: 3 },
+      { type: 'plot', x: 10, y: 2, rot: 0 }, { type: 'plot', x: 10, y: 4, rot: 0 }, { type: 'bench', x: 2, y: 8, rot: 0 }, { type: 'tree', x: 10, y: 0, rot: 0 },
+    ].map((o, i) => ({ id: i + 1, ...o, boughtDay: 1 }));
+    return { lot, objects: objs };
+  }
+  if (kind === 'paw_manor') {
+    const lot = rectRoom(0, 0, 7, 6, 'walnut', 'gold_leaves', 'h:4,7', ['h:1,0', 'h:3,0', 'h:6,0', 'v:0,2', 'v:0,5'], 'stucco');
+    for (let x = 9; x <= 12; x++) for (let y = 3; y <= 6; y++) lot.pool.push(`${x},${y}`);
+    const objs = [
+      { type: 'bed_double_mod', x: 0, y: 0, rot: 0 }, { type: 'lamp_deluxe', x: 2, y: 0, rot: 0 }, { type: 'wardrobe', x: 3, y: 0, rot: 0 },
+      { type: 'bathtub_deluxe', x: 5, y: 0, rot: 0 }, { type: 'toilet_deluxe', x: 4, y: 0, rot: 0 }, { type: 'sink', x: 7, y: 0, rot: 0 },
+      { type: 'fridge_deluxe', x: 0, y: 3, rot: 3 }, { type: 'stove_deluxe', x: 0, y: 4, rot: 3 }, { type: 'counter_marble', x: 0, y: 5, rot: 3 },
+      { type: 'sofa_deluxe', x: 4, y: 4, rot: 0 }, { type: 'tv_home', x: 4, y: 2, rot: 0 }, { type: 'table', x: 6, y: 5, rot: 0 }, { type: 'chair', x: 5, y: 5, rot: 3 },
+      { type: 'pool_ladder', x: 8, y: 4, rot: 0 }, { type: 'diving_board', x: 8, y: 5, rot: 0 }, { type: 'bench', x: 9, y: 7, rot: 0 }, { type: 'garden_lamp', x: 8, y: 2, rot: 0 }, { type: 'tree', x: 12, y: 0, rot: 0 },
     ].map((o, i) => ({ id: i + 1, ...o, boughtDay: 1 }));
     return { lot, objects: objs };
   }
@@ -361,7 +396,7 @@ export function freshState(data, people = data.people.start, seed = 7, preset = 
   const hasAdult = list.some(p => p.age !== 'child');
   const yardSpawn = chosenLot ? chosenLot.kind !== 'starter' : emptyLot;
   return {
-    seed, petSeed: ((seed * 2654435761) ^ 0x9e3779b9) >>> 0, day: 1, min: b.startMin, money: startMoney, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, oldAge: true, memorials: [], doors: defaultDoors(data), rooms: defaultRooms(data), lotId: startLotId, lot: startLot, evictedFamilies: [], familyName: String(familyMeta.familyName || data.people.defaultFamilyName).trim().slice(0, 18) || data.people.defaultFamilyName, familyBio: String(familyMeta.familyBio || '').trim().slice(0, 80), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, guests: [], life: newLife(true, seed), nextVisitDay: 2, nextId: startObjects.length + 1, goals: newGoals(emptyLot || (chosenLot && !startLot.walls.length) ? 'empty' : 'built'), pets: [], petShow: defaultPetShow(), stray: null, strayDay: 0,
+    seed, petSeed: ((seed * 2654435761) ^ 0x9e3779b9) >>> 0, day: 1, min: b.startMin, money: startMoney, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, oldAge: true, memorials: [], doors: defaultDoors(data), rooms: defaultRooms(data), lotId: startLotId, townId: spec.town || 'paper', lot: startLot, evictedFamilies: [], familyName: String(familyMeta.familyName || data.people.defaultFamilyName).trim().slice(0, 18) || data.people.defaultFamilyName, familyBio: String(familyMeta.familyBio || '').trim().slice(0, 80), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, guests: [], life: newLife(true, seed), nextVisitDay: 2, nextId: startObjects.length + 1, goals: newGoals(emptyLot || (chosenLot && !startLot.walls.length) ? 'empty' : 'built'), pets: [], petShow: defaultPetShow(), stray: null, strayDay: 0,
     objects: startObjects,
     people: list.map((p, i) => {
       const age = (!hasAdult && i === 0) ? 'adult' : ageOf(p.age);
@@ -388,6 +423,7 @@ export function sanitize(data, raw) {
     : null;
   s.lotId = typeof raw.lotId === 'string' && raw.lotId ? raw.lotId : 'lot_starter';
   const spec = lotSpec(data, s.lotId);
+  s.townId = spec.town || (raw.townId === 'paw' ? 'paw' : 'paper');
   s.services = { maid: Boolean(raw.services?.maid), gardener: Boolean(raw.services?.gardener) };
   s.npcs = []; s.staff = sanitizeStaff(raw.staff); s.stains = sanitizeStains(raw.stains, spec.cols, spec.rows, b.mess?.max); s.fireLoss = num(raw.fireLoss, 0, 0, 1e6);
   for (const k of SAVE_DAY_FIELDS) if (Number.isFinite(raw[k])) s[k] = Math.floor(num(raw[k], 0, 0, 1e6));
@@ -696,6 +732,7 @@ export function toSave(s) {
     familyName: s.familyName || '',
     familyBio: s.familyBio || '',
     lotId: s.lotId || 'lot_starter',
+    ...(s.townId && s.townId !== 'paper' ? { townId: s.townId } : {}),
     evictedFamilies: [...(s.evictedFamilies || [])],
     memorials: structuredClone(s.memorials || []),
     doors: { ...(s.doors || {}) },
@@ -1401,6 +1438,7 @@ export class Sim {
   hasRewardItem(type) { return this.s.objects.some(o => o.type === type && !o.broken && !o.fire); }
   isRewardUnlocked(def) {
     if (!def) return false;
+    if (def.limitedId) return (this.s.petShow?.limitedItems || []).includes(def.limitedId);
     if (def.petShowReward) return (this.s.petShow?.trophies || []).length > 0;
     if (def.rewardGoals) return hasReward(this, def.rewardGoals);
     if (def.rewardGoal) return hasReward(this, def.rewardGoal);
@@ -1408,7 +1446,7 @@ export class Sim {
   }
   isFreeReward(type) {
     const t = this.data.catalog.items[type];
-    return Boolean(t && (t.rewardGoal || t.rewardGoals || t.petShowReward) && this.isRewardUnlocked(t) && !this.s.objects.some(o => o.type === type));
+    return Boolean(t && (t.rewardGoal || t.rewardGoals || t.petShowReward || t.limitedId) && this.isRewardUnlocked(t) && !this.s.objects.some(o => o.type === type));
   }
   addPerformance(p, n) { const m = this.data.balance.work.promote, mult = n > 0 && this.hasRewardItem('career_trophy_case') ? 1.12 : 1; p.job.xp = Math.round(clamp(p.job.xp + n * mult, -m, m)); }
   promote(p) {
@@ -2140,7 +2178,7 @@ export class Sim {
     const nextSpec = this.lotSpec(target.id);
     const built = presetLot(this.data, target.kind, nextSpec);
     this.s.lot = built.lot;
-    this.s.lotId = target.id; this.s.lotDay = this.s.day;
+    this.s.lotId = target.id; this.s.townId = nextSpec.town || 'paper'; this.s.lotDay = this.s.day;
     this.s.objects = built.objects.map(o => ({ ...o, boughtDay: this.s.day }));
     this.s.nextId = this.s.objects.length + 1;
     movedHome(this);
@@ -2467,7 +2505,7 @@ export class Sim {
     if (this.repoLock) return { ok: false, reason: this.repoLock };
     const t = this.data.catalog.items[type], f0 = fl === 1 ? 1 : 0;
     if (!t) return { ok: false, reason: 'ไม่พบสินค้าชิ้นนี้' };
-    if ((t.rewardGoal || t.rewardGoals || t.petShowReward) && !this.isRewardUnlocked(t)) return { ok: false, reason: t.petShowReward ? 'ปลดล็อกเมื่อคว้าถ้วยงานประกวดสัตว์เลี้ยงวันอาทิตย์' : 'ปลดล็อกจากเป้าหมายชีวิตก่อนนะ' };
+    if ((t.rewardGoal || t.rewardGoals || t.petShowReward || t.limitedId) && !this.isRewardUnlocked(t)) return { ok: false, reason: t.limitedId ? 'ปลดล็อกจากซุ้มสอยดาวลานตลาดนัดอุ้งเท้าก่อนนะ' : t.petShowReward ? 'ปลดล็อกเมื่อคว้าถ้วยงานประกวดสัตว์เลี้ยงวันอาทิตย์' : 'ปลดล็อกจากเป้าหมายชีวิตก่อนนะ' };
     const f = this.canPlace(type, x, y, rot, 0, f0);
     if (!f.ok) return f;
     const free = this.isFreeReward(type), cost = free ? 0 : t.price;

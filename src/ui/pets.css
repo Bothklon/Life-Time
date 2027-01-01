@@ -1027,3 +1027,200 @@ button.comm-home-btn .ic {
   line-height: 1.4;
   white-space: nowrap;
 }
+
+/* ---- v0.9.2 Multi-Town Map Switcher & Paw Town Community Pins (360px / 390px) ---- */
+.town-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 10px;
+  contain: layout style;
+}
+.town-switch button {
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: #efe6d4 var(--grain);
+  border: 1.5px solid #d9c7a6;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.town-switch button[aria-selected="true"],
+.town-switch button[aria-pressed="true"] {
+  background: var(--tab) var(--grain);
+  border-color: var(--tab);
+  color: #fff8ee;
+  box-shadow: inset 1px 1px 0 rgba(255, 248, 238, .35), 0 3px 8px rgba(22, 27, 51, .24);
+}
+.nmap-wrap.is-paw,
+.nmap-wrap.is-paw .nmap {
+  background: #d8dfb7;
+}
+.nmap-wrap.is-paw {
+  scrollbar-color: #c98f70 #f3e4cc;
+}
+.nmap-wrap.is-paw::-webkit-scrollbar-thumb {
+  background: #c98f70;
+}
+
+/* Gold-bordered shop-sign community pins on Paw Town map */
+.nmap-wrap .map-pin.is-comm {
+  min-width: 78px;
+  min-height: 54px;
+  padding: 4px 8px 5px;
+  border-radius: 12px 12px 9px 9px;
+  background: #fff8e6f6;
+  border: 2px solid var(--reward, #d99b26);
+  box-shadow: 0 4px 9px rgba(22, 27, 51, .3), inset 0 1.5px 0 #fff8ee;
+  z-index: 2;
+}
+.nmap-wrap .map-pin.is-comm .pin-pill {
+  color: #6b4308;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.nmap-wrap .map-pin.is-comm.is-here {
+  background: #fff0c4;
+  box-shadow: 0 4px 10px rgba(22, 27, 51, .34), 0 0 0 2.5px var(--primary);
+  z-index: 3;
+}
+.nmap-wrap .map-pin.is-comm.is-soon {
+  background: #f5eddc;
+  border-style: dashed;
+  border-color: #c89f52;
+  opacity: .94;
+}
+.nmap-wrap .map-pin.is-comm .pin-soon-tag {
+  display: inline-block;
+  margin-top: 1px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #f5e2b5;
+  color: #6b4308;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+/* ---- v0.9.2 Multi-Town Map Switcher & Gold-Bordered Community Pins (360px / 390px) ---- */
+.town-tabs button {
+  white-space: nowrap;
+  padding: 6px 8px;
+}
+.map-pin.is-comm {
+  border-color: var(--reward);
+  background: #fff9e6;
+  border-radius: 12px 10px 12px 8px;
+  box-shadow: inset 1px 1px 0 #fff8ee, 0 4px 10px rgba(22, 27, 51, .26);
+}
+.map-pin.is-comm .pin-pill {
+  background: var(--reward);
+  color: #4a2e04;
+  border: 1px solid #fff8ee;
+  font-weight: 700;
+}
+.map-pin.is-comm[aria-pressed="true"] {
+  border-color: var(--coral);
+  box-shadow: 0 0 0 3px rgba(217, 155, 38, .42), 0 6px 14px rgba(22, 27, 51, .34);
+}
+.map-pin.is-comm.is-soon {
+  opacity: .88;
+  border-style: dashed;
+}
+.map-pin.is-comm.is-soon .pin-pill {
+  background: #e4d5b6;
+  color: #5d4a34;
+}
+.map-pin.is-comm.is-here {
+  border-color: var(--primary);
+}
+.map-pin.is-comm.is-here .pin-pill {
+  background: var(--primary);
+  color: #fff8ee;
+}
+.lot-badge.comm {
+  background: #fce7b2;
+  color: #5b3806;
+  border: 1px solid var(--reward);
+}
+.lot-size-chip.is-comm {
+  background: #fff4d6;
+  color: #6b4208;
+  border-color: #dfb45b;
+}
+
+/* ---- v0.9.2 Phase 2: Paw Market Plaza Quota Bar & Lucky Booth Paper Reveal Card ---- */
+.plaza-quota-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #f6ebd4;
+  border: 1.5px solid #dec9a3;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.lucky-reveal-card {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px;
+  margin-bottom: 10px;
+  border-radius: 12px 10px 13px 9px;
+  background: #fff9e6 var(--grain);
+  border: 2px solid var(--reward);
+  box-shadow: inset 1px 1.5px 0 #fff8ee, 0 5px 12px rgba(22, 27, 51, .18);
+  text-align: center;
+}
+.lucky-reveal-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--reward);
+  color: #4a2e04;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.lucky-preview {
+  width: 112px;
+  height: 82px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #fbf3de;
+  border: 1.5px dashed #d6b67c;
+}
+.lucky-preview canvas {
+  width: 100px;
+  height: 74px;
+}
+.lucky-reveal-card b {
+  font-family: var(--head);
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.lucky-reveal-card small {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--soft);
+}
+.lucky-owned {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}

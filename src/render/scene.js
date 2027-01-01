@@ -887,7 +887,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     stepPetActors(step ? b : clock, dt, !step || stepped, step);
     if (!step || stepped) { const vdt = Math.min(.2, Math.max(0, clock - vehClock)); vehClock = clock; stepVehicles(vdt); sortAll(); }
     if (stepped) {
-      const min = sim.s.min, l = lightAt(min), dk = darkAt(min), baseLawn = curTheme === 'fountain' ? 0x9abaa7 : LAWN; const lt = blend(0xffffff, 0xa08cb8, dk), far = dk > 0 ? tintOf(l, lt) : l, near = blend(l, 0xc9a8b4, dk * .8); lit.tint = near; ground.tint = far; lawn.tint = tintOf(baseLawn, far); windows.visible = dk > .05; windows.alpha = dk * .9; const up = sim.s.people.some(p => !p.away && data.actions[p.cur?.action]?.pose !== 'lie'); roomGlow.alpha += ((up ? dk * .5 : 0) - roomGlow.alpha) * .15; for (const g of glows.values()) g.alpha = dk * .85;
+      const min = sim.s.min, l = lightAt(min), dk = darkAt(min), baseLawn = curTheme === 'fountain' ? 0x9abaa7 : curTheme === 'paw_town' ? 0xb8c88c : LAWN; const lt = blend(0xffffff, 0xa08cb8, dk), far = dk > 0 ? tintOf(l, lt) : l, near = blend(l, 0xc9a8b4, dk * .8); lit.tint = near; ground.tint = far; lawn.tint = tintOf(baseLawn, far); windows.visible = dk > .05; windows.alpha = dk * .9; const up = sim.s.people.some(p => !p.away && data.actions[p.cur?.action]?.pose !== 'lie'); roomGlow.alpha += ((up ? dk * .5 : 0) - roomGlow.alpha) * .15; for (const g of glows.values()) g.alpha = dk * .85;
       const ms = reduced() ? 0 : clock * 1000, showFf = dk > .15;
       for (const [id, list] of fireflies) {
         const e = objs.get(id);

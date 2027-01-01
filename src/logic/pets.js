@@ -74,6 +74,9 @@ export function defaultPetShow() {
 
 export const SHOP_COLLAR_IDS = [7, 8];
 export const MAX_PREMIUM_TREATS = 20;
+export const LIMITED_ITEM_IDS = ['paw_rug', 'paw_statue', 'paw_lamp', 'paw_cushion'];
+export const MAX_BUSK_PER_DAY = 3;
+export const MAX_BOOTH_PER_DAY = 2;
 
 export function sanitizePetShow(raw) {
   if (!raw || typeof raw !== 'object') return defaultPetShow();
@@ -85,12 +88,22 @@ export function sanitizePetShow(raw) {
     ? [...new Set(raw.shopCollars.map(Number).filter(id => SHOP_COLLAR_IDS.includes(id)))].sort((a, b) => a - b)
     : [];
   const premiumTreats = Math.floor(num(raw.premiumTreats, 0, 0, MAX_PREMIUM_TREATS));
+  const buskDay = Math.floor(num(raw.buskDay, 0, 0, 1e6));
+  const buskCount = Math.floor(num(raw.buskCount, 0, 0, MAX_BUSK_PER_DAY));
+  const boothDay = Math.floor(num(raw.boothDay, 0, 0, 1e6));
+  const boothCount = Math.floor(num(raw.boothCount, 0, 0, MAX_BOOTH_PER_DAY));
+  const limitedItems = Array.isArray(raw.limitedItems)
+    ? [...new Set(raw.limitedItems.filter(id => LIMITED_ITEM_IDS.includes(id)))]
+    : [];
   return {
     lastWeek: Math.floor(num(raw.lastWeek, 0, 0, 1e6)),
     trophies,
     ...(goldCollar ? { goldCollar: true } : {}),
     ...(shopCollars.length ? { shopCollars } : {}),
     ...(premiumTreats > 0 ? { premiumTreats } : {}),
+    ...(buskDay > 0 && buskCount > 0 ? { buskDay, buskCount } : {}),
+    ...(boothDay > 0 && boothCount > 0 ? { boothDay, boothCount } : {}),
+    ...(limitedItems.length ? { limitedItems } : {}),
   };
 }
 
@@ -101,12 +114,22 @@ export function serializePetShow(ps) {
     ? [...new Set(ps.shopCollars.map(Number).filter(id => SHOP_COLLAR_IDS.includes(id)))].sort((a, b) => a - b)
     : [];
   const premiumTreats = Math.floor(num(ps?.premiumTreats, 0, 0, MAX_PREMIUM_TREATS));
+  const buskDay = Math.floor(num(ps?.buskDay, 0, 0, 1e6));
+  const buskCount = Math.floor(num(ps?.buskCount, 0, 0, MAX_BUSK_PER_DAY));
+  const boothDay = Math.floor(num(ps?.boothDay, 0, 0, 1e6));
+  const boothCount = Math.floor(num(ps?.boothCount, 0, 0, MAX_BOOTH_PER_DAY));
+  const limitedItems = Array.isArray(ps?.limitedItems)
+    ? [...new Set(ps.limitedItems.filter(id => LIMITED_ITEM_IDS.includes(id)))]
+    : [];
   return {
     lastWeek: Math.floor(num(ps?.lastWeek, 0, 0, 1e6)),
     trophies,
     ...(goldCollar ? { goldCollar: true } : {}),
     ...(shopCollars.length ? { shopCollars } : {}),
     ...(premiumTreats > 0 ? { premiumTreats } : {}),
+    ...(buskDay > 0 && buskCount > 0 ? { buskDay, buskCount } : {}),
+    ...(boothDay > 0 && boothCount > 0 ? { boothDay, boothCount } : {}),
+    ...(limitedItems.length ? { limitedItems } : {}),
   };
 }
 

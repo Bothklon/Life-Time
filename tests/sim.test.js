@@ -1713,7 +1713,10 @@ test('try-before-buy wardrobe bill deduplicates across slots and commits atomica
 
 test('v0.8.13 expanded organic neighborhood: 12 varied-size lots, cross-size moves, legacy v19 saves, 14x12 save cap & carpool walk time', () => {
   const lots = data.home.neighborhood;
-  assert.equal(lots.length, 12);
+  const paperLots = lots.filter(l => (l.town || 'paper') === 'paper');
+  const pawLots = lots.filter(l => l.town === 'paw');
+  assert.equal(paperLots.length, 12);
+  assert.equal(pawLots.length, 4);
   const shapes = new Set(lots.map(l => `${l.cols}x${l.rows}`));
   assert.ok(shapes.size >= 6, `expected >= 6 distinct lot sizes, got ${[...shapes].join(', ')}`);
   for (const l of lots) {
@@ -1723,9 +1726,10 @@ test('v0.8.13 expanded organic neighborhood: 12 varied-size lots, cross-size mov
     assert.ok(l.map && l.map.x >= 8 && l.map.x <= 92 && l.map.y >= 12 && l.map.y <= 90, `${l.id} map pin inside bounds`);
   }
 
-  // Pairwise minimum pin spacing on 560x300 organic map prevents overlaps on 390px screens
+  // Pairwise minimum pin spacing on 560x300 organic map prevents overlaps on 390px screens (checked per town)
   for (let i = 0; i < lots.length; i++) {
     for (let j = i + 1; j < lots.length; j++) {
+      if ((lots[i].town || 'paper') !== (lots[j].town || 'paper')) continue;
       const dx = (lots[i].map.x - lots[j].map.x) * 5.6;
       const dy = (lots[i].map.y - lots[j].map.y) * 3.0;
       const d = Math.hypot(dx, dy);

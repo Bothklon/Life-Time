@@ -3,6 +3,7 @@
 import { cut, dot, line, mix, oval, path, rect, round } from '../../core/paper.js';
 
 const WOOD = '#b4825a', WALNUT = '#764e38', CREAM = '#f6ebd4', INKY = '#3a3350';
+const WOOD_M = WOOD, WOOD_D = WALNUT, MINT = '#6fa899';
 const SAGE = '#7fa68a', CORAL = '#d97262', SKY = '#7fa8c4', GOLD = '#e3b04b', PALE = '#f7e09c';
 const STEEL = '#bfc8d4', BLUSH = '#e49da4', ROPE = '#d4b37f', SAND = '#e3d0a8';
 const flat = { depth: 0, rim: .5 }, chip = { depth: 1.2, rim: .8 };
@@ -473,5 +474,210 @@ export const PET_MODELS = {
       ] };
     };
     return { ...build(0), forRot: build };
+  },
+
+  // ---- v0.9.2 Phase 2: Paw Market Plaza 4 Activity Stalls (4-way forRot safe) + 4 Limited Decor Rewards ----
+  // 1) market_busk_mat (2x1, flat: true): warm woven checkered mat + upside-down tip hat + mini paw sign
+  market_busk_mat() {
+    const build = (rot = 0) => {
+      const r = ((rot % 4) + 4) % 4;
+      const flip = r === 1 || r === 2;
+      const hatX0 = flip ? .16 : 1.44, hatX1 = flip ? .56 : 1.84;
+      const signX0 = flip ? 1.56 : .14, signX1 = flip ? 1.88 : .46;
+      const backY0 = flip ? .70 : .08, backY1 = flip ? .92 : .30;
+      return {
+        w: 2, d: 1, flat: true, parts: [
+          { b: [.06, .06, 0, 1.94, .94, .05], c: '#f2dfb8', top0: '#faf0d7', top: (g, W, H) => {
+            // Warm woven checkered pattern + paw print center
+            for (let y = 0; y < 3; y++) for (let x = 0; x < 6; x++) {
+              if ((x + y) % 2 === 0) cut(g, rect(3 + x * ((W - 6) / 6), 3 + y * ((H - 6) / 3), (W - 6) / 6 - 1, (H - 6) / 3 - 1, x + y, .1), '#e5b88a', { depth: 0, rim: 0, wash: .15 });
+            }
+            cut(g, oval(W * .5, H * .56, 6, 4.4), '#c46c4b', flat);
+            for (const [dx, dy] of [[-5, -4], [-1.8, -6], [1.8, -6], [5, -4]]) dot(g, W * .5 + dx, H * .56 + dy, 1.7, '#c46c4b');
+          } },
+          // Upside-down paper tip hat with gold coins
+          { b: [hatX0, .54, .05, hatX1, .86, .20], c: '#4b5c78', top0: '#2f3d54', top: (g, W, H) => {
+            cut(g, oval(W * .5, H * .5, W * .38, H * .34), '#283449', flat);
+            dot(g, W * .44, H * .48, 2.1, GOLD);
+            dot(g, W * .58, H * .54, 1.9, '#f7d87c');
+          } },
+          // Small A-frame paw busking sign at back corner
+          { b: [signX0, backY0, .05, signX1, backY1, .42], c: '#b87d52', top0: '#f8ebd0', front: (g, W, H) => {
+            cut(g, rect(2, 2, W - 4, H - 4, 3, .15), '#fff6e2', flat);
+            dot(g, W * .5, H * .56, 2.4, CORAL);
+          } },
+        ],
+      };
+    };
+    return { ...build(0), forRot: build };
+  },
+
+  // 2) market_food_stall (2x1): Outdoor Cafe & Pet Treats Stall with mint-cream striped canopy (forRot safe)
+  market_food_stall() {
+    const build = (rot = 0) => {
+      const r = ((rot % 4) + 4) % 4;
+      const flip = r === 1 || r === 2;
+      const postY0 = flip ? .76 : .10, postY1 = flip ? .90 : .24;
+      const canY0 = flip ? .08 : .06, canY1 = flip ? .94 : .92;
+      const stallFront = (g, W, H) => {
+        cut(g, rect(3, 4, W - 6, H - 8, 5, .2), '#f3dfb8', flat);
+        for (let i = 1; i < 4; i++) line(g, `M${3 + (W - 6) * i / 4} 5V${H - 5}`, '#c8a678', 1.1, .5);
+        cut(g, oval(W * .5, H * .52, 7.5, 5.5), MINT, flat);
+        dot(g, W * .5, H * .54, 2.2, '#fff8ee');
+      };
+      return {
+        w: 2, d: 1, parts: [
+          // Counter body
+          { b: [.08, .16, 0, 1.92, .84, .66], c: WOOD_M, top0: '#f7ead0', front: stallFront, back: stallFront, top: (g, W, H) => {
+            // Treat jars & warm drinks on counter
+            cut(g, oval(W * .24, H * .52, 4.8, 3.6), '#f4d48c', chip);
+            cut(g, oval(W * .48, H * .48, 4.5, 3.4), '#e8a282', chip);
+            cut(g, oval(W * .76, H * .52, 5.2, 3.8), '#d6ece4', chip);
+          } },
+          // Two slender back canopy posts
+          { b: [.12, postY0, .66, .24, postY1, 1.38], c: WOOD_D, top0: WOOD_M },
+          { b: [1.76, postY0, .66, 1.88, postY1, 1.38], c: WOOD_D, top0: WOOD_M },
+          // Striped mint-cream paper canopy
+          { b: [.04, canY0, 1.36, 1.96, canY1, 1.54], c: MINT, top0: '#76b5a5', top: (g, W, H) => {
+            for (let i = 0; i < 6; i++) {
+              cut(g, rect(1 + i * ((W - 2) / 6), 1, (W - 2) / 6 - .5, H - 2, i, .1), i % 2 === 0 ? '#69a899' : '#fff5df', { depth: 0, rim: 0, wash: .12 });
+            }
+          }, front: (g, W, H) => {
+            for (let i = 0; i < 6; i++) cut(g, rect(1 + i * ((W - 2) / 6), 1, (W - 2) / 6 - .5, H - 2, i, .1), i % 2 === 0 ? '#5b9688' : '#f7ead0', flat);
+          }, back: (g, W, H) => {
+            for (let i = 0; i < 6; i++) cut(g, rect(1 + i * ((W - 2) / 6), 1, (W - 2) / 6 - .5, H - 2, i, .1), i % 2 === 0 ? '#5b9688' : '#f7ead0', flat);
+          } },
+        ],
+      };
+    };
+    return { ...build(0), forRot: build };
+  },
+
+  // 3) market_lucky_booth (2x1): Paw Lucky Star Draw Booth with hanging pastel paper stars (forRot safe)
+  market_lucky_booth() {
+    const build = (rot = 0) => {
+      const r = ((rot % 4) + 4) % 4;
+      const flip = r === 1 || r === 2;
+      const postY0 = flip ? .76 : .10, postY1 = flip ? .90 : .24;
+      const starY = flip ? .82 : .18;
+      const boothFace = (g, W, H) => {
+        cut(g, rect(3, 3, W - 6, H - 6, 6, .2), '#f9e7be', flat);
+        cut(g, oval(W * .5, H * .52, 7.5, 6.2), GOLD, chip);
+        dot(g, W * .5, H * .52, 2.4, '#fff8ee');
+      };
+      return {
+        w: 2, d: 1, parts: [
+          // Draw counter + lucky box
+          { b: [.10, .18, 0, 1.90, .82, .62], c: '#c97856', top0: '#f5dfb8', front: boothFace, back: boothFace, top: (g, W, H) => {
+            cut(g, rect(W * .34, H * .22, W * .32, H * .56, 3, .15), '#e8b954', chip);
+            dot(g, W * .5, H * .5, 2.6, '#5a3614');
+          } },
+          // Wooden frame posts & top beam
+          { b: [.12, postY0, .62, .24, postY1, 1.52], c: WOOD_D, top0: WOOD_M },
+          { b: [1.76, postY0, .62, 1.88, postY1, 1.52], c: WOOD_D, top0: WOOD_M },
+          { b: [.08, postY0, 1.46, 1.92, postY1, 1.60], c: CORAL, top0: '#e28868' },
+          // Hanging pastel paper stars strictly aligned on back edge
+          { b: [.18, postY0, 1.04, 1.82, postY1, 1.46], free: (g, P) => {
+            const cols = ['#f6d474', '#f2aba6', '#8cc4b6', '#b7a9e0', '#f6d474'];
+            for (let i = 0; i < 5; i++) {
+              const x = .34 + i * .33;
+              const drop = 1.14 + (i % 2) * .12;
+              const [tx, ty] = P(x, starY, 1.46);
+              const [bx, by] = P(x, starY, drop);
+              line(g, `M${tx} ${ty}L${bx} ${by}`, '#d9c6a3', 1.1, .8);
+              cut(g, oval(bx, by, 5.2, 5.2), cols[i], chip);
+              dot(g, bx, by, 1.5, '#fffdf5');
+            }
+          } },
+        ],
+      };
+    };
+    return { ...build(0), forRot: build };
+  },
+
+  // 4) market_photo_arch (2x1): Paw Town Photo Arch with open center for full-body posing (forRot safe)
+  market_photo_arch() {
+    const build = (rot = 0) => {
+      const r = ((rot % 4) + 4) % 4;
+      const flip = r === 1 || r === 2;
+      const archY = flip ? .84 : .16;
+      const y0 = flip ? .76 : .08, y1 = flip ? .92 : .24;
+      return {
+        w: 2, d: 1, parts: [
+          // Flat wooden photo mat in front of arch
+          { b: [.12, .12, 0, 1.88, .88, .04], c: '#e5c99c', top0: '#f2dfb8' },
+          // Two outer arch pillars (strictly on back edge, wide open center)
+          { b: [.06, y0, .04, .22, y1, 1.56], c: '#d4845e', top0: '#e8a280' },
+          { b: [1.78, y0, .04, 1.94, y1, 1.56], c: '#d4845e', top0: '#e8a280' },
+          // Top photo sign banner & paw crest (back edge)
+          { b: [.04, y0, 1.48, 1.96, y1, 1.78], free: (g, P) => {
+            const [lx, ly] = P(.10, archY, 1.54), [rx, ry] = P(1.90, archY, 1.54);
+            const [tlx, tly] = P(.10, archY, 1.78), [trx, try_] = P(1.90, archY, 1.78);
+            const minX = Math.min(lx, rx, tlx, trx), minY = Math.min(ly, ry, tly, try_);
+            const maxX = Math.max(lx, rx, tlx, trx), maxY = Math.max(ly, ry, tly, try_);
+            poly(g, `M${tlx} ${tly}L${trx} ${try_}L${rx} ${ry}L${lx} ${ly}Z`, minX, minY, maxX - minX + 2, maxY - minY + 2, '#fff5de', { depth: 1.4, rim: .9 });
+            line(g, `M${tlx} ${tly}L${trx} ${try_}`, GOLD, 2.2, .9);
+            const [cx, cy] = P(1.0, archY, 1.66);
+            cut(g, oval(cx, cy + 1, 5.2, 4.0), CORAL, flat);
+            for (const [dx, dy] of [[-4.8, -2.5], [-1.7, -4.4], [1.7, -4.4], [4.8, -2.5]]) dot(g, cx + dx, cy + dy, 1.5, CORAL);
+          } },
+        ],
+      };
+    };
+    return { ...build(0), forRot: build };
+  },
+
+  // ---- 4 Limited Decor Rewards from Lucky Star Booth (0 baht resell, unlocked via petShow.limitedItems) ----
+  paw_rug() {
+    return {
+      w: 2, d: 2, flat: true, parts: [
+        { b: [.12, .12, 0, 1.88, 1.88, .04], c: '#f5dfb8', top0: '#f9ebd0', top: (g, W, H) => {
+          cut(g, oval(W * .5, H * .5, W * .44, H * .44), '#e8b68c', { depth: 0, rim: .7, wash: .2 });
+          cut(g, oval(W * .5, H * .58, W * .19, H * .15), '#b86248', flat);
+          for (const [dx, dy] of [[-.22, -.12], [-.08, -.23], [.08, -.23], [.22, -.12]]) {
+            cut(g, oval(W * (.5 + dx), H * (.55 + dy), W * .075, H * .075), '#b86248', flat);
+          }
+        } },
+      ],
+    };
+  },
+
+  paw_statue() {
+    return {
+      w: 1, d: 1, parts: [
+        { b: [.16, .16, 0, .84, .84, .22], c: WOOD_M, top0: '#e8cfa6' },
+        // Origami dog silhouette (left) & cat silhouette (right)
+        { b: [.22, .32, .22, .50, .64, .68], c: '#e5b27a', top0: '#f5cf9c' },
+        { b: [.24, .34, .68, .48, .60, .88], c: '#d89b62', top0: '#f2c48c' },
+        { b: [.52, .36, .22, .76, .66, .58], c: '#f2ece0', top0: '#fffdf8' },
+        { b: [.54, .38, .58, .74, .62, .76], c: '#e8dfd0', top0: '#fffdf8' },
+      ],
+    };
+  },
+
+  paw_lamp() {
+    return {
+      w: 1, d: 1, parts: [
+        { b: [.28, .28, 0, .72, .72, .12], c: WOOD_D, top0: WOOD_M },
+        { b: [.44, .44, .12, .56, .56, .74], c: GOLD, top0: '#f7dc84' },
+        { b: [.20, .20, .72, .80, .80, 1.18], c: '#fdecc4', top0: '#fff8e2', front: (g, W, H) => {
+          dot(g, W * .5, H * .56, 3.0, '#d87b56');
+          for (const [dx, dy] of [[-4, -3], [-1.4, -4.6], [1.4, -4.6], [4, -3]]) dot(g, W * .5 + dx, H * .56 + dy, 1.2, '#d87b56');
+        } },
+      ],
+    };
+  },
+
+  paw_cushion() {
+    return {
+      w: 1, d: 1, parts: [
+        { b: [.12, .12, 0, .88, .88, .32], c: '#e89c8c', top0: '#f5b8a8', top: (g, W, H) => {
+          cut(g, oval(W * .5, H * .56, W * .22, H * .17), '#fff6e8', flat);
+          for (const [dx, dy] of [[-.22, -.12], [-.08, -.22], [.08, -.22], [.22, -.12]]) {
+            cut(g, oval(W * (.5 + dx), H * (.54 + dy), W * .08, H * .08), '#fff6e8', flat);
+          }
+        } },
+      ],
+    };
   },
 };

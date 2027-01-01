@@ -287,3 +287,200 @@ test('v0.9.1 stray banner uses "ในสวน" in paw_park (not "หน้า�
   assert.match(mainSrc, /communitySession\?\.lotId === 'paw_park' \? 'ในสวน' : 'หน้าบ้าน'/);
   assert.ok(data.community?.park?.strayPark?.banner?.includes('ในสวน'));
 });
+
+test('v0.9.2 Phase 1: Paw Town multi-town lots, cross-town move, legacy save & petShow schema', async () => {
+  const { sanitize, toSave, VERSION } = await import('../src/logic/sim.js');
+  const { sanitizePetShow, serializePetShow, LIMITED_ITEM_IDS } = await import('../src/logic/pets.js');
+  const { communityLots } = await import('../src/logic/community.js');
+  const { townBgSvg, communityPinSvg } = await import('../src/ui/map-art.js');
+  const { townTabsHtml } = await import('../src/ui/community-ui.js');
+
+  assert.equal(VERSION, 22, 'save schema version stays 22');
+
+  // 4 Paw Town residential lots with paw_town theme + exact prices/sizes
+  const pawHomes = (data.home.neighborhood || []).filter(l => l.town === 'paw');
+  assert.equal(pawHomes.length, 4, '4 residential lots in Paw Town');
+  assert.deepEqual(
+    pawHomes.map(l => [l.id, l.cols, l.rows, l.price, l.theme]),
+    [
+      ['lot_paw_garden', 10, 10, 8500, 'paw_town'],
+      ['lot_paw_meadow', 12, 11, 11500, 'paw_town'],
+      ['lot_paw_lane', 12, 11, 17500, 'paw_town'],
+      ['lot_paw_manor', 14, 12, 36000, 'paw_town'],
+    ],
+  );
+
+  // 3 community lots on Paw Town map (all 3 open in Phase 2)
+  const comm = communityLots(data).filter(c => c.town === 'paw');
+  assert.equal(comm.length, 3, '3 community lots in Paw Town');
+  assert.equal(comm.find(c => c.id === 'pet_shop')?.open, true);
+  assert.equal(comm.find(c => c.id === 'paw_park')?.open, true);
+  assert.equal(comm.find(c => c.id === 'paw_plaza')?.open, true);
+
+  // Legacy save without townId defaults to "paper" and preserves VERSION = 22
+  const legacySim = new Sim(data, freshState(data, undefined, 21));
+  const rawLegacy = toSave(legacySim.s);
+  delete rawLegacy.townId;
+  const restored = sanitize(data, rawLegacy);
+  assert.equal(restored.townId, 'paper');
+
+  // Cross-town move: Paper Town -> Paw Town (empty lot, ready-built garden, manor) -> back to Paper Town
+  const sim = new Sim(data, freshState(data, undefined, 22));
+  const seedBefore = sim.s.seed;
+  sim.s.money = 50000;
+  const r1 = sim.moveToLot('lot_paw_garden');
+  assert.equal(r1.ok, true);
+  assert.equal(sim.s.townId, 'paw');
+  assert.equal(sim.lotSpec().theme, 'paw_town');
+  assert.ok(sim.s.objects.length > 0, 'paw_garden is pre-furnished');
+
+  const r2 = sim.moveToLot('lot_paw_meadow');
+  assert.equal(r2.ok, true);
+  assert.equal(sim.s.townId, 'paw');
+  assert.equal(sim.s.objects.length, 0, 'paw_meadow is empty lot');
+
+  const r3 = sim.moveToLot('lot_paw_manor');
+  assert.equal(r3.ok, true);
+  assert.equal(sim.s.townId, 'paw');
+  assert.ok(sim.s.lot.pool.length > 0, 'paw_manor includes pool');
+
+  const savedPaw = toSave(sim.s);
+  assert.equal(savedPaw.townId, 'paw');
+  assert.equal(sanitize(data, savedPaw).townId, 'paw');
+
+  const rBack = sim.moveToLot('lot_starter');
+  assert.equal(rBack.ok, true);
+  assert.equal(sim.s.townId, 'paper');
+  assert.equal(sim.s.seed, seedBefore, 'moving across towns does not consume homeSim.s.seed');
+
+  // petShow Phase 2 forward-compatible schema (busk/booth quotas + limitedItems)
+  const ps = sanitizePetShow({
+    lastWeek: 2,
+    trophies: ['แชมป์'],
+    buskDay: 5,
+    buskCount: 3,
+    boothDay: 5,
+    boothCount: 2,
+    limitedItems: ['paw_rug', 'paw_lamp', 'paw_rug', 'invalid_item'],
+  });
+  assert.deepEqual(ps.limitedItems, ['paw_rug', 'paw_lamp']);
+  assert.equal(ps.buskCount, 3);
+  assert.equal(ps.boothCount, 2);
+  assert.equal(LIMITED_ITEM_IDS.length, 4);
+  assert.deepEqual(serializePetShow(ps).limitedItems, ['paw_rug', 'paw_lamp']);
+
+  // SVG & UI helpers render cleanly
+  assert.match(townBgSvg('paw'), /#d9a082/);
+  assert.match(communityPinSvg({ id: 'paw_plaza' }), /<svg/);
+  assert.match(townTabsHtml('paw', data), /บ้านกระดาษ/);
+  assert.match(townTabsHtml('paw', data), /เมืองอุ้งเท้า/);
+});
+
+test('v0.9.2 Phase 2: Paw Market Plaza 14x14, paw_town community themes, NPC AI, 4 activities & anti-exploit caps', async () => {
+  const {
+    buildPetShopPreset,
+    buildPawParkPreset,
+    buildPawPlazaPreset,
+    buyPlazaFood,
+    chatPlazaNeighbor,
+    performPlazaBusking,
+    playLuckyBooth,
+    stagePlazaPhoto,
+    stepPlazaNpcs,
+  } = await import('../src/logic/community.js');
+  const { PET_MODELS } = await import('../src/render/pet-furniture.js');
+
+  // 1) All 3 Paw Town community lots use theme: "paw_town"
+  assert.equal(buildPetShopPreset(data).spec.theme, 'paw_town');
+  assert.equal(buildPawParkPreset(data).spec.theme, 'paw_town');
+  const plazaPreset = buildPawPlazaPreset(data);
+  assert.equal(plazaPreset.spec.theme, 'paw_town');
+  assert.equal(plazaPreset.spec.cols, 14);
+  assert.equal(plazaPreset.spec.rows, 14);
+
+  // 2) All 4 plaza stalls support 4-way forRot(0..3) and all 4 limited items have paper-cut models
+  for (const id of ['market_busk_mat', 'market_food_stall', 'market_lucky_booth', 'market_photo_arch']) {
+    const m = PET_MODELS[id]();
+    assert.equal(typeof m.forRot, 'function', `${id} supports 4-way forRot`);
+    for (let r = 0; r < 4; r++) assert.ok(m.forRot(r).parts.length > 0);
+  }
+  for (const id of ['paw_rug', 'paw_statue', 'paw_lamp', 'paw_cushion']) {
+    assert.equal(typeof PET_MODELS[id], 'function', `${id} has paper-cut model`);
+    assert.equal(data.catalog.items[id].price, 0, `${id} resell/price is 0`);
+    assert.equal(data.catalog.items[id].limitedId, id);
+  }
+
+  // 3) Create Paw Plaza session with 1 person + 1 trained pet (Lv.2 tricks)
+  const homeSim = new Sim(data, freshState(data, undefined, 41));
+  homeSim.s.money = 2000;
+  const adopted = homeSim.adoptPet({ species: 'dog', breed: 'corgi', coat: 1, collar: 0, name: 'ปังปอนด์', fee: 0 });
+  assert.equal(adopted.ok, true);
+  homeSim.s.pets[0].tricks = { sit: 1, spin: 1, instinct: 0, bond: 0 };
+  const seedBefore = homeSim.s.seed;
+
+  const res = createCommunitySession(homeSim, 'paw_plaza', [0], [adopted.pet.id]);
+  assert.equal(res.ok, true);
+  const session = res.session;
+  assert.ok(session.sim.s.guests.length >= 1 && session.sim.s.guests.length <= 5, 'NPC cap <= 5');
+  const plazaPets = session.sim.s.pets.filter(p => p.plazaPet);
+  assert.ok(plazaPets.length >= 1 && plazaPets.length <= 2, 'neighbor pets 1-2');
+
+  // Step lightweight NPC routine AI without touching homeSim.s.seed
+  stepPlazaNpcs(session, 10);
+  assert.equal(homeSim.s.seed, seedBefore, 'NPC AI never touches homeSim.s.seed');
+
+  // NPC chat guard (paused blocked + cooldown)
+  const g0 = session.sim.s.guests[0];
+  assert.equal(chatPlazaNeighbor(session, g0.id, 0, { paused: true }).ok, false);
+  assert.equal(chatPlazaNeighbor(session, g0.id, 0, { paused: false }).ok, true);
+  assert.equal(chatPlazaNeighbor(session, g0.id, 0, { paused: false }).ok, false, 'NPC chat cooldown');
+
+  // 4) Pet Busking: pause guard + 35m cooldown + max 3 rounds/day cap (~<=300 baht/day)
+  assert.equal(performPlazaBusking(session, 0, adopted.pet.id, { paused: true }).ok, false);
+  let totalTips = 0;
+  for (let round = 1; round <= 3; round++) {
+    const b = performPlazaBusking(session, 0, adopted.pet.id, { paused: false });
+    assert.equal(b.ok, true, `busking round ${round}`);
+    totalTips += b.tip;
+    assert.ok(b.cheerBubbles.length >= 1);
+    if (round < 3) {
+      assert.equal(performPlazaBusking(session, 0, adopted.pet.id, { paused: false }).ok, false, 'busk cooldown active');
+      session.sim.s._communityClock += 40;
+    }
+  }
+  assert.ok(totalTips <= 300, `3-round busking tips ${totalTips} <= 300`);
+  session.sim.s._communityClock += 40;
+  assert.equal(performPlazaBusking(session, 0, adopted.pet.id, { paused: false }).ok, false, '4th busking round blocked by daily cap');
+
+  // 5) Food Stall: 20-30 baht purchase deducts money & boosts hunger
+  const moneyBeforeFood = session.sim.s.money;
+  const fd = buyPlazaFood(session, 0, 'plaza_set');
+  assert.equal(fd.ok, true);
+  assert.equal(session.sim.s.money, moneyBeforeFood - 30);
+
+  // 6) Lucky Star Booth: 50 baht, max 2/day, 4 unique limited items then cookies
+  assert.equal(homeSim.isRewardUnlocked(data.catalog.items.paw_rug), false, 'limited item locked before draw');
+  const wonIds = [];
+  for (let day = 1; day <= 3; day++) {
+    homeSim.s.day = day;
+    session.sim.s.day = day;
+    for (let draw = 1; draw <= 2; draw++) {
+      const r = playLuckyBooth(session, 0);
+      assert.equal(r.ok, true, `day ${day} draw ${draw}`);
+      if (r.reward.kind === 'limited') wonIds.push(r.reward.itemId);
+    }
+    assert.equal(playLuckyBooth(session, 0).ok, false, `day ${day} 3rd draw blocked`);
+  }
+  assert.equal(wonIds.length, 4, 'all 4 unique limited items won across 4 draws');
+  assert.equal(new Set(wonIds).size, 4, 'no duplicate limited items');
+  assert.equal(homeSim.s.petShow.limitedItems.length, 4);
+  assert.ok(homeSim.s.petShow.premiumTreats >= 4, '5th & 6th draws granted paw cookies');
+  assert.equal(homeSim.isRewardUnlocked(data.catalog.items.paw_rug), true, 'limited item unlocked after draw');
+
+  // 7) Photo Arch: arranges family + pet and returns auto caption + lotName
+  const ph = stagePlazaPhoto(session);
+  assert.equal(ph.ok, true);
+  assert.equal(ph.lotName, 'ลานตลาดนัดอุ้งเท้า');
+  assert.ok(ph.caption.length > 0);
+  assert.equal(homeSim.s.seed, seedBefore, 'all plaza activities preserve homeSim.s.seed');
+});

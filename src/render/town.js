@@ -8,6 +8,7 @@ const GROUND = -.09; // road & town sit one crisp paper-cut curb step below the 
 const TOP = -860, HEIGHT = 2100, H = 1.5, RIDGE = 1.15, EAVE = .28;
 const WALLS = ['#f6e2b8', '#f3cdb4', '#dbe6cc', '#f8ecd2', '#cfe0e0'], ROOFS = ['#d9805e', '#6fa3a0', '#c9695a', '#e0a552', '#7f9cc0'], LEAVES = ['#8fb878', '#7dab84', '#b3bf72', '#dfb066'];
 const PLAZA_WALLS = ['#fbf0d8', '#f6dbc2', '#e4ead9', '#f7e5c8', '#dce8ec'], PLAZA_ROOFS = ['#cf7152', '#528d8c', '#c98e4c', '#6c8ab0', '#b86258'], PLAZA_LEAVES = ['#6e9f88', '#5e8e78', '#8eb388', '#c8a66a'];
+const PAW_WALLS = ['#fbf0d4', '#f6d7b8', '#efe6cc', '#f9e3be', '#e5e7cf'], PAW_ROOFS = ['#d47e58', '#c98f4d', '#b9674e', '#749f84', '#d19b66'], PAW_LEAVES = ['#97be72', '#82ab6d', '#c3c86f', '#e5b365'];
 // Everything below stands in the game's own tiles; V (core/iso/plot.js) turns it to the corner the camera looks from.
 const spots = V => {
   const I = (x, y, z = 0) => V.iso(x, y, z + GROUND);
@@ -28,8 +29,8 @@ export const townHalf = viewW => Math.min(1400, Math.max(700, Math.ceil(300 + vi
 // Where everything stands. Kept apart from the drawing so the lit windows at night use the same numbers.
 function plan(cols, rows, theme = 'suburb') {
   const front = rows, back = -13.6, lots = [];
-  const palW = theme === 'fountain' ? PLAZA_WALLS : WALLS;
-  const palR = theme === 'fountain' ? PLAZA_ROOFS : ROOFS;
+  const palW = theme === 'fountain' ? PLAZA_WALLS : theme === 'paw_town' ? PAW_WALLS : WALLS;
+  const palR = theme === 'fountain' ? PLAZA_ROOFS : theme === 'paw_town' ? PAW_ROOFS : ROOFS;
   let seed = 11;
   for (const [row, y, depth] of [[0, -8.4, 7.4], [1, 0, rows - 1], [2, front + 4.1, rows - .2], [3, -23, 8.6], [4, front + 13.5, 8.6], [5, -32.4, 8.6], [6, -41.8, 8.6], [7, front + 22.9, 8.6]]) for (let k = -4; k <= 4; k++) {
     if (row === 1 && !k) continue; // the player's own lot
@@ -58,12 +59,13 @@ function tree(g, { I }, x, y, s, c, cypress = false) {
   cut(g, oval(a - 3 * s, b - 34 * s, 13 * s, 12 * s), c, { depth: 1.6, rim: .5, wash: .5 });
   cut(g, oval(a - 5 * s, b - 40 * s, 7 * s, 6 * s), mix(c, '#fff3d1', .28), { depth: 1, rim: .4, wash: .5 });
 }
-function streetPlanter(g, { I }, x, y, isFountain) {
+function streetPlanter(g, { I }, x, y, theme) {
   const [a, b] = I(x, y);
-  cut(g, oval(a, b, 11, 5.5), isFountain ? '#e8dec8' : '#b8946e', { depth: 1.6, rim: .8 });
-  cut(g, oval(a, b - 4, 8.5, 4.5), isFountain ? '#6da488' : '#7ea86e', { depth: 1.1, rim: .65 });
+  const isFountain = theme === 'fountain', isPaw = theme === 'paw_town';
+  cut(g, oval(a, b, 11, 5.5), isFountain ? '#e8dec8' : isPaw ? '#cf8868' : '#b8946e', { depth: 1.6, rim: .8 });
+  cut(g, oval(a, b - 4, 8.5, 4.5), isFountain ? '#6da488' : isPaw ? '#89b36c' : '#7ea86e', { depth: 1.1, rim: .65 });
   dot(g, a - 3, b - 5, 1.8, isFountain ? '#b8e8f0' : '#f6d98a');
-  dot(g, a + 3, b - 4, 1.7, isFountain ? '#f4c7d0' : '#f3b7a2');
+  dot(g, a + 3, b - 4, 1.7, isFountain ? '#f4c7d0' : isPaw ? '#fff3d1' : '#f3b7a2');
 }
 function house(g, S, h) {
   const { V, I } = S, sides = visible(V, h), { hx: x, hy: y, w, d, wall, roof, s } = h, P = (a, b, z) => I(x + a, y + b, z), top = H + RIDGE, soft = { rim: .5, wash: .3, grain: .4 };
@@ -89,12 +91,12 @@ function house(g, S, h) {
 }
 
 export function bakeTown(V, { cols, rows, theme = 'suburb' }, half) {
-  const isFountain = theme === 'fountain';
+  const isFountain = theme === 'fountain', isPaw = theme === 'paw_town';
   const S = spots(V), { I, quad } = S, T = plan(cols, rows, theme), W = half * 2;
-  const leafPal = isFountain ? PLAZA_LEAVES : LEAVES;
-  const baseLawn = isFountain ? '#9abaa7' : '#abc48e';
-  const walkCol = isFountain ? '#ece2cf' : '#e5d7bb';
-  const roadCol = isFountain ? '#b9b4b0' : '#b7aea6';
+  const leafPal = isFountain ? PLAZA_LEAVES : isPaw ? PAW_LEAVES : LEAVES;
+  const baseLawn = isFountain ? '#9abaa7' : isPaw ? '#b8c88c' : '#abc48e';
+  const walkCol = isFountain ? '#ece2cf' : isPaw ? '#ebd4b6' : '#e5d7bb';
+  const roadCol = isFountain ? '#b9b4b0' : isPaw ? '#d9a082' : '#b7aea6';
   // skip what falls outside the picture
   const near = (x, y, m = 420) => { const [a, b] = I(x, y); return a > -half - m && a < half + m && b > TOP - m && b < TOP + HEIGHT + m; };
   const tex = bakeCanvas(W, HEIGHT, g => {
@@ -110,12 +112,17 @@ export function bakeTown(V, { cols, rows, theme = 'suburb' }, half) {
       cut(g, cutPoly(quad(x0, y, x1, y + 3.2), 7, .45, 16), roadCol, matte);
       // Subtle gutter shading along both curbs so the paper-cut step down from the sidewalk reads cleanly
       softPoly(g, quad(x0, y, x1, y + .16), .2, 3);
-      line(g, `M${I(x0, y + .14)}L${I(x1, y + .14)}`, '#8f847c', 1, .35);
-      line(g, `M${I(x0, y + 3.06)}L${I(x1, y + 3.06)}`, '#8f847c', 1, .32);
+      line(g, `M${I(x0, y + .14)}L${I(x1, y + .14)}`, isPaw ? '#b0775a' : '#8f847c', 1, .35);
+      line(g, `M${I(x0, y + 3.06)}L${I(x1, y + 3.06)}`, isPaw ? '#b0775a' : '#8f847c', 1, .32);
+      if (isPaw) {
+        line(g, `M${I(x0, y + .84)}L${I(x1, y + .84)}`, '#b87c60', .9, .26);
+        line(g, `M${I(x0, y + 2.36)}L${I(x1, y + 2.36)}`, '#b87c60', .9, .26);
+      }
       for (let x = x0; x < x1; x++) if (near(x, y, 60)) {
-        line(g, `M${I(x, y - 1)}L${I(x, y)}`, '#a8967a', 1, .4);
-        line(g, `M${I(x, y + 3.2)}L${I(x, y + 4)}`, '#a8967a', 1, .4);
-        if (!(x % 2)) cut(g, cutPoly(quad(x, y + 1.54, x + 1, y + 1.66), x + 60, .25, 9), '#fbf2dc', { ...matte, rim: 0 });
+        line(g, `M${I(x, y - 1)}L${I(x, y)}`, isPaw ? '#b88d6e' : '#a8967a', 1, .4);
+        line(g, `M${I(x, y + 3.2)}L${I(x, y + 4)}`, isPaw ? '#b88d6e' : '#a8967a', 1, .4);
+        if (isPaw) line(g, `M${I(x, y + .16)}L${I(x, y + 3.04)}`, '#b87c60', .85, .2);
+        if (!(x % 2)) cut(g, cutPoly(quad(x, y + 1.54, x + 1, y + 1.66), x + 60, .25, 9), isPaw ? '#fff4de' : '#fbf2dc', { ...matte, rim: 0 });
       }
     }
     // Back street beyond the rear neighbor row
@@ -132,20 +139,28 @@ export function bakeTown(V, { cols, rows, theme = 'suburb' }, half) {
     // Curbside ornamental planters along the opposite sidewalk matching lot theme
     for (let px = -24; px <= 36; px += (isFountain ? 5 : 7)) {
       if (near(px, T.front + 3.6, 120)) {
-        things.push([S.depth(px, T.front + 3.6), () => streetPlanter(g, S, px, T.front + 3.6, isFountain)]);
+        things.push([S.depth(px, T.front + 3.6), () => streetPlanter(g, S, px, T.front + 3.6, theme)]);
       }
     }
     for (const h of T.lots) {
       if (!near(h.x + cols / 2, h.y + h.depth / 2)) continue;
       const { x, y, depth, s } = h, r = rng(s);
-      const lotCol = isFountain ? (s % 2 ? '#8db69f' : '#96bfa8') : (s % 2 ? '#9cc084' : '#a6c68c');
+      const lotCol = isFountain ? (s % 2 ? '#8db69f' : '#96bfa8') : isPaw ? (s % 2 ? '#a9c180' : '#b3c989') : (s % 2 ? '#9cc084' : '#a6c68c');
       cut(g, cutPoly(quad(x, y, x + cols, y + depth), s, 1.2, 14), lotCol, { depth: 2, rim: .45, wash: .45 });
       if (isFountain) {
         // Stone plaza border strip along the front edge of neighbor yards
         cut(g, cutPoly(quad(x + .3, y + depth - .9, x + cols - .3, y + depth - .1), s + 3, .4, 12), '#ebe1cc', matte);
+      } else if (isPaw) {
+        // Warm low cream paper picket fence along neighbor front yards
+        const fy = y + depth - .22;
+        line(g, `M${I(x + .35, fy, .28)}L${I(x + cols - .35, fy, .28)}`, '#fff5e2', 2.1, .88);
+        line(g, `M${I(x + .35, fy, .12)}L${I(x + cols - .35, fy, .12)}`, '#e5d4b7', 1.4, .75);
+        for (let px = x + .5; px < x + cols - .3; px += .85) {
+          line(g, `M${I(px, fy, 0)}L${I(px, fy, .35)}`, '#fff8ee', 2.0, .9);
+        }
       }
-      for (let i = 0; i < 60; i++) { const [a, b] = I(x + r() * cols, y + r() * depth); line(g, `M${a - 2} ${b - 3}L${a} ${b}L${a + 2.5} ${b - 4}`, r() > .5 ? (isFountain ? '#b9d8c6' : '#cbdcac') : (isFountain ? '#6a9680' : '#7fa27a'), 1.1, .55); }
-      const door = h.hx + h.w * .77; cut(g, cutPoly(quad(door, h.hy + h.d, door + .8, y + depth), s, .6), '#eee0c2', matte);
+      for (let i = 0; i < 60; i++) { const [a, b] = I(x + r() * cols, y + r() * depth); line(g, `M${a - 2} ${b - 3}L${a} ${b}L${a + 2.5} ${b - 4}`, r() > .5 ? (isFountain ? '#b9d8c6' : isPaw ? '#d4e2a8' : '#cbdcac') : (isFountain ? '#6a9680' : isPaw ? '#7c9f62' : '#7fa27a'), 1.1, .55); }
+      const door = h.hx + h.w * .77; cut(g, cutPoly(quad(door, h.hy + h.d, door + .8, y + depth), s, .6), isPaw ? '#e5bfa3' : '#eee0c2', matte);
       things.push([S.depth(h.hx + h.w / 2, h.hy + h.d / 2), () => house(g, S, h)]);
       for (const [tx, ty] of [[.9, .9], [cols - 1, 1.3], [1.1, depth - 1.1], [cols - 1.1, depth - 1.4]]) { const k = .85 + r() * .4, c = leafPal[Math.floor(r() * 4)], a = x + tx, b = y + ty; things.push([S.depth(a, b), () => tree(g, S, a, b, k, c, isFountain && (s + Math.floor(tx)) % 2 === 0)]); }
     }

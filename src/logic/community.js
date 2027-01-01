@@ -5,6 +5,9 @@ import { edgeKey, Sim } from './sim.js';
 import {
   defaultPetShow,
   isPetShowOpen,
+  LIMITED_ITEM_IDS,
+  MAX_BOOTH_PER_DAY,
+  MAX_BUSK_PER_DAY,
   MAX_PREMIUM_TREATS,
   petConfig,
   PET_TRAIT_KEYS,
@@ -23,21 +26,40 @@ function commHash(seed, day, salt = 0) {
 export const DEFAULT_COMMUNITY_LOTS = [
   {
     id: 'pet_shop',
+    town: 'paw',
     name: 'ร้านสี่ขาบ้านกระดาษ',
     hudName: 'ร้านสี่ขา',
     tagline: 'คอกลูกหมา-ลูกแมว คุกกี้อุ้งเท้า ปลอกคอแฟชั่น และมุมกาแฟอุ่นๆ',
     open: true,
     badge: 'เปิดให้บริการ',
     icon: 'shop',
+    map: { x: 24, y: 53 },
+    size: { cols: 12, rows: 12 },
   },
   {
     id: 'paw_park',
+    town: 'paw',
     name: 'สวนสาธารณะอุ้งเท้า',
     hudName: 'สวนอุ้งเท้า',
     tagline: 'ลานวิ่งเล่นสี่ขา บ่อน้ำพุ ฝึกทริกไวขึ้น +25% และเวทีประกวดวันอาทิตย์',
     open: true,
     badge: 'เปิดให้บริการ',
     icon: 'paw',
+    map: { x: 75, y: 52 },
+    size: { cols: 14, rows: 12 },
+  },
+  {
+    id: 'paw_plaza',
+    town: 'paw',
+    name: 'ลานตลาดนัดอุ้งเท้า',
+    hudName: 'ตลาดอุ้งเท้า',
+    tagline: 'ลานตลาดนัดวันหยุด โชว์ทริกเปิดหมวก ซุ้มขนมสี่ขา สอยดาวของลิมิเต็ด และซุ้มถ่ายรูป',
+    open: true,
+    badge: 'เปิดให้บริการ',
+    btn: 'พาน้องไปเที่ยว',
+    icon: 'shop',
+    map: { x: 50, y: 50 },
+    size: { cols: 14, rows: 14 },
   },
 ];
 
@@ -105,12 +127,21 @@ export function communityCopy(data) {
 
 export function communityLots(data) {
   const fromData = communityCopy(data).lots;
+  const defaultsById = Object.fromEntries(DEFAULT_COMMUNITY_LOTS.map(d => [d.id, d]));
   if (Array.isArray(fromData) && fromData.length) {
-    return fromData.map(l => ({
-      ...l,
-      icon: l.icon || (l.id === 'paw_park' ? 'paw' : 'shop'),
-      badge: l.badge || (l.open ? 'เปิดให้บริการ' : 'เปิดเร็วๆ นี้'),
-    }));
+    const mapped = fromData.map(l => {
+      const def = defaultsById[l.id] || {};
+      return {
+        ...def,
+        ...l,
+        town: l.town || def.town || 'paw',
+        map: l.map || def.map || { x: 50, y: 50 },
+        icon: l.icon || def.icon || (l.id === 'paw_park' ? 'paw' : 'shop'),
+        badge: l.badge || (l.open ? 'เปิดให้บริการ' : 'เปิดเร็วๆ นี้'),
+      };
+    });
+    if (!mapped.some(l => l.id === 'paw_plaza')) mapped.push({ ...defaultsById.paw_plaza });
+    return mapped;
   }
   return DEFAULT_COMMUNITY_LOTS;
 }
@@ -236,7 +267,7 @@ export function buildPetShopPreset(data) {
     cols: 12,
     rows: 12,
     gate: { x: 6, y: 11 },
-    theme: 'town',
+    theme: 'paw_town',
     sizeTag: 'M',
     shape: 'std',
     sizeLabel: '12×12',
@@ -335,7 +366,7 @@ export function buildPawParkPreset(data, { sundayStage = false } = {}) {
     cols: 14,
     rows: 12,
     gate: { x: 7, y: 11 },
-    theme: 'fountain',
+    theme: 'paw_town',
     sizeTag: 'L',
     shape: 'estate',
     sizeLabel: '14×12',
@@ -579,10 +610,13 @@ export function createCommunitySession(homeSim, lotId, personIds, petIds = [], o
   if (!v.ok) return v;
 
   const isPark = lotId === 'paw_park';
+  const isPlaza = lotId === 'paw_plaza';
   const sundayStage = isPark && (opts.forceSundayStage ?? isSundayContestWindow(homeSim));
-  const preset = isPark
-    ? buildPawParkPreset(homeSim.data, { sundayStage })
-    : buildPetShopPreset(homeSim.data);
+  const preset = isPlaza
+    ? buildPawPlazaPreset(homeSim.data)
+    : isPark
+      ? buildPawParkPreset(homeSim.data, { sundayStage })
+      : buildPetShopPreset(homeSim.data);
 
   const homePeopleByIdx = v.personIds; // commIdx -> homePersonId
   const homeIdxToShop = new Map(homePeopleByIdx.map((hid, idx) => [hid, idx]));
@@ -594,7 +628,10 @@ export function createCommunitySession(homeSim, lotId, personIds, petIds = [], o
     p.away = false;
     p.inPool = false;
     p.fl = 0;
-    if (isPark) {
+    if (isPlaza) {
+      p.x = Math.max(5, Math.min(8, 6 + (shopIdx % 3)));
+      p.y = 11 - Math.floor(shopIdx / 3);
+    } else if (isPark) {
       p.x = sundayStage ? Math.max(5, Math.min(8, 6 + (shopIdx % 3))) : Math.max(5, Math.min(9, 6 + (shopIdx % 3)));
       p.y = sundayStage ? 7 + Math.floor(shopIdx / 3) : 9 + Math.floor(shopIdx / 3);
     } else {
@@ -611,8 +648,8 @@ export function createCommunitySession(homeSim, lotId, personIds, petIds = [], o
     const src = (homeSim.s.pets || []).find(p => p.id === pid);
     const pet = structuredClone(src);
     pet.fl = 0;
-    pet.x = isPark ? (sundayStage ? 6 + (idx % 2) : 6 + (idx % 2)) : 5 + (idx % 2);
-    pet.y = isPark ? (sundayStage ? 6 : 8) : 9;
+    pet.x = isPlaza ? 6 + (idx % 2) : isPark ? 6 + (idx % 2) : 5 + (idx % 2);
+    pet.y = isPlaza ? 10 : isPark ? (sundayStage ? 6 : 8) : 9;
     pet.cur = null;
     pet.stair = null;
     const shopBonds = {};
@@ -628,7 +665,11 @@ export function createCommunitySession(homeSim, lotId, personIds, petIds = [], o
   let extraPets = [];
   let parkGuests = [];
   let parkStray = null;
-  if (isPark) {
+  if (isPlaza) {
+    const crowd = dailyPlazaCrowd(homeSim.data, petSeed, day);
+    parkGuests = crowd.guests;
+    extraPets = crowd.plazaPets;
+  } else if (isPark) {
     const crowd = dailyParkCrowd(homeSim.data, petSeed, day, {
       sundayStage,
       homePetCount: (homeSim.s.pets || []).length,
@@ -641,7 +682,7 @@ export function createCommunitySession(homeSim, lotId, personIds, petIds = [], o
   }
 
   const state = {
-    seed: (homeSim.s.seed || 7) ^ (isPark ? 0x62b3 : 0x51a7),
+    seed: (homeSim.s.seed || 7) ^ (isPlaza ? 0x73c9 : isPark ? 0x62b3 : 0x51a7),
     petSeed: homeSim.s.petSeed ?? 7,
     day,
     min: homeSim.s.min || 600,
@@ -964,4 +1005,505 @@ export function enterCommunityPetContest(session, petId, tierId = 'rookie') {
   if (petInPark) petInPark.happyMin = Math.max(petInPark.happyMin || 0, 70);
   syncCommunityToHome(session);
   return { ...r, livePark: session.lotId === 'paw_park', cheerBubbles };
+}
+
+// ============================================================================
+// v0.9.2 Phase 2: Paw Market Plaza (14x14) + Living NPC AI + 4 Core Activities
+// ============================================================================
+
+export const DEFAULT_PLAZA_FOOD = [
+  { id: 'plaza_latte', name: 'ลาเต้นมสดอุ่น', price: 20, hunger: 18, energy: 14, fun: 8, hint: 'อิ่มเบาๆ + สดชื่น (+14 พลังงาน)' },
+  { id: 'plaza_waffle', name: 'วาฟเฟิลอุ้งเท้า', price: 25, hunger: 32, energy: 6, fun: 12, hint: 'หอมกรุ่นอิ่มท้อง (+32 อิ่ม)' },
+  { id: 'plaza_set', name: 'ชุดปิกนิกเพื่อนรัก', price: 30, hunger: 36, energy: 10, fun: 18, hint: 'อิ่มและอารมณ์ดีทั้งคนและสัตว์เลี้ยง' },
+];
+
+export const BUSK_COOLDOWN_MIN = 35;
+export const LUCKY_BOOTH_PRICE = 50;
+
+const PLAZA_WAYPOINTS = [
+  { state: 'food', x: 3, y: 5, dir: 3 },
+  { state: 'picnic', x: 1, y: 7, dir: 0 },
+  { state: 'picnic', x: 3, y: 9, dir: 2 },
+  { state: 'browse', x: 10, y: 6, dir: 3 },
+  { state: 'browse', x: 6, y: 3, dir: 3 },
+  { state: 'pet', x: 8, y: 8, dir: 1 },
+  { state: 'browse', x: 5, y: 8, dir: 0 },
+  { state: 'browse', x: 9, y: 9, dir: 2 },
+];
+
+export function buildPawPlazaPreset(data) {
+  const spec = {
+    id: 'comm_paw_plaza',
+    cols: 14,
+    rows: 14,
+    gate: { x: 7, y: 13 },
+    theme: 'paw_town',
+    sizeTag: 'L',
+    shape: 'estate',
+    sizeLabel: '14×14',
+    def: { id: 'comm_paw_plaza', name: 'ลานตลาดนัดอุ้งเท้า', cols: 14, rows: 14, gate: { x: 7, y: 13 } },
+  };
+
+  const plazaZone = { x: 4, y: 4, w: 6, d: 6, center: { x: 6.5, y: 6.5 }, mode: 'market' };
+  const walls = new Set();
+  const openings = {};
+  const floors = {};
+  const wallPaint = {};
+  const wallExtPaint = {};
+
+  // Public tiled restroom at top-right (x = 10..12, y = 0..2)
+  for (let y = 0; y <= 2; y++) {
+    for (let x = 10; x <= 12; x++) floors[`${x},${y}`] = 'mint_tile';
+  }
+  for (let x = 10; x <= 12; x++) {
+    walls.add(edgeKey('h', x, 0));
+    walls.add(edgeKey('h', x, 3));
+  }
+  for (let y = 0; y <= 2; y++) {
+    walls.add(edgeKey('v', 10, y));
+    walls.add(edgeKey('v', 13, y));
+  }
+  for (const k of walls) {
+    wallPaint[k] = 'mint_tiles';
+    wallExtPaint[k] = 'stucco';
+  }
+  openings[edgeKey('h', 11, 3)] = 'door';
+
+  // Warm terracotta-paved central market square (x = 4..9, y = 4..9) + photo path (x = 5..8, y = 2..3)
+  for (let y = 4; y <= 9; y++) {
+    for (let x = 4; x <= 9; x++) floors[`${x},${y}`] = 'terracotta';
+  }
+  for (let y = 2; y <= 3; y++) {
+    for (let x = 5; x <= 8; x++) floors[`${x},${y}`] = 'cream_tile';
+  }
+
+  const objs = [
+    // 4 Core Market Activity Stalls
+    { type: 'market_busk_mat', x: 6, y: 6, rot: 0, plazaProp: true },
+    { type: 'market_food_stall', x: 2, y: 4, rot: 0, plazaProp: true },
+    { type: 'market_lucky_booth', x: 10, y: 5, rot: 0, plazaProp: true },
+    { type: 'market_photo_arch', x: 6, y: 2, rot: 0, plazaProp: true },
+    // Public restroom fixtures
+    { type: 'toilet', x: 12, y: 0, rot: 0 },
+    { type: 'sink', x: 10, y: 0, rot: 0 },
+    // Picnic tables & seating near food stall
+    { type: 'table', x: 2, y: 7, rot: 0 },
+    { type: 'chair', x: 1, y: 7, rot: 3 },
+    { type: 'chair', x: 3, y: 7, rot: 1 },
+    { type: 'table', x: 2, y: 9, rot: 0 },
+    { type: 'chair', x: 1, y: 9, rot: 3 },
+    { type: 'chair', x: 3, y: 9, rot: 1 },
+    // Public water bowl & cozy benches / planters
+    { type: 'park_water_bowl', x: 9, y: 8, rot: 0 },
+    { type: 'bench', x: 10, y: 9, rot: 0 },
+    { type: 'bench', x: 5, y: 11, rot: 0 },
+    { type: 'park_flower_bed', x: 1, y: 1, rot: 0 },
+    { type: 'park_flower_bed', x: 10, y: 11, rot: 0 },
+    { type: 'tree', x: 0, y: 0, rot: 0 },
+    { type: 'tree', x: 13, y: 0, rot: 0 },
+    { type: 'bush', x: 0, y: 11, rot: 0 },
+    { type: 'bush', x: 13, y: 11, rot: 0 },
+    { type: 'garden_lamp', x: 4, y: 4, rot: 0 },
+    { type: 'garden_lamp', x: 9, y: 4, rot: 0 },
+  ].map((o, i) => ({ id: i + 1, ...o, boughtDay: 1 }));
+
+  return {
+    spec,
+    plazaZone,
+    lot: { walls: [...walls], openings, floors, wallPaint, wallExtPaint, pool: [] },
+    objects: objs,
+  };
+}
+
+// Cap at 5 NPC visitors + 1-2 neighbor pets for 30 FPS / <90MB VRAM budget (isolated PRNG, never touches homeSim.s.seed)
+export function dailyPlazaCrowd(data, petSeed = 7, day = 1) {
+  const visitors = (data?.people?.visitors || []).filter(v => v.age !== 'child');
+  const pool = [...visitors];
+  const count = Math.min(5, pool.length);
+  const picked = [];
+  const startSpots = [
+    { x: 3, y: 5, state: 'food', dir: 3 },
+    { x: 1, y: 7, state: 'picnic', dir: 0 },
+    { x: 10, y: 6, state: 'browse', dir: 3 },
+    { x: 8, y: 8, state: 'pet', dir: 1 },
+    { x: 5, y: 8, state: 'browse', dir: 0 },
+  ];
+
+  for (let i = 0; i < count; i++) {
+    const idx = Math.floor(commHash(petSeed, day, 501 + i * 29) * pool.length);
+    const v = pool.splice(idx, 1)[0];
+    if (!v) continue;
+    const sp = startSpots[i % startSpots.length];
+    picked.push({
+      id: `g_${v.id}`,
+      vid: v.id,
+      name: v.name,
+      gender: v.gender || 'f',
+      age: v.age || 'adult',
+      trait: v.trait || 'sunny',
+      look: structuredClone(v.look || {}),
+      mode: 'visit',
+      plazaNeighbor: true,
+      plazaState: sp.state,
+      plazaTimer: 12 + Math.floor(commHash(petSeed, day, 540 + i * 17) * 20),
+      plazaTarget: { x: sp.x, y: sp.y, dir: sp.dir },
+      x: sp.x,
+      y: sp.y,
+      fl: 0,
+      dir: sp.dir,
+      pose: sp.state === 'picnic' ? 'sit' : 'stand',
+      cur: null,
+      queue: [],
+      needs: { hunger: 75, energy: 80, fun: 80, hygiene: 85, social: 75, bladder: 80 },
+      leaveAt: 1440,
+    });
+  }
+
+  // 1-2 neighbor pets accompanying the plaza crowd
+  const cfg = petConfig(data);
+  const breeds = cfg.breeds || [];
+  const names = cfg.names || ['ข้าวต้ม', 'ถุงทอง', 'มะลิ', 'โกโก้'];
+  const petCount = commHash(petSeed, day, 588) < 0.65 ? 2 : 1;
+  const plazaPets = [];
+  for (let i = 0; i < petCount; i++) {
+    const bIdx = Math.floor(commHash(petSeed, day, 601 + i * 19) * Math.max(1, breeds.length));
+    const bDef = breeds[bIdx] || { id: 'corgi', species: 'dog' };
+    const coat = Math.floor(commHash(petSeed, day, 613 + i * 23) * Math.max(1, (cfg.coats?.length ?? 8)));
+    const collar = Math.floor(commHash(petSeed, day, 625 + i * 13) * Math.max(1, (cfg.collars?.length ?? 6)));
+    const name = names[Math.floor(commHash(petSeed, day, 637 + i * 11) * names.length)];
+    const owner = picked[i] || picked[0];
+    plazaPets.push({
+      id: `plaza_pet_${day}_${i}`,
+      parkPet: true,
+      plazaPet: true,
+      ownerName: owner?.name || 'เพื่อนบ้าน',
+      name,
+      species: bDef.species === 'cat' ? 'cat' : 'dog',
+      breed: bDef.id,
+      coat,
+      collar,
+      trait: PET_TRAIT_KEYS[i % PET_TRAIT_KEYS.length],
+      ageDays: 6 + i * 3,
+      lifespan: 26,
+      x: i === 0 ? 8 : 4,
+      y: i === 0 ? 9 : 8,
+      fl: 0,
+      dir: i % 2 === 0 ? 1 : 2,
+      needs: { hunger: 85, fun: 85, hygiene: 90, bond: 80 },
+      tricks: { sit: 1, spin: 0, instinct: 0, bond: 0 },
+      bonds: {},
+      cur: null,
+      stair: null,
+    });
+  }
+
+  return { guests: picked, plazaPets };
+}
+
+// Lightweight staggered routine state machine for Living NPC Plaza (zero flood-fill per frame)
+export function stepPlazaNpcs(session, dtMin = 0) {
+  if (!session || session.lotId !== 'paw_plaza' || dtMin <= 0) return;
+  const cs = session.sim?.s;
+  if (!cs) return;
+  const guests = (cs.guests || []).filter(g => g.plazaNeighbor);
+  const clock = cs._communityClock || 0;
+  for (let i = 0; i < guests.length; i++) {
+    const g = guests[i];
+    g.plazaTimer = (g.plazaTimer ?? 15) - dtMin;
+    if (g.plazaTarget) {
+      const dx = g.plazaTarget.x - g.x;
+      const dy = g.plazaTarget.y - g.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 0.08) {
+        const step = Math.min(dist, dtMin * 0.35);
+        g.x += (dx / dist) * step;
+        g.y += (dy / dist) * step;
+        g.pose = 'walk';
+        g.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+      } else {
+        g.x = g.plazaTarget.x;
+        g.y = g.plazaTarget.y;
+        g.dir = g.plazaTarget.dir ?? 1;
+        g.pose = g.plazaState === 'picnic' ? 'sit' : 'stand';
+      }
+    }
+    if (g.plazaTimer <= 0) {
+      const pickIdx = Math.floor(commHash(cs.petSeed || 7, Math.floor(clock), 810 + i * 37) * PLAZA_WAYPOINTS.length);
+      const wp = PLAZA_WAYPOINTS[pickIdx] || PLAZA_WAYPOINTS[0];
+      g.plazaState = wp.state;
+      g.plazaTarget = { x: wp.x, y: wp.y, dir: wp.dir };
+      g.plazaTimer = 18 + Math.floor(commHash(cs.petSeed || 7, Math.floor(clock), 850 + i * 19) * 20);
+    }
+  }
+}
+
+export function plazaFoodItems(data) {
+  const fromData = communityCopy(data).plaza?.food?.items;
+  return Array.isArray(fromData) && fromData.length ? fromData : DEFAULT_PLAZA_FOOD;
+}
+
+export function plazaBuskStatus(session) {
+  const cs = session?.sim?.s;
+  const hs = session?.homeSim?.s;
+  const day = hs?.day || 1;
+  const ps = cs?.petShow || {};
+  const used = ps.buskDay === day ? (ps.buskCount || 0) : 0;
+  const left = Math.max(0, MAX_BUSK_PER_DAY - used);
+  const now = cs?._communityClock || 0;
+  const last = session?._lastBuskClock ?? -9999;
+  const cooldownLeft = Math.max(0, Math.ceil(BUSK_COOLDOWN_MIN - (now - last)));
+  const eligiblePets = (cs?.pets || []).filter(p => {
+    if (p.kennel || p.parkPet || p.plazaPet) return false;
+    const total = Object.values(p.tricks || {}).reduce((a, n) => a + (Number(n) || 0), 0);
+    return total >= 1;
+  });
+  return { used, max: MAX_BUSK_PER_DAY, left, cooldownLeft, eligiblePets };
+}
+
+export function performPlazaBusking(session, shopPersonIdx = 0, petId = null, opts = {}) {
+  if (!session || session.lotId !== 'paw_plaza') return { ok: false, reason: 'เปิดหมวกโชว์ทริกได้เฉพาะที่ลานตลาดนัดอุ้งเท้านะ' };
+  if (opts.paused) return { ok: false, reason: 'กดเดินเวลาก่อนเปิดหมวกโชว์ทริกนะ' };
+  const cs = session.sim.s;
+  const hs = session.homeSim.s;
+  const copy = communityCopy(session.homeSim.data).plaza?.busk || {};
+  const st = plazaBuskStatus(session);
+  if (st.left <= 0) return { ok: false, reason: copy.capReached || 'วันนี้เปิดหมวกครบ 3 รอบแล้ว พรุ่งนี้ค่อยมาโชว์ใหม่นะ' };
+  if (st.cooldownLeft > 0) return { ok: false, reason: copy.cooldown || `พักสักครู่ (${st.cooldownLeft} นาที) ค่อยเปิดหมวกรอบถัดไปนะ` };
+
+  const pet = (petId ? st.eligiblePets.find(p => p.id === petId) : st.eligiblePets[0]) || null;
+  if (!pet) return { ok: false, reason: copy.needPet || 'พาสัตว์เลี้ยงที่ฝึกทริกอย่างน้อย Lv.1 มาด้วยนะ' };
+
+  const totalLv = Object.values(pet.tricks || {}).reduce((a, n) => a + (Number(n) || 0), 0);
+  // Balanced daily cap (~200-300 baht total across 3 rounds max)
+  const tip = Math.min(100, 60 + Math.min(8, totalLv) * 5);
+  const day = hs.day || 1;
+  cs.money += tip;
+  cs.petShow = sanitizePetShow({
+    ...cs.petShow,
+    buskDay: day,
+    buskCount: st.used + 1,
+  });
+  session._lastBuskClock = cs._communityClock || 0;
+
+  // Move performer & pet to the busking mat (x: 6..7, y: 6)
+  const actor = cs.people?.[shopPersonIdx] || cs.people?.[0];
+  if (actor) {
+    actor.x = 6; actor.y = 6; actor.dir = 1; actor.cur = null;
+    actor.needs.fun = clamp((actor.needs.fun ?? 50) + 14);
+    actor.needs.social = clamp((actor.needs.social ?? 50) + 12);
+  }
+  pet.x = 7; pet.y = 6; pet.dir = 1; pet.cur = null;
+  pet.needs.fun = clamp((pet.needs.fun ?? 60) + 16);
+  pet.needs.bond = clamp((pet.needs.bond ?? 60) + 10);
+  pet.happyMin = Math.max(pet.happyMin || 0, 55);
+
+  // Gather plaza NPCs around the busking mat to watch & cheer
+  const cheers = totalLv >= 4
+    ? (copy.cheersHigh?.length ? copy.cheersHigh : ['โอ้โห {petName} โชว์เป๊ะระดับแชมป์เลย!', 'ทั้งลานต้องหยุดดู {petName} เก่งจริงๆ!'])
+    : (copy.cheersLow?.length ? copy.cheersLow : ['น่ารักจังเลย {petName}! เอาค่าขนมไปเลย!', 'เก่งมากเจ้าสี่ขา ปรบมือให้เลย!']);
+  const watchSpots = [
+    { x: 5, y: 7 }, { x: 6, y: 7 }, { x: 7, y: 7 }, { x: 8, y: 7 }, { x: 6, y: 8 },
+  ];
+  const cheerBubbles = [];
+  const npcs = (cs.guests || []).filter(g => g.plazaNeighbor);
+  for (let i = 0; i < npcs.length; i++) {
+    const g = npcs[i];
+    const ws = watchSpots[i % watchSpots.length];
+    g.plazaState = 'busk';
+    g.plazaTarget = { x: ws.x, y: ws.y, dir: 3 };
+    g.x = ws.x;
+    g.y = ws.y;
+    g.dir = 3;
+    g.pose = 'stand';
+    g.plazaTimer = 25;
+    cheerBubbles.push({
+      id: g.id,
+      name: g.name,
+      text: (cheers[i % cheers.length] || 'เก่งมาก!').replace(/\{petName\}/g, pet.name),
+    });
+  }
+
+  syncCommunityToHome(session);
+  return {
+    ok: true,
+    tip,
+    pet,
+    used: st.used + 1,
+    left: Math.max(0, MAX_BUSK_PER_DAY - (st.used + 1)),
+    cheerBubbles,
+    msg: `${pet.name} โชว์ทริกเปิดหมวก! เพื่อนบ้านมุงปรบมือและให้ทิป +${tip}\u00A0บ. (${st.used + 1}/${MAX_BUSK_PER_DAY} รอบวันนี้)`,
+  };
+}
+
+export function buyPlazaFood(session, shopPersonIdx = 0, itemId = 'plaza_latte') {
+  if (!session || session.lotId !== 'paw_plaza') return { ok: false, reason: 'ซื้อขนมซุ้มตลาดนัดได้เฉพาะที่ลานตลาดนัดอุ้งเท้านะ' };
+  const cs = session.sim.s;
+  const items = plazaFoodItems(session.homeSim.data);
+  const item = items.find(x => x.id === itemId) || items[0];
+  if (!item) return { ok: false, reason: 'ไม่พบเมนูนี้' };
+  if (cs.money < item.price) return { ok: false, reason: `เงินไม่พอ (${item.price}\u00A0บ.)` };
+
+  cs.money -= item.price;
+  const actor = cs.people?.[shopPersonIdx] || cs.people?.[0];
+  if (actor) {
+    actor.x = 3; actor.y = 7; actor.dir = 2; actor.cur = null;
+    actor.needs.hunger = clamp((actor.needs.hunger ?? 50) + (item.hunger || 20));
+    actor.needs.energy = clamp((actor.needs.energy ?? 50) + (item.energy || 8));
+    actor.needs.fun = clamp((actor.needs.fun ?? 50) + (item.fun || 10));
+    actor.needs.social = clamp((actor.needs.social ?? 50) + 10);
+  }
+  if (item.id === 'plaza_set') {
+    for (const p of cs.pets || []) {
+      if (p.kennel || p.parkPet || p.plazaPet) continue;
+      p.needs.hunger = clamp((p.needs.hunger ?? 60) + 25);
+      p.needs.fun = clamp((p.needs.fun ?? 60) + 14);
+      p.happyMin = Math.max(p.happyMin || 0, 45);
+    }
+  }
+  syncCommunityToHome(session);
+  return {
+    ok: true,
+    item,
+    msg: `ซื้อ "${item.name}" (-${item.price}\u00A0บ.) นั่งกินคุยกับเพื่อนบ้านที่โต๊ะปิกนิกอย่างอร่อย!`,
+  };
+}
+
+export function plazaLuckyStatus(session) {
+  const cs = session?.sim?.s;
+  const hs = session?.homeSim?.s;
+  const day = hs?.day || 1;
+  const ps = cs?.petShow || {};
+  const used = ps.boothDay === day ? (ps.boothCount || 0) : 0;
+  const left = Math.max(0, MAX_BOOTH_PER_DAY - used);
+  const owned = Array.isArray(ps.limitedItems) ? ps.limitedItems.filter(id => LIMITED_ITEM_IDS.includes(id)) : [];
+  const remaining = LIMITED_ITEM_IDS.filter(id => !owned.includes(id));
+  return { used, max: MAX_BOOTH_PER_DAY, left, price: LUCKY_BOOTH_PRICE, owned, remaining };
+}
+
+export function playLuckyBooth(session, shopPersonIdx = 0) {
+  if (!session || session.lotId !== 'paw_plaza') return { ok: false, reason: 'สอยดาวได้เฉพาะที่ลานตลาดนัดอุ้งเท้านะ' };
+  const cs = session.sim.s;
+  const hs = session.homeSim.s;
+  const copy = communityCopy(session.homeSim.data).plaza?.lucky || {};
+  const st = plazaLuckyStatus(session);
+  if (st.left <= 0) return { ok: false, reason: copy.capReached || 'วันนี้สอยดาวครบ 2 ครั้งแล้ว พรุ่งนี้ค่อยมาลุ้นใหม่นะ' };
+  if (cs.money < st.price) return { ok: false, reason: copy.noMoney || `เงินไม่พอ (ค่าสอยดาว ${st.price}\u00A0บ.)` };
+
+  const day = hs.day || 1;
+  const nextCount = st.used + 1;
+  cs.money -= st.price;
+
+  const actor = cs.people?.[shopPersonIdx] || cs.people?.[0];
+  if (actor) {
+    actor.needs.fun = clamp((actor.needs.fun ?? 50) + 12);
+  }
+
+  // Deterministic isolated PRNG using petSeed + day + count (never touches homeSim.s.seed)
+  const petSeed = hs.petSeed ?? 7;
+  let reward;
+  if (st.remaining.length > 0) {
+    const pickIdx = Math.floor(commHash(petSeed, day, 710 + nextCount * 31) * st.remaining.length);
+    const itemId = st.remaining[pickIdx];
+    const itemName = session.homeSim.data?.catalog?.items?.[itemId]?.name || itemId;
+    const nextOwned = [...st.owned, itemId];
+    cs.petShow = sanitizePetShow({
+      ...cs.petShow,
+      boothDay: day,
+      boothCount: nextCount,
+      limitedItems: nextOwned,
+    });
+    reward = {
+      kind: 'limited',
+      itemId,
+      itemName,
+      collected: nextOwned.length,
+      total: LIMITED_ITEM_IDS.length,
+      msg: (copy.wonLimited || `เย้! สอยดาวได้ของลิมิเต็ด "{itemName}" ปลดล็อกในโหมดแต่งบ้านแล้ว!`).replace(/\{itemName\}/g, itemName),
+    };
+  } else {
+    const curTreats = cs.petShow?.premiumTreats || 0;
+    const nextTreats = Math.min(MAX_PREMIUM_TREATS, curTreats + 2);
+    cs.petShow = sanitizePetShow({
+      ...cs.petShow,
+      boothDay: day,
+      boothCount: nextCount,
+      premiumTreats: nextTreats,
+    });
+    reward = {
+      kind: 'cookie',
+      qty: 2,
+      totalTreats: nextTreats,
+      collected: LIMITED_ITEM_IDS.length,
+      total: LIMITED_ITEM_IDS.length,
+      msg: copy.wonCookie || 'เก็บของลิมิเต็ดครบทั้ง 4 ชิ้นแล้ว! รับคุกกี้อุ้งเท้า +2 ชิ้นแทน',
+    };
+  }
+
+  syncCommunityToHome(session);
+  return {
+    ok: true,
+    reward,
+    used: nextCount,
+    left: Math.max(0, MAX_BOOTH_PER_DAY - nextCount),
+    msg: reward.msg,
+  };
+}
+
+export function stagePlazaPhoto(session) {
+  if (!session || session.lotId !== 'paw_plaza') return { ok: false, reason: 'ถ่ายรูปซุ้มป้ายได้เฉพาะที่ลานตลาดนัดอุ้งเท้านะ' };
+  const cs = session.sim.s;
+  const hs = session.homeSim.s;
+  const people = cs.people || [];
+  const pets = (cs.pets || []).filter(p => !p.kennel && !p.parkPet && !p.plazaPet);
+
+  // Arrange family members and pets neatly in front of market_photo_arch (x: 6..7, y: 2)
+  const pSpots = [
+    { x: 6, y: 3 }, { x: 7, y: 3 }, { x: 5, y: 3 }, { x: 8, y: 3 },
+  ];
+  people.forEach((p, idx) => {
+    const sp = pSpots[idx % pSpots.length];
+    p.x = sp.x; p.y = sp.y; p.dir = 1; p.cur = null; p.queue = [];
+  });
+  const petSpots = [{ x: 6.3, y: 3.6 }, { x: 7.4, y: 3.6 }];
+  pets.forEach((pet, idx) => {
+    const sp = petSpots[idx % petSpots.length];
+    pet.x = sp.x; pet.y = sp.y; pet.dir = 1; pet.cur = null;
+    pet.happyMin = Math.max(pet.happyMin || 0, 45);
+  });
+
+  const caps = communityCopy(session.homeSim.data).plaza?.photo?.captions || [
+    'เช็กอินวันหยุดที่ลานตลาดนัดอุ้งเท้า!',
+    'พาสี่ขาตัวโปรดมาเดินเที่ยวเมืองอุ้งเท้า',
+    'ความทรงจำอบอุ่นหน้าป้ายเมืองอุ้งเท้า',
+  ];
+  const idx = Math.floor(commHash(hs.petSeed ?? 7, hs.day || 1, 910 + Math.floor(cs._communityClock || 0)) * caps.length);
+  return {
+    ok: true,
+    caption: caps[idx] || caps[0],
+    lotName: 'ลานตลาดนัดอุ้งเท้า',
+  };
+}
+
+export function chatPlazaNeighbor(session, guestId, shopPersonIdx = 0, opts = {}) {
+  if (!session || session.lotId !== 'paw_plaza') return { ok: false, reason: 'ไม่ได้อยู่ที่ลานตลาดนัดอุ้งเท้า' };
+  if (opts.paused) return { ok: false, reason: 'กดเดินเวลาก่อนคุยกับเพื่อนบ้านนะ' };
+  const cs = session.sim.s;
+  const g = (cs.guests || []).find(x => x.id === guestId && x.plazaNeighbor);
+  if (!g) return { ok: false, reason: 'ไม่พบเพื่อนบ้านคนนี้ในลาน' };
+  const now = cs._communityClock || 0;
+  const last = g._lastChatClock ?? -9999;
+  if (now - last < 15) return { ok: false, reason: `เพิ่งคุยกับ${g.name} ไปเมื่อสักครู่` };
+  g._lastChatClock = now;
+
+  const actor = cs.people?.[shopPersonIdx] || cs.people?.[0];
+  if (actor) {
+    actor.needs.social = clamp((actor.needs.social ?? 50) + 14);
+    actor.needs.fun = clamp((actor.needs.fun ?? 50) + 8);
+  }
+  const greetMap = communityCopy(session.homeSim.data).plaza?.npcGreetings || {};
+  const bucket = g.plazaState === 'picnic' ? 'food' : (g.plazaState || 'browse');
+  const pool = greetMap[bucket]?.length ? greetMap[bucket] : (greetMap.browse || DEFAULT_PARK_GREETINGS);
+  const line = pool[Math.floor(commHash(cs.petSeed || 7, cs.day || 1, Math.floor(now) + g.name.length * 13) * pool.length)] || pool[0];
+  syncCommunityToHome(session);
+  return { ok: true, guest: g, line, msg: `คุยกับ ${g.name} ในลานตลาดนัดอย่างสนุกสนาน (+สังคม)` };
 }

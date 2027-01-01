@@ -151,6 +151,14 @@
     "park_vending": { "name": "ตู้กดน้ำสวนอุ้งเท้า", "group": "appliances", "hidden": true, "price": 0, "w": 1, "d": 1, "h": 1.45, "slots": 1, "place": "out", "actions": ["park_drink"] },
     "park_water_bowl": { "name": "ชามน้ำสาธารณะสี่ขา", "group": "pets", "hidden": true, "price": 0, "w": 1, "d": 1, "h": 0.35, "slots": 0, "place": "out", "parkWater": true, "petAuto": true, "petMult": 1.2, "actions": [] },
     "park_flower_bed": { "name": "แปลงดอกไม้สวนอุ้งเท้า", "group": "deco", "hidden": true, "price": 0, "w": 2, "d": 1, "h": 0.42, "slots": 1, "place": "out", "decor": 14, "actions": ["admire"] },
-    "park_contest_stage": { "name": "เวทีประกวดวันอาทิตย์", "group": "pets", "hidden": true, "price": 0, "w": 3, "d": 2, "h": 1.65, "slots": 2, "place": "out", "contestStage": true, "decor": 30, "actions": ["park_contest_enter"] }
+    "park_contest_stage": { "name": "เวทีประกวดวันอาทิตย์", "group": "pets", "hidden": true, "price": 0, "w": 3, "d": 2, "h": 1.65, "slots": 2, "place": "out", "contestStage": true, "decor": 30, "actions": ["park_contest_enter"] },
+    "market_busk_mat": { "name": "เสื่อเปิดหมวกโชว์ทริก", "group": "pets", "hidden": true, "price": 0, "w": 2, "d": 1, "h": 0.42, "slots": 1, "place": "out", "walkable": true, "plazaRole": "busk", "actions": [] },
+    "market_food_stall": { "name": "ซุ้มคาเฟ่ & ขนมสี่ขา", "group": "appliances", "hidden": true, "price": 0, "w": 2, "d": 1, "h": 1.54, "slots": 1, "place": "out", "plazaRole": "food", "actions": [] },
+    "market_lucky_booth": { "name": "ซุ้มสอยดาวอุ้งเท้า", "group": "deco", "hidden": true, "price": 0, "w": 2, "d": 1, "h": 1.60, "slots": 1, "place": "out", "plazaRole": "lucky", "actions": [] },
+    "market_photo_arch": { "name": "ซุ้มถ่ายรูปเมืองอุ้งเท้า", "group": "deco", "hidden": true, "price": 0, "w": 2, "d": 1, "h": 1.78, "slots": 1, "place": "out", "walkable": true, "plazaRole": "photo", "actions": [] },
+    "paw_rug": { "name": "พรมอุ้งเท้า", "group": "rewards", "limitedId": "paw_rug", "bonus": "ของแต่งบ้านลิมิเต็ดจากซุ้มสอยดาวอุ้งเท้า", "price": 0, "w": 2, "d": 2, "h": 0.04, "slots": 0, "place": "in", "walkable": true, "decor": 18, "depreciate": false, "actions": [] },
+    "paw_statue": { "name": "รูปปั้นหมาแมวกระดาษ", "group": "rewards", "limitedId": "paw_statue", "bonus": "ของแต่งบ้านลิมิเต็ดจากซุ้มสอยดาวอุ้งเท้า", "price": 0, "w": 1, "d": 1, "h": 0.88, "slots": 1, "place": "any", "decor": 20, "depreciate": false, "actions": ["admire"] },
+    "paw_lamp": { "name": "โคมไฟอุ้งเท้า", "group": "rewards", "limitedId": "paw_lamp", "bonus": "ของแต่งบ้านลิมิเต็ดจากซุ้มสอยดาวอุ้งเท้า", "price": 0, "w": 1, "d": 1, "h": 1.18, "slots": 0, "place": "in", "light": true, "decor": 18, "depreciate": false, "actions": [] },
+    "paw_cushion": { "name": "เบาะนั่งอุ้งเท้า", "group": "rewards", "limitedId": "paw_cushion", "bonus": "ของแต่งบ้านลิมิเต็ดจากซุ้มสอยดาวอุ้งเท้า", "price": 0, "w": 1, "d": 1, "h": 0.34, "slots": 1, "place": "in", "decor": 16, "depreciate": false, "actions": ["relax"] }
   }
 }

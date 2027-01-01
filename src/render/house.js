@@ -75,14 +75,14 @@ export function islandFrame(home) { const e = 40, x = -home.rows * 32 - e, y = -
 
 // Static lot base: thin grounded paper-cut mat & street curb, grass, wildflowers, front sidewalk & fixed mailbox/trash can. Re-baked only when lot theme changes!
 export function bakeLotBase(V, home, theme = 'suburb') { // V: the corner the camera looks from (core/iso/plot.js)
-  const f = islandFrame(V), { cols: C, rows: R, gate } = home, W = V.cols, D = V.rows, P = V.iso, isFountain = theme === 'fountain';
+  const f = islandFrame(V), { cols: C, rows: R, gate } = home, W = V.cols, D = V.rows, P = V.iso, isFountain = theme === 'fountain', isPaw = theme === 'paw_town';
   const STEP = -.09;
   return bakeCanvas(f.w, f.h, g => {
     g.translate(-f.x, -f.y);
     // Thin 300gsm cardstock edge on the two camera-facing lot sides (replaces the old floating dirt cliff)
-    const rimCol = isFountain ? '#5d8177' : '#6b875d';
-    const curbCol = isFountain ? '#ccc2ae' : '#c6b496';
-    const curbShade = isFountain ? '#b4aa97' : '#b29f81';
+    const rimCol = isFountain ? '#5d8177' : isPaw ? '#7c8f58' : '#6b875d';
+    const curbCol = isFountain ? '#ccc2ae' : isPaw ? '#d49b7c' : '#c6b496';
+    const curbShade = isFountain ? '#b4aa97' : isPaw ? '#bc8467' : '#b29f81';
     cut(g, cutPoly([iso(0, D, 0), iso(W, D, 0), iso(W, D, STEP), iso(0, D, STEP)], 11, .4, 14), rimCol, { depth: 1.5, rim: .5 });
     cut(g, cutPoly([iso(W, 0, 0), iso(W, D, 0), iso(W, D, STEP), iso(W, 0, STEP)], 12, .4, 14), mix(rimCol, '#2a2142', .18), { depth: 1.5, rim: .4 });
     // Road-facing stone curb riser whenever the front sidewalk faces the camera (q = 0 or 3)
@@ -94,22 +94,48 @@ export function bakeLotBase(V, home, theme = 'suburb') { // V: the corner the ca
     const sideX = (V.q === 0 || V.q === 1) ? C : 0;
     cut(g, cutPoly([P(sideX, R - 1, 0), P(sideX, R, 0), P(sideX, R, STEP), P(sideX, R - 1, STEP)], 15, .25, 10), curbShade, { depth: 1, rim: .4 });
     // Playable lot grass surface with crisp paper-cut rim
-    cut(g, cutPoly([P(0, 0), P(C, 0), P(C, R), P(0, R)], 21, 1.1, 11), isFountain ? '#78a88b' : '#7fa678', { depth: 1.6, rim: .85, seed: 5 });
+    cut(g, cutPoly([P(0, 0), P(C, 0), P(C, R), P(0, R)], 21, 1.1, 11), isFountain ? '#78a88b' : isPaw ? '#8fb272' : '#7fa678', { depth: 1.6, rim: .85, seed: 5 });
     // Non-buildable front sidewalk strip (row R - 1) flush with the front street
-    facePaper(g, [P(0, R - 1), P(C, R - 1), P(C, R), P(0, R)], isFountain ? '#e4dac7' : '#ddd0b6', 41, { rim: .7 });
+    facePaper(g, [P(0, R - 1), P(C, R - 1), P(C, R), P(0, R)], isFountain ? '#e4dac7' : isPaw ? '#e5b89a' : '#ddd0b6', 41, { rim: .7 });
     onPlane(g, P(0, R - 1), P(C, R - 1), P(0, R), C, 1, (q, A, B) => {
-      for (let i = 1; i < C; i++) line(q, `M${i * (A / C)} 0V${B}`, '#9f8b6c', 1.1, .5);
+      const joint = isPaw ? '#a86f53' : '#9f8b6c';
+      for (let i = 1; i < C; i++) line(q, `M${i * (A / C)} 0V${B}`, joint, 1.1, .5);
+      if (isPaw) {
+        line(q, `M0 ${B * .5}H${A}`, joint, .95, .36);
+        for (let i = 0; i < C; i++) line(q, `M${(i + .5) * (A / C)} ${B * .5}V${B}`, joint, .95, .34);
+      }
       line(q, `M0 1.5H${A}`, '#fff8ee', 1.5, .75);
       // Crisp curbstone highlight strip along the road edge
-      line(q, `M0 ${B - 4}H${A}`, '#b6a384', 1.1, .55);
+      line(q, `M0 ${B - 4}H${A}`, isPaw ? '#be8668' : '#b6a384', 1.1, .55);
       line(q, `M0 ${B - 1.5}H${A}`, '#fff8ee', 1.6, .85);
     });
     const r = rng(8);
     for (let i = 0; i < 200; i++) {
       const x = r() * C, y = r() * (R - 1.05);
       const [a, b] = P(x, y);
-      line(g, `M${a - 2} ${b - 3}L${a} ${b}L${a + 2.5} ${b - 4}`, r() > .5 ? '#a8c794' : '#4f7f60', 1.2, .75);
-      if (i % 10 === 0) dot(g, a + 4, b, 1.5, (isFountain ? ['#b8e8f0', '#fff3d1', '#f4c7d0'] : ['#f6d98a', '#f3b7a2', '#fff3d1'])[i % 3]);
+      line(g, `M${a - 2} ${b - 3}L${a} ${b}L${a + 2.5} ${b - 4}`, r() > .5 ? (isPaw ? '#b8d18e' : '#a8c794') : (isPaw ? '#678c52' : '#4f7f60'), 1.2, .75);
+      if (i % 10 === 0) dot(g, a + 4, b, 1.5, (isFountain ? ['#b8e8f0', '#fff3d1', '#f4c7d0'] : isPaw ? ['#f6d47a', '#f2a988', '#fff5dc'] : ['#f6d98a', '#f3b7a2', '#fff3d1'])[i % 3]);
+    }
+    if (isPaw) {
+      // Warm cream paper picket fence trim along non-buildable front lawn edge (leaving gate open)
+      const fy = R - 1.04;
+      for (const [s0, s1] of [[.25, Math.max(.25, gate.x - .2)], [Math.min(C - .25, gate.x + 1.2), C - .25]]) {
+        if (s1 - s0 < .6) continue;
+        line(g, `M${P(s0, fy, .30)}L${P(s1, fy, .30)}`, '#fff7e6', 2.4, .94);
+        line(g, `M${P(s0, fy, .13)}L${P(s1, fy, .13)}`, '#e2cfa8', 1.6, .82);
+        for (let fx = s0; fx <= s1 + .01; fx += .55) {
+          line(g, `M${P(fx, fy, 0)}L${P(fx, fy, .38)}`, '#fff8ee', 2.3, .95);
+        }
+      }
+      // Warm wooden paw-signpost & terracotta planter on the front sidewalk corner
+      const [px, py] = P(1.25, R - .52);
+      cut(g, oval(px, py + 1.5, 9, 4.5), '#c99374', { depth: 1.2, rim: .7 });
+      line(g, `M${px} ${py}v-15`, '#8c5e3c', 3.2);
+      cut(g, oval(px, py - 16, 7.5, 6.2), '#f6e2be', { depth: 1.4, rim: .85 });
+      dot(g, px, py - 15.2, 2.2, '#b86c4d');
+      dot(g, px - 2.6, py - 18, 1.15, '#b86c4d');
+      dot(g, px, py - 18.9, 1.15, '#b86c4d');
+      dot(g, px + 2.6, py - 18, 1.15, '#b86c4d');
     }
     if (isFountain) {
       // Paper-cut ornamental fountain on the front sidewalk corner (non-buildable strip)

@@ -1008,6 +1008,43 @@
         { "kind": "tone", "wave": "sine", "freq": 1567.98, "dur": 0.09, "delay": 0.095, "gain": 0.38 },
         { "kind": "tone", "wave": "sine", "freq": 2093, "dur": 0.14, "delay": 0.145, "gain": 0.4 }
       ]
+    },
+    "plaza_chime": {
+      "channel": "foley",
+      "gain": 0.25,
+      "cooldown": 500,
+      "jitter": 0.06,
+      "layers": [
+        { "kind": "noise", "color": "pink", "filter": "bandpass", "freq": 1100, "freqEnd": 1800, "q": 1.1, "dur": 0.24, "attack": 0.06, "gain": 0.42 },
+        { "kind": "tone", "wave": "triangle", "freq": 659.25, "dur": 0.16, "gain": 0.44 },
+        { "kind": "tone", "wave": "sine", "freq": 880, "dur": 0.18, "delay": 0.09, "gain": 0.46 },
+        { "kind": "tone", "wave": "sine", "freq": 1318.51, "dur": 0.24, "delay": 0.18, "gain": 0.42 }
+      ]
+    },
+    "busk_coin_cheer": {
+      "channel": "sfx",
+      "gain": 0.28,
+      "cooldown": 320,
+      "jitter": 0.05,
+      "layers": [
+        { "kind": "tone", "wave": "sine", "freq": 1567.98, "dur": 0.12, "gain": 0.46 },
+        { "kind": "tone", "wave": "sine", "freq": 2093, "dur": 0.16, "delay": 0.07, "gain": 0.5 },
+        { "kind": "tone", "wave": "triangle", "freq": 2637.02, "dur": 0.18, "delay": 0.14, "gain": 0.4 },
+        { "kind": "noise", "color": "white", "filter": "bandpass", "freq": 1900, "q": 1.4, "dur": 0.14, "delay": 0.1, "attack": 0.02, "gain": 0.3 }
+      ]
+    },
+    "lucky_star_reveal": {
+      "channel": "sfx",
+      "gain": 0.28,
+      "cooldown": 380,
+      "jitter": 0.04,
+      "layers": [
+        { "kind": "noise", "color": "pink", "filter": "bandpass", "freq": 1200, "freqEnd": 2400, "q": 1.6, "dur": 0.12, "gain": 0.36 },
+        { "kind": "tone", "wave": "triangle", "freq": 587.33, "dur": 0.11, "delay": 0.04, "gain": 0.42 },
+        { "kind": "tone", "wave": "triangle", "freq": 880, "dur": 0.12, "delay": 0.12, "gain": 0.46 },
+        { "kind": "tone", "wave": "sine", "freq": 1174.66, "dur": 0.16, "delay": 0.20, "gain": 0.48 },
+        { "kind": "tone", "wave": "sine", "freq": 1760, "dur": 0.26, "delay": 0.28, "gain": 0.46 }
+      ]
     }
   }
 }
