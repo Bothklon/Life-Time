@@ -1,0 +1,324 @@
+{
+  "maxPets": 2,
+  "lifespan": {
+    "min": 24,
+    "max": 28,
+    "noticeDays": 3,
+    "babyMax": 2,
+    "seniorAt": 20
+  },
+  "balance": {
+    "decisionMin": 2.5,
+    "walk": 0.085,
+    "seniorWalkMul": 0.68,
+    "babyWalkMul": 0.9,
+    "decayPerHour": {
+      "hunger": 1.1,
+      "fun": 1.2,
+      "hygiene": 0.75,
+      "bond": 0.65
+    },
+    "lowThreshold": 30,
+    "selfCareAt": 22,
+    "selfCareGain": 26
+  },
+  "species": {
+    "dog": { "id": "dog", "name": "สุนัข", "baby": "ลูกสุนัข", "adult": "โตเต็มวัย", "senior": "สูงวัย" },
+    "cat": { "id": "cat", "name": "แมว", "baby": "ลูกแมว", "adult": "โตเต็มวัย", "senior": "สูงวัย" }
+  },
+  "breeds": [
+    {
+      "id": "thai_ridgeback",
+      "species": "dog",
+      "name": "ไทยหลังอาน",
+      "pattern": "ridge",
+      "tones": ["#d59c72", "#c5825d", "#e0b688", "#9d8d84", "#706b76", "#e8d2ae", "#b47c62", "#838d9c"]
+    },
+    {
+      "id": "corgi",
+      "species": "dog",
+      "name": "คอร์กี้",
+      "pattern": "bicolor",
+      "tones": ["#e0a368", "#e8bd84", "#cf8a5e", "#bc8d70", "#8d7d76", "#e6c99e", "#c6845b", "#998c82"]
+    },
+    {
+      "id": "golden",
+      "species": "dog",
+      "name": "โกลเด้น",
+      "pattern": "solid",
+      "tones": ["#ebd094", "#e2ba78", "#f1dfaf", "#d6a468", "#f5e8cb", "#dcb888", "#ca9964", "#edd6a2"]
+    },
+    {
+      "id": "poodle",
+      "species": "dog",
+      "name": "พุดเดิ้ล",
+      "pattern": "curly",
+      "tones": ["#f4ebdc", "#e6c6a6", "#d29a76", "#a68a7a", "#74707c", "#ecd2b6", "#c6b6bc", "#9894a0"]
+    },
+    {
+      "id": "orange_tabby",
+      "species": "cat",
+      "name": "ส้มลายสลิด",
+      "pattern": "tabby",
+      "tones": ["#e8ac70", "#de9862", "#f0c28c", "#d48c60", "#f3d1a2", "#e2a67a", "#cd8e6a", "#eab67e"]
+    },
+    {
+      "id": "siamese",
+      "species": "cat",
+      "name": "วิเชียรมาศ",
+      "pattern": "colorpoint",
+      "tones": ["#f2eadb", "#ebe0cc", "#f7f1e6", "#e6dac6", "#ede5da", "#e0d4c0", "#f0e9df", "#e8ded0"],
+      "pointTones": ["#6b5952", "#5d5256", "#7a665c", "#726876", "#58505c", "#846f62", "#646878", "#77645a"]
+    },
+    {
+      "id": "calico",
+      "species": "cat",
+      "name": "สามสี",
+      "pattern": "calico",
+      "tones": ["#f8f1e6", "#f5ebdc", "#fbf6ec", "#f0e5d4", "#f6efe4", "#f2e9dc", "#f9f3ea", "#ede5d8"],
+      "patchA": ["#e59e64", "#dc8e5a", "#ecb076", "#d58a5e", "#e9a86e", "#df9a68", "#efbc82", "#d89262"],
+      "patchB": ["#5c5766", "#6a6064", "#525566", "#766966", "#625f70", "#58525a", "#6a6676", "#545766"]
+    },
+    {
+      "id": "scottish_fold",
+      "species": "cat",
+      "name": "หูพับ",
+      "pattern": "solid",
+      "tones": ["#b6bcc8", "#d4d8e0", "#e2cdb6", "#eee2d0", "#9aa0ae", "#cfb8a4", "#f3eee6", "#aba29c"]
+    }
+  ],
+  "coats": [
+    { "id": 0, "name": "น้ำผึ้งอุ่น" },
+    { "id": 1, "name": "คาราเมล" },
+    { "id": 2, "name": "ครีมวานิลลา" },
+    { "id": 3, "name": "โกโก้" },
+    { "id": 4, "name": "เทาหมอก" },
+    { "id": 5, "name": "ชานม" },
+    { "id": 6, "name": "อบเชย" },
+    { "id": 7, "name": "ถ่านอ่อน" }
+  ],
+  "collars": [
+    { "id": 0, "name": "แดงทับทิม", "color": "#c84b3e" },
+    { "id": 1, "name": "เขียวมะกอก", "color": "#4f825b" },
+    { "id": 2, "name": "น้ำเงินคราม", "color": "#385682" },
+    { "id": 3, "name": "เหลืองมัสตาร์ด", "color": "#d89f38" },
+    { "id": 4, "name": "ชมพูกลีบบัว", "color": "#d27488" },
+    { "id": 5, "name": "ม่วงลาเวนเดอร์", "color": "#7b6599" }
+  ],
+  "needs": [
+    { "id": "hunger", "name": "อิ่มท้อง", "icon": "petFood", "color": "#d88a3b" },
+    { "id": "fun", "name": "สนุก", "icon": "petBall", "color": "#589275" },
+    { "id": "hygiene", "name": "สะอาด", "icon": "petBath", "color": "#5289b0" },
+    { "id": "bond", "name": "ผูกพัน", "icon": "petHeart", "color": "#c95b6c" }
+  ],
+  "traits": [
+    { "id": "affectionate", "name": "ขี้อ้อน", "note": "ชอบคลอเคลียและอยู่ใกล้คนในบ้าน" },
+    { "id": "playful", "name": "ซุกซน", "note": "วิ่งเล่นเก่ง อารมณ์ดีง่าย" },
+    { "id": "smart", "name": "ฉลาด", "note": "จำไว เรียนทริกเก่งและได้คะแนนประกวดเพิ่ม" }
+  ],
+  "tricks": [
+    { "id": "sit", "dog": "นั่ง / ขอมือ", "cat": "นั่ง / ขอมือ", "maxLevel": 5, "hint": "ท่าพื้นฐานสุดน่ารัก" },
+    { "id": "spin", "dog": "หมุนตัว", "cat": "หมุนตัว", "maxLevel": 5, "hint": "หมุนโชว์หนึ่งรอบเต็ม" },
+    { "id": "instinct", "dog": "เฝ้าบ้าน", "cat": "จับหนู", "maxLevel": 5, "hint": "ท่าประจำสายพันธุ์" },
+    { "id": "bond", "dog": "นอนหงายขอเกาพุง", "cat": "นอนหงายขอเกาพุง", "maxLevel": 5, "bondReq": 60, "hint": "ท่าคู่เจ้าของ (ผูกพัน 60+)" }
+  ],
+  "names": [
+    "ข้าวต้ม",
+    "ถุงทอง",
+    "มะลิ",
+    "โกโก้",
+    "ชาไทย",
+    "ปังปอนด์",
+    "น้ำตาล",
+    "กาแฟ",
+    "ไข่มุก",
+    "ส้มจี๊ด",
+    "หมูกรอบ",
+    "เฉาก๊วย"
+  ],
+  "copy": {
+    "tabs": {
+      "status": "สถานะ",
+      "tricks": "ทริก & รางวัล"
+    },
+    "adoptTitle": "รับเลี้ยงสัตว์เลี้ยง",
+    "adoptBtn": "รับเลี้ยงสัตว์",
+    "adoptConfirm": "รับเลี้ยงเลย",
+    "adoptFull": "บ้านนี้มีสัตว์เลี้ยงครบ 2 ตัวแล้ว",
+    "collarBtn": "แต่งปลอกคอ",
+    "collarSave": "ใส่ปลอกคอนี้",
+    "rehomeBtn": "ยกให้เพื่อนบ้านเลี้ยงต่อ",
+    "rehomeConfirm": {
+      "title": "ยกน้องให้เพื่อนบ้านเลี้ยงต่อ?",
+      "body": "{petName} จะย้ายไปอยู่บ้าน{neighbor} และจะไม่กลับมาอีก",
+      "confirm": "ยกให้เลย",
+      "cancel": "ยังก่อน",
+      "confirmStyle": "danger",
+      "juice": { "anim": "popup_open", "sfx": "paper_rustle" }
+    },
+    "tricksPhaseNote": "ฝึกทริกได้จากเมนูแตะตัวน้อง และส่งประกวดทุกวันอาทิตย์ 10:00–16:00",
+    "emptyTrophies": "ยังไม่มีถ้วยรางวัล ลองส่งน้องประกวดวันอาทิตย์ดูนะ",
+    "labels": {
+      "adoptPriceFree": "ฟรี",
+      "adoptPhase2Note": "ศูนย์รับเลี้ยงสี่ขา 300\u00A0บ.",
+      "nameLabel": "ชื่อน้อง",
+      "namePlaceholder": "ตั้งชื่อเล่น...",
+      "randomNameBtn": "สุ่มชื่อ",
+      "speciesLabel": "ชนิด",
+      "breedLabel": "พันธุ์",
+      "coatLabel": "โทนสีขน",
+      "collarLabel": "ปลอกคอ",
+      "sectionNeeds": "ค่าพลัง",
+      "sectionTraits": "นิสัย",
+      "sectionBonds": "ความผูกพันในบ้าน",
+      "sectionTricks": "ทริก 4 ท่า",
+      "sectionTrophies": "ถ้วยรางวัล",
+      "bondEmpty": "ยังไม่มีสมาชิกในบ้าน",
+      "ageDays": "อายุ {days} วัน",
+      "trickLevel": "Lv.{level}/5",
+      "trickBondReq": "ปลดล็อกเมื่อผูกพัน {bondReq}+"
+    },
+    "toasts": {
+      "adopted": {
+        "text": "{petName} ย้ายเข้าบ้านแล้ว!",
+        "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "bell_ding" }
+      },
+      "collarChanged": {
+        "text": "เปลี่ยนปลอกคอให้ {petName} เรียบร้อย",
+        "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "paper_flip" }
+      },
+      "rehomed": {
+        "text": "{petName} ย้ายไปอยู่บ้าน{neighbor} แล้วนะ",
+        "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "paper_rustle" }
+      },
+      "adoptFull": {
+        "text": "บ้านนี้มีสัตว์เลี้ยงครบ 2 ตัวแล้ว",
+        "juice": { "anim": "shake", "fx": "alert_pop", "sfx": "ui_tap" }
+      }
+    },
+    "tips": {
+      "petDock": {
+        "text": "แตะรูปน้องมุมซ้ายล่าง เพื่อแพนกล้องไปหาและเช็กสถานะ",
+        "juice": { "anim": "popup_open", "sfx": "paper_flip" }
+      },
+      "petSelfCare": {
+        "text": "น้องเดินเล่นและดูแลตัวเองได้ ฟองเหนือหัวคือสิ่งที่น้องเริ่มอยากได้",
+        "juice": { "anim": "popup_open", "sfx": "ui_tap" }
+      }
+    },
+    "farewellNotice": [
+      {
+        "daysLeft": 3,
+        "title": "อยู่กับ {petName} ให้เต็มที่นะ",
+        "tag": "อีก 3 วัน",
+        "text": "{petName} นอนนานขึ้นกว่าเดิม อยู่ใกล้ๆ น้องบ่อยหน่อยนะ",
+        "juice": { "anim": "popup_open", "sfx": "paper_rustle" }
+      },
+      {
+        "daysLeft": 1,
+        "title": "วันสงบของ {petName}",
+        "tag": "อีก 1 วัน",
+        "text": "วันนี้{petName} อยากให้มีคนนั่งเป็นเพื่อนทั้งวัน",
+        "juice": { "anim": "popup_open", "sfx": "paper_rustle" }
+      },
+      {
+        "daysLeft": 0,
+        "title": "ลาก่อน {petName}",
+        "tag": "อยู่ในความทรงจำ",
+        "text": "{petName} จากไปอย่างสงบ ท่ามกลางคนที่รัก",
+        "juice": { "anim": "sway", "fx": "dust_mote", "sfx": "paper_flip" }
+      }
+    ],
+    "farewellMemory": {
+      "id": "pet_farewell",
+      "title": "รอยเท้าเล็กๆ ในบ้าน",
+      "hint": "ส่งน้องสัตว์เลี้ยงกลับดาวอย่างสงบ",
+      "text": "ขอบคุณ {petName} ที่อยู่เป็นเพื่อนบ้านนี้มาตลอดนะ"
+    },
+    "stray": {
+      "banner": "🐾 น้องจร {petName} หน้าบ้าน · ♥{bond}/60",
+      "greetBtn": "ทักทาย",
+      "treatBtn": "ขนม 15\u00A0บ.",
+      "adoptBtn": "รับเข้าบ้าน (ฟรี)"
+    },
+    "cooldown": {
+      "paused": "กดเล่นต่อก่อนนะ ตอนหยุดเวลาน้องยังไม่ขยับ",
+      "petWait": "{petName} เพิ่งเล่นไปเมื่อกี้ รออีกแป๊บค่อยมาอ้อนใหม่นะ",
+      "strayWait": "น้องจรเพิ่งทักไปเมื่อกี้ ลองให้ขนมหรือรอสักครู่ค่อยทักใหม่"
+    },
+    "petShow": {
+      "bannerTitle": "ประกวดสัตว์เลี้ยงวันอาทิตย์",
+      "bannerSub": "10:00–16:00 · ค่าสมัคร 100\u00A0บ.",
+      "bannerBtn": "ส่งประกวด",
+      "modalTitle": "งานประกวดสัตว์เลี้ยงวันอาทิตย์",
+      "feeLabel": "ค่าสมัคร 100\u00A0บ.",
+      "needTrick": "ต้องมีทริกอย่างน้อย 1 ท่า (Lv.1+) ถึงส่งประกวดได้",
+      "alreadyEntered": "สัปดาห์นี้ส่งประกวดไปแล้ว รอวันอาทิตย์หน้านะ",
+      "noMoney": "เงินไม่พอ (ค่าสมัคร 100\u00A0บ.)",
+      "enterBtn": "ส่ง {petName} ประกวด (100\u00A0บ.)",
+      "breakdown": {
+        "tricks": "ทริก (40%)",
+        "hygiene": "ความสะอาด (25%)",
+        "bond": "ความผูกพัน (25%)",
+        "smart": "นิสัยฉลาด (10%)"
+      },
+      "winTitle": "{petName} คว้าชัย{tierName}!",
+      "winBody": "กรรมการปรบมือลั่นเวที รับเงินรางวัล {prize}\u00A0บ. และ{trophyName}",
+      "winChampBonus": "ปลดล็อกปลอกคอทองคำ และถ้วยแชมป์ประกวดในหมวดของรางวัลแล้ว!",
+      "winChampClosing": "ครองบัลลังก์แชมป์เมืองกระดาษแล้ว!",
+      "loseTitle": "{petName} ทำเต็มที่แล้ว!",
+      "loseBody": "ได้ {score} คะแนน (เกณฑ์ผ่าน {passScore}) ฝึกเพิ่มอีกนิดแล้วกลับมาแก้มือวันอาทิตย์หน้านะ",
+      "tipsByWeakest": {
+        "tricks": "แนะนำ: ฝึกทริกเพิ่มอีกนิด คะแนนจะพุ่งไวสุด",
+        "hygiene": "แนะนำ: อาบน้ำให้น้องตัวหอมก่อนขึ้นเวที",
+        "bond": "แนะนำ: ลูบหัวและเล่นกับน้องบ่อยๆ ให้สนิทกันมากขึ้น",
+        "smart": "แนะนำ: ดันคะแนนทริกกับความสะอาดเพิ่มเพื่อชดเชยได้"
+      },
+      "juice": {
+        "win": { "anim": "bounce", "fx": "cash_burst", "sfx": "pet.show_win" },
+        "lose": { "anim": "sway", "fx": "sparkle", "sfx": "pet.show_applause" }
+      }
+    }
+  },
+  "goldCollar": {
+    "id": 6,
+    "name": "ทองคำแชมป์",
+    "color": "#e2b245",
+    "unlockBy": "pet_show_champ"
+  },
+  "petShow": {
+    "entryFee": 100,
+    "startMin": 600,
+    "endMin": 960,
+    "tiers": [
+      {
+        "id": "rookie",
+        "name": "รุ่นมือใหม่",
+        "prizeCash": 300,
+        "trophyId": "bronze",
+        "trophyName": "ถ้วยทองแดง",
+        "passScore": 45,
+        "hint": "เหมาะกับน้องที่เพิ่งเริ่มฝึกทริก"
+      },
+      {
+        "id": "local",
+        "name": "รุ่นขวัญใจย่าน",
+        "prizeCash": 600,
+        "trophyId": "silver",
+        "trophyName": "ถ้วยเงิน",
+        "passScore": 65,
+        "hint": "น้องสะอาด ผูกพันดี และมีทริกติดตัว"
+      },
+      {
+        "id": "champ",
+        "name": "รุ่นแชมป์เมืองกระดาษ",
+        "prizeCash": 1200,
+        "trophyId": "gold",
+        "trophyName": "ถ้วยทอง",
+        "passScore": 82,
+        "unlocks": ["gold_collar", "pet_trophy"],
+        "hint": "ชิงถ้วยทอง + ปลอกคอทองคำ"
+      }
+    ]
+  }
+}

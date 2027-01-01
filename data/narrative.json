@@ -1867,6 +1867,116 @@
         { "id": "contest", "label": "ส่งเข้าประกวด", "hint": "ได้ +85 บ. และสนุก (แรงลด)", "effects": { "money": 85, "needs": { "energy": -8, "fun": 12 } }, "result": "ได้ที่หนึ่งจากผู้เข้าแข่งขันหนึ่งคน ถือว่าชนะขาด (+85 บ.)", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
         { "id": "soup", "label": "หั่นทำแกงแจกทั้งบ้าน", "hint": "ได้สกิลทำอาหาร + อิ่มท้อง + ของเหลือ +3 มื้อ", "effects": { "needs": { "hunger": 20 }, "skill": { "cook": 0.4 }, "leftovers": 3 }, "result": "แกงผักเต็มหม้อ เจ้าของสถิติจากไปอย่างอร่อย", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "skill.up" } }
       ]
+    },
+    {
+      "id": "evt_pet_missing_sock",
+      "title": "ถุงเท้าข้างที่หายไป",
+      "trigger": { "phase": "pet" },
+      "body": "{petName} คาบถุงเท้าข้างโปรดของ {name} ไปซ่อนใต้โซฟา แล้วทำหน้าเหมือนไม่มีอะไรเกิดขึ้น",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "trade", "label": "ยอมแลกด้วยขนม", "hint": "จ่าย 15\u00A0บ. น้องอิ่มและผูกพันเพิ่ม", "effects": { "money": -15, "needs": { "fun": 10 }, "petNeeds": { "hunger": 15, "bond": 8 }, "petBond": 8 }, "result": "พอได้กลิ่นขนม ถุงเท้าก็กลับมาอย่างสันติ (-15\u00A0บ.)", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "pet.eat" } },
+        { "id": "chase", "label": "วิ่งไล่แย่งคืนเอง", "hint": "ได้สกิลร่างกาย + สนุก (แรงลด)", "effects": { "needs": { "fun": 14, "energy": -8 }, "skill": { "body": 0.3 }, "petNeeds": { "fun": 16 } }, "result": "วิ่งวนรอบโต๊ะสามรอบจนได้คืน เหนื่อยแต่ขำกันทั้งบ้าน", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "pet.play" } }
+      ]
+    },
+    {
+      "id": "evt_pet_neighbor_photo",
+      "title": "ดาวเด่นหน้าบ้าน",
+      "trigger": { "phase": "pet" },
+      "body": "เพื่อนบ้านหยุดถ่ายรูป {petName} บอกว่าน่ารักจนอยากเอาขึ้นปฏิทินประจำย่าน",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "pose", "label": "จัดท่าให้น้องเก๊กหล่อ", "hint": "ได้ +65\u00A0บ. และใจฟู + ผูกพัน", "effects": { "money": 65, "needs": { "social": 12 }, "petNeeds": { "bond": 6 }, "petBond": 6 }, "result": "ได้ค่าขนมนายแบบสี่ขามา +65\u00A0บ. เพื่อนบ้านชมไม่หยุด", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "shy", "label": "ยิ้มรับแล้วพาน้องเข้าบ้าน", "hint": "ใจฟู + สนุก + ผูกพันเพิ่ม", "effects": { "needs": { "social": 8, "fun": 8 }, "petNeeds": { "bond": 10 }, "petBond": 10 }, "result": "{petName} เดินเชิดเข้าบ้านเหมือนรู้ตัวว่าตัวเองดังแล้ว", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "pet.trick" } }
+      ]
+    },
+    {
+      "id": "evt_pet_rain_puddle",
+      "title": "แอ่งน้ำหน้าบ้าน",
+      "trigger": { "phase": "pet" },
+      "body": "{petName} เพิ่งวิ่งลุยแอ่งน้ำเล็กๆ หน้าบ้านกลับมา ตัวเปียกปอนแต่หางแกว่งไม่หยุด",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "bath", "label": "จับอาบน้ำเช็ดขนทันที", "hint": "น้องตัวสะอาดขึ้นมาก (แรงลด)", "effects": { "needs": { "energy": -8 }, "petNeeds": { "hygiene": 25, "bond": 6 }, "petBond": 6 }, "result": "เป่าขนจนฟูหอมเหมือนก้อนเมฆ รอดรอยเท้าเปียกไปหวุดหวิด", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "pet.bath" } },
+        { "id": "play", "label": "เอาผ้าเช็ดตัวไล่ห่อเล่น", "hint": "สนุก + ผูกพันเพิ่ม (ตัวคนเลอะนิดหน่อย)", "effects": { "needs": { "fun": 16, "clean": -6 }, "petNeeds": { "fun": 15, "bond": 12 }, "petBond": 12 }, "result": "เปียกกันทั้งคนทั้งน้อง แต่ได้เสียงหัวเราะเต็มห้อง", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "pet.play" } }
+      ]
+    },
+    {
+      "id": "evt_pet_paper_box",
+      "title": "กล่องพัสดุใบใหม่",
+      "trigger": { "phase": "pet" },
+      "body": "ของที่สั่งมาส่งถึงบ้านแล้ว แต่ {petName} สนใจกล่องกระดาษเปล่ามากกว่าของข้างใน",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "keep", "label": "ยกกล่องให้เป็นบ้านลับ", "hint": "สนุก + น้องอารมณ์ดีและผูกพันเพิ่ม", "effects": { "needs": { "fun": 10 }, "petNeeds": { "fun": 20, "bond": 8 }, "petBond": 8 }, "result": "{petName} มุดเข้าไปยึดพื้นที่ทันที ไม่ยอมออกจนกว่าจะถึงมื้อเย็น", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "pet.play" } },
+        { "id": "craft", "label": "ตัดแต่งเป็นของเล่นสุดเก๋", "hint": "ได้สกิลงานช่าง + น้องสนุกมาก (แรงลด)", "effects": { "needs": { "energy": -6 }, "skill": { "craft": 0.3 }, "petNeeds": { "fun": 25, "bond": 6 }, "petBond": 6 }, "result": "เจาะหน้าต่างเล็กๆ เพิ่มอีกสองบาน กลายเป็นปราสาทกล่องกระดาษ", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "skill.up" } }
+      ]
+    },
+    {
+      "id": "evt_pet_snack_eyes",
+      "title": "สายตาอ้อนขอขนม",
+      "trigger": { "phase": "pet" },
+      "body": "ตอน {name} กำลังจะกินของว่าง {petName} มานั่งจ้องตาแป๋วไม่กะพริบเลยสักวิ",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "buy", "label": "จัดขนมสูตรพิเศษให้น้อง", "hint": "จ่าย 25\u00A0บ. น้องอิ่มและผูกพันพุ่ง", "effects": { "money": -25, "petNeeds": { "hunger": 25, "bond": 12 }, "petBond": 12 }, "result": "เคี้ยวกรุบกรับอย่างไว แล้วเดินมาคลอเคลียไม่ห่าง (-25\u00A0บ.)", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "pet.eat" } },
+        { "id": "trick", "label": "ชวนซ้อมทริกแลกคำชม", "hint": "ได้สกิลเสน่ห์ + สนุก + ผูกพัน", "effects": { "needs": { "fun": 10 }, "skill": { "charisma": 0.3 }, "petNeeds": { "fun": 12, "bond": 8 }, "petBond": 8 }, "result": "โชว์ท่าเป๊ะทุกจังหวะจนต้องยอมลูบหัวชมชุดใหญ่", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "pet.trick" } }
+      ]
+    },
+    {
+      "id": "evt_pet_found_coin",
+      "title": "สมบัติใต้พุ่มไม้",
+      "trigger": { "phase": "pet" },
+      "body": "{petName} คุ้ยพุ่มไม้หน้าบ้านแล้วคาบถุงเหรียญเก่ามาวางตรงหน้า {name} อย่างภูมิใจ",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "keep", "label": "เก็บเป็นค่าขนมน้อง", "hint": "ได้ +75\u00A0บ. และสนุก + ผูกพัน", "effects": { "money": 75, "needs": { "fun": 8 }, "petNeeds": { "bond": 6 }, "petBond": 6 }, "result": "นับเหรียญได้ +75\u00A0บ. พอดีค่าขนมสี่ขาไปอีกหลายวัน", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } },
+        { "id": "ask", "label": "เดินถามเพื่อนบ้านหาเจ้าของ", "hint": "ได้สินน้ำใจ +35\u00A0บ. + ใจฟู + สกิลเสน่ห์", "effects": { "money": 35, "needs": { "social": 18 }, "skill": { "charisma": 0.3 }, "petBond": 6 }, "result": "เพื่อนบ้านดีใจมาก ฝากค่าขนมน้องกลับมาให้ +35\u00A0บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "money.in" } }
+      ]
+    },
+    {
+      "id": "evt_pet_midnight_zoom",
+      "title": "วิ่งซิ่งรอบบ้าน",
+      "trigger": { "phase": "pet" },
+      "body": "จู่ๆ {petName} ก็คึกขึ้นมา วิ่งวนรอบห้องนั่งเล่นเหมือนกำลังซ้อมแข่งมาราธอน",
+      "juice": { "anim": "popup_open", "fx": "alert_pop", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "join", "label": "หยิบของเล่นมาวิ่งด้วยเลย", "hint": "สนุกมากทั้งคนทั้งน้อง (แรงลด)", "effects": { "needs": { "fun": 16, "energy": -10 }, "petNeeds": { "fun": 22, "bond": 8 }, "petBond": 8 }, "result": "หมดแรงนอนแผ่คู่กันกลางพรม แต่ยิ้มไม่หุบทั้งคู่", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "pet.play" } },
+        { "id": "calm", "label": "อุ้มมานั่งลูบหัวให้ใจเย็น", "hint": "ฟื้นแรง + ใจฟู + ผูกพันเพิ่ม", "effects": { "needs": { "energy": 6, "social": 8 }, "petNeeds": { "bond": 12 }, "petBond": 12 }, "result": "จากความเร็วแสงค่อยๆ ลดเหลือหลับตาพริ้มในอ้อมกอด", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "pet.purr" } }
+      ]
+    },
+    {
+      "id": "evt_pet_grooming_van",
+      "title": "รถสปาสี่ขาผ่านมา",
+      "trigger": { "phase": "pet" },
+      "body": "รถอาบน้ำสัตว์เลี้ยงเคลื่อนที่มาจอดหน้าบ้าน มีโปรอาบน้ำเป่าขนหอมฟุ้งพอดี",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "spa", "label": "จัดสปาเต็มสูตรให้น้อง", "hint": "จ่าย 45\u00A0บ. น้องสะอาดปิ๊ง + ผูกพัน", "effects": { "money": -45, "needs": { "social": 8 }, "petNeeds": { "hygiene": 40, "bond": 10 }, "petBond": 10 }, "result": "กลับออกมาขนนุ่มหอมฟุ้งจนเพื่อนบ้านหันมามอง (-45\u00A0บ.)", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "pet.bath" } },
+        { "id": "diy", "label": "แปรงขนให้เองที่บ้าน", "hint": "น้องสะอาดขึ้น + ผูกพันเพิ่ม (แรงลด)", "effects": { "needs": { "energy": -6 }, "petNeeds": { "hygiene": 18, "bond": 12 }, "petBond": 12 }, "result": "ประหยัดไปได้เต็มๆ แถม {petName} ชอบมือเจ้าของมากกว่าด้วย", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "pet.purr" } }
+      ]
+    },
+    {
+      "id": "evt_pet_sleep_lap",
+      "title": "ยึดตักไม่ยอมลุก",
+      "trigger": { "phase": "pet" },
+      "body": "{petName} กระโดดขึ้นมานอนขดบนตัก {name} หลับปุ๋ยจนไม่กล้าขยับตัว",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "nap", "label": "นั่งนิ่งๆ งีบไปด้วยกัน", "hint": "ฟื้นแรง + ใจฟู + ผูกพันเพิ่ม", "effects": { "needs": { "energy": 18, "social": 12 }, "petNeeds": { "bond": 10 }, "petBond": 10 }, "result": "ตื่นมาขาชาไปนิดหน่อย แต่ใจอุ่นเต็มร้อย", "juice": { "anim": "sway", "fx": "sparkle", "sfx": "pet.purr" } },
+        { "id": "photo", "label": "แอบถ่ายรูปเก็บไว้ก่อน", "hint": "สนุก + ใจฟู + ผูกพัน", "effects": { "needs": { "fun": 12, "social": 10 }, "petNeeds": { "bond": 6 }, "petBond": 6 }, "result": "ได้รูปท่านอนพุงปลิ้นเก็บไว้ดูตอนเหนื่อยอีกหนึ่งช็อต", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "ui.tap" } }
+      ]
+    },
+    {
+      "id": "evt_pet_show_scout",
+      "title": "แมวมองงานประกวด",
+      "trigger": { "phase": "pet" },
+      "body": "คนจัดงานประกวดสัตว์เลี้ยงวันอาทิตย์แวะมาทัก บอกว่า {petName} มีแววขึ้นเวทีมาก",
+      "juice": { "anim": "popup_open", "fx": "sparkle", "sfx": "ui.tap" },
+      "choices": [
+        { "id": "practice", "label": "โชว์ทริกให้ดูเดี๋ยวนี้เลย", "hint": "ได้ค่าขนมสนับสนุน +50\u00A0บ. + สกิลเสน่ห์", "effects": { "money": 50, "skill": { "charisma": 0.3 }, "petNeeds": { "fun": 15, "bond": 6 }, "petBond": 6 }, "result": "คนจัดงานปรบมือชอบใจ ฝากค่าขนมซ้อมมาให้ +50\u00A0บ.", "juice": { "anim": "bounce", "fx": "cash_burst", "sfx": "pet.trick" } },
+        { "id": "chat", "label": "ขอเคล็ดลับกรรมการไว้เตรียมตัว", "hint": "ได้สกิลไหวพริบ + ใจฟู + ผูกพัน", "effects": { "needs": { "social": 14 }, "skill": { "wit": 0.3 }, "petNeeds": { "bond": 8 }, "petBond": 8 }, "result": "ได้ทริกเด็ดมาเพียบ วันอาทิตย์นี้พร้อมขึ้นเวทีแน่นอน", "juice": { "anim": "bounce", "fx": "sparkle", "sfx": "skill.up" } }
+      ]
     }
   ],
   "catalogNotes": {
@@ -1972,6 +2082,13 @@
     "dessert_cart": "ขนมฟรีมีล้อ เหตุผลดีๆ ที่จะมีเพื่อนเยอะ",
     "fate_hourglass": "ยมทูตเห็นแล้วขอเช็กเอกสารใหม่อีกรอบ",
     "toy_box_limited": "บนกล่องเขียนว่าทุกวัย ผู้ใหญ่เลยไม่ต้องหาข้ออ้าง",
-    "secret_plaque": "ได้มาในคืนที่ไม่มีใครเชื่อ ตอนนี้มีหลักฐานแล้ว"
+    "secret_plaque": "ได้มาในคืนที่ไม่มีใครเชื่อ ตอนนี้มีหลักฐานแล้ว",
+    "pet_bowl_paper": "ชามกระดาษอัดลายอุ่นๆ แตะเติมอาหารให้น้องหมาแมวได้ทุกเมื่อ",
+    "pet_feeder_auto": "ตั้งเวลาจ่ายเม็ดอัตโนมัติ น้องไม่หิวตอนเจ้าของออกไปทำงาน",
+    "pet_litter_box": "มุมส่วนตัวของน้องแมว ถ้าเริ่มเลอะอย่าลืมมาตักเก็บนะ",
+    "pet_scratcher": "เสาเชือกป่านช่วยชีวิตโซฟาในห้องนั่งเล่นไว้ได้หลายรอบ",
+    "pet_sign_guard": "ป้ายเตือนหน้าบ้าน ช่วยเสริมพลังเฝ้าบ้านให้น้องหมา",
+    "pet_trophy": "ถ้วยแชมป์ประกวดสัตว์เลี้ยงวันอาทิตย์ วางตรงไหนแขกก็ต้องหยุดชม",
+    "pet_trophy": "ถ้วยรางวัลแชมป์ประกวดสัตว์เลี้ยง ปลดล็อกเมื่อคว้าถ้วยในเฟส 3"
   }
 }

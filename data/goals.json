@@ -69,6 +69,11 @@
     { "id": "chs_clown_gone", "cat": "legend", "title": "ยิ้มสู้ตัวตลกเศร้า", "hint": "ทำให้ทุกคนอารมณ์ดีขึ้นจนตัวตลกกลับไปเอง", "metric": "count", "key": "clowns", "need": 1, "pts": 35, "cash": 500 },
     { "id": "chs_beat_reaper", "cat": "legend", "title": "ต่อรองชนะชะตา", "hint": "ขอร้องยมทูตกระดาษช่วยชีวิตสำเร็จ", "metric": "count", "key": "spared", "need": 1, "pts": 60, "classic": true, "prize": { "item": "fate_hourglass", "name": "นาฬิกาทรายท้าชะตา" } },
     { "id": "chs_ghost_meet", "cat": "legend", "title": "แขกยามวิกาล", "hint": "เจอผีเที่ยงคืนจากป้ายหลุมศพในสวน", "metric": "count", "key": "ghosts", "need": 1, "pts": 30, "classic": true, "prize": { "item": "secret_plaque", "name": "ป้ายความทรงจำลับ" } },
-    { "id": "chs_day_100", "cat": "legend", "title": "อยู่ด้วยกันยาวๆ", "hint": "อยู่ด้วยกันถึงวันที่ 30, 60 และ 100 แล้วเล่นต่อได้เรื่อยๆ", "metric": "day", "need": 100, "stages": [[30, 30], [60, 50], [100, 100]], "pts": 180, "prize": { "item": "outfit_paper_crown", "name": "ชุดมงกุฎกระดาษ" } }
+    { "id": "chs_day_100", "cat": "legend", "title": "อยู่ด้วยกันยาวๆ", "hint": "อยู่ด้วยกันถึงวันที่ 30, 60 และ 100 แล้วเล่นต่อได้เรื่อยๆ", "metric": "day", "need": 100, "stages": [[30, 30], [60, 50], [100, 100]], "pts": 180, "prize": { "item": "outfit_paper_crown", "name": "ชุดมงกุฎกระดาษ" } },
+
+    { "id": "pet_first", "cat": "folk", "title": "สมาชิกสี่ขาตัวแรก", "hint": "รับเลี้ยงน้องหมาหรือน้องแมวเข้าบ้าน 1 ตัว", "metric": "count", "key": "petsAdopted", "need": 1, "pts": 15, "cash": 200 },
+    { "id": "pet_soulmate", "cat": "folk", "title": "เพื่อนรักต่างสายพันธุ์", "hint": "สร้างความผูกพันกับสัตว์เลี้ยงในบ้านให้ถึง 100", "metric": "petBond", "need": 100, "pts": 30, "cash": 400 },
+    { "id": "pet_stray_home", "cat": "folk", "title": "บ้านนี้รักสัตว์", "hint": "ผูกมิตรกับสัตว์จรหน้าบ้านจนรับเข้าบ้านได้ 1 ตัว", "metric": "count", "key": "straysAdopted", "need": 1, "pts": 25, "cash": 300 },
+    { "id": "pet_champ", "cat": "legend", "title": "แชมป์เมืองกระดาษ", "hint": "พาสัตว์เลี้ยงชนะงานประกวดวันอาทิตย์รุ่นแชมป์เมืองกระดาษ", "metric": "count", "key": "petChampWins", "need": 1, "pts": 55, "prize": { "item": "pet_trophy", "name": "ถ้วยแชมป์ประกวด" } }
   ]
 }

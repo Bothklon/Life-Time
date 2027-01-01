@@ -33,12 +33,13 @@ import { CLOUD_CONFIG } from '../cloud-config.js';
 import { applyFamilies, createFamilyCodec, familiesMeta, readFamilies } from '../logic/cloud-save.js';
 import { cloudButton, createCloudPanel } from './cloud-ui.js';
 import { albumDetailHtml, albumGalleryHtml } from './album-ui.js';
+import { adoptModalHtml, paintPetCanvases, petRailHtml, petSheetHtml, petShowModalHtml } from './pet-ui.js';
 
-const APP_VERSION = '0.8.33';
+const APP_VERSION = '0.9.0';
 
 const $ = id => document.getElementById(id), hud = $('hud'), dock = $('dock'), tray = $('tray'), sheet = $('sheet'), boot = $('boot'), titleEl = $('title'), saveFile = $('saveFile'), milestoneEl = $('milestone');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), baht = n => Math.round(n).toLocaleString('en-US');
-const q = new URLSearchParams(location.search), files = ['home', 'catalog', 'actions', 'balance', 'people', 'memories', 'foley', 'narrative', 'sfx-cues', 'music', 'goals', 'coach'];
+const q = new URLSearchParams(location.search), files = ['home', 'catalog', 'actions', 'balance', 'people', 'memories', 'foley', 'narrative', 'sfx-cues', 'music', 'goals', 'coach', 'pets'];
 // Rewrites a panel only when its text changed, and keeps keyboard focus and sideways scrolling where they were.
 const nb = s => String(s).replace(/(\d\)?|\)) บ\./g, '$1\u00a0บ.'); // the number and its บ. never break apart
 const kept = new WeakMap(), ROWS = '.queue,.tabs,.shelf';
@@ -324,6 +325,15 @@ async function main() {
     if (foe) alerts.push(going(row.id) || going(foe.id) ? bar('is-row', 'chat', 'กำลังไปห้ามทัพ') : bar('is-row', 'fire', `${esc(row.name)} ทะเลาะกับ ${esc(foe.name)}`, 'ไปห้าม', `data-act="greetGuest" data-id="${row.id}" data-k="calm"`, 'main'));
     lv = 4;
     for (const g of s.guests) if (g.mode === 'walk' && !g.leaving && !going(g.id)) alerts.push(bar('is-visitor', g.met ? 'door' : 'chat', `${esc(g.name)}${g.met ? 'คุยอยู่หน้าบ้าน' : 'เดินผ่าน'}`, g.met ? 'ชวนเข้าบ้าน' : 'ทักทาย', `data-act="greetGuest" data-id="${g.id}" data-k="${g.met ? 'invite_in' : 'greet'}"`, 'main'));
+    if (s.stray) {
+      const st = s.stray, canAdopt = st.bond >= 60 && (s.pets || []).length < (data.pets?.maxPets ?? 2);
+      alerts.push(`<div class="alert-pill is-visitor is-stray">${icon('paw', 20)}<span>น้องจร ${esc(st.name)} หน้าบ้าน · ♥${st.bond}/60</span>${canAdopt ? '<button class="nt-go main" data-act="strayAct" data-k="adopt">รับเข้าบ้าน (ฟรี)</button>' : '<button class="nt-go" data-act="strayAct" data-k="greet">ทักทาย</button><button class="nt-go main" data-act="strayAct" data-k="treat">ขนม 15\u00A0บ.</button>'}</div>`);
+    }
+    lv = 3.5;
+    if (sim.isPetShowOpen().open) {
+      alerts.push(bar('is-petshow', 'trophy', 'ประกวดสัตว์เลี้ยงวันอาทิตย์ (100\u00A0บ.)', 'ส่งประกวด', 'data-act="petShowOpen"', 'reward'));
+    }
+    lv = 4;
     if (rushing()) alerts.push(`<div class="alert-pill is-rush">⚡ <span>เร่งข้าม${s.people.every(r => r.away) ? 'บ้านว่าง' : 'เวลาหลับ'}</span></div>`);
     for (const o of s.objects) {
       lv = o.baby?.warned ? 1 : 2;
@@ -380,6 +390,8 @@ async function main() {
     foley.emit('ui.tap');
     if (!hit) return closeTray();
     if (hit.person !== undefined) { if (hit.person === sel) { profTab = 'now'; return profile(); } moreActs = false; target = hit; return actions(); }
+    if (hit.pet !== undefined) return openPetSheet(hit.pet);
+    if (hit.stray && sim.s.stray) { const r = sim.interactStray(sel, sim.s.stray.bond >= 60 ? 'adopt' : 'greet'); toast(r.ok ? r.msg : r.reason, !r.ok); events(); save(); refresh(); return; }
     if (hit.mailbox) { target = { mailbox: true }; foley.emit('mailbox.open'); return mailboxTray(); }
     if (hit.obj !== undefined) { const o = sim.obj(hit.obj); if (sim.item(o).actions.length) { target = hit; return actions(); } if (!sim.item(o).flat) return toast(sim.item(o).name); [hit.x, hit.y] = cell; }
     closeTray();
@@ -389,8 +401,8 @@ async function main() {
     refresh();
   }
   function give(id, t) { const r = sim.order(sel, id, t); if (r.ok) coach.ordered(id); if (!r.ok) toast(r.reason, true); else if (r.note !== undefined) { if (r.note) toast(r.note); events(); save(); } else if (speed === 0) toast('รับคำสั่งแล้ว กดเดินเวลาได้เลย'); refresh(); }
-  const showTray = html => { tray.classList.toggle('is-profile', Boolean(target?.me)); tray.classList.toggle('is-build', Boolean(build)); put(tray, html); tray.hidden = false; dock.hidden = true; pads(); if (playing) camBar(); };
-  function closeTray() { if (tray.hidden) return; tray.hidden = true; kept.delete(tray); target = null; dock.hidden = false; pads(); if (playing) camBar(); }
+  const showTray = html => { tray.classList.toggle('is-profile', Boolean(target?.me)); tray.classList.toggle('is-build', Boolean(build)); tray.classList.toggle('is-pet', Boolean(target?.pet)); put(tray, html); tray.hidden = false; dock.hidden = true; pads(); if (playing) camBar(); };
+  function closeTray() { if (tray.hidden) return; tray.hidden = true; tray.classList.remove('is-pet'); petCollarDraft = null; kept.delete(tray); target = null; dock.hidden = false; pads(); if (playing) camBar(); }
   const gainText = a => {
     const needName = id => data.balance.needs.find(n => n.id === id)?.name || id;
     const entries = Object.entries(a.gain || {});
@@ -491,8 +503,37 @@ async function main() {
 
   // ---- camera buttons: always in sight, so nobody has to guess that the house can be turned ----
   let camTip = false, zoomOpen = false, ringOff = null, profTab = 'now', moreActs = false;
+  let petTab = 'status', petCollarDraft = null, adoptDraft = null;
+  function petRail() {
+    const el = $('petRail'); if (!el) return;
+    const list = sim.s.pets || [];
+    el.hidden = hud.hidden || Boolean(build) || !tray.hidden || !list.length;
+    if (el.hidden) return;
+    if (put(el, petRailHtml(sim, data, target?.pet))) paintPetCanvases(el, sim, data);
+  }
+  function openPetSheet(petId, { focus = true } = {}) {
+    const pet = sim.pet(petId);
+    if (!pet) return closeTray();
+    target = { pet: pet.id };
+    const previewPet = petCollarDraft !== null ? { ...pet, collar: petCollarDraft } : null;
+    showTray(petSheetHtml(sim, data, pet, { tab: petTab, collarDraft: petCollarDraft, personId: sel, paused: speed === 0 }));
+    paintPetCanvases(tray, sim, data, previewPet);
+    if (focus) scene.focusPet(pet.id, true);
+  }
+  let petShowDraft = null;
+  function renderPetShowModal() {
+    if (!petShowDraft) return;
+    open(petShowModalHtml(sim, data, petShowDraft));
+    paintPetCanvases(sheet, sim, data);
+  }
+  function renderAdoptModal() {
+    if (!adoptDraft) return;
+    open(adoptModalHtml(data, adoptDraft, { money: adoptDraft.mode === 'creator' ? Infinity : sim.s.money }));
+    paintPetCanvases(sheet, sim, data, { ...adoptDraft, ageDays: 0 });
+  }
   const seenCam = () => { if (!camTip) return; camTip = false; opts.camSeen = true; saveOpts(); };
   function camBar() {
+    petRail();
     const z = scene.view.tz, [lo, hi] = scene.limits(), mouse = matchMedia('(pointer: fine)').matches, b = (act, ic, label, off) => `<button class="sq" data-act="${act}" aria-label="${label}" title="${label}" ${off ? 'disabled' : ''}>${icon(ic, 20)}</button>`;
     const tip = camTip && !build ? `<div class="tip" role="note"><p>มองมุมไหนไม่ชัด <b>หมุนบ้านได้ 4 ด้าน</b></p><p>${mouse ? 'ลากเมาส์เพื่อเลื่อน หมุนล้อเมาส์เพื่อซูม หรือกด Q กับ E เพื่อหมุน' : 'ลากนิ้วเพื่อเลื่อน ถ่างสองนิ้วเพื่อซูม'}</p><button data-act="camOk">เข้าใจแล้ว</button></div>` : '';
     const fl = scene.floor();
@@ -561,10 +602,11 @@ async function main() {
         const list = Object.entries(data.catalog.items).filter(([, i]) => i.group === b.group && !i.hidden);
         if (b.group === 'rewards') list.sort(([, a], [, c]) => Number(sim.isRewardUnlocked(c)) - Number(sim.isRewardUnlocked(a)));
         html = `${topBar}<div class="tabs">${data.catalog.groups.map(x => `<button data-act="group" data-id="${x.id}" aria-pressed="${x.id === b.group}">${x.name}</button>`).join('')}</div><div class="shelf">${list.map(([id, i]) => {
-          const isReward = Boolean(i.rewardGoal || i.rewardGoals), openR = !isReward || sim.isRewardUnlocked(i), freeR = openR && sim.isFreeReward(id);
+          const isPetTrophy = Boolean(i.petShowReward);
+          const isReward = Boolean(i.rewardGoal || i.rewardGoals || isPetTrophy), openR = sim.isRewardUnlocked(i), freeR = openR && sim.isFreeReward(id);
           const cost = freeR ? 0 : i.price, poor = openR && cost > sim.s.money;
-          return `<button data-act="${openR ? 'item' : 'seeGoal'}" data-id="${openR ? id : esc(i.rewardGoal || i.rewardGoals?.[0] || '')}" class="${!openR ? 'g-lock' : poor ? 'poor' : ''}">${openR && isReward ? rewardTag(freeR) : ''}<canvas data-item="${id}"></canvas><span class="it-n">${i.name}</span><small>${!openR ? '<u>ดูเป้าหมาย</u>' : freeR ? `ฟรี · ★${i.decor}` : `${baht(cost)} บ.${i.decor ? ` · ★${i.decor}` : ''}`}</small></button>`;
-        }).join('')}</div>${b.group === 'rewards' ? hint('rewards', 'ของรางวัลจากสมุดเป้าหมาย ชิ้นแรกวางฟรีและมีโบนัสพิเศษ') : hint('buy', 'เลือกของแล้วแตะพื้นเพื่อวาง แตะของในบ้านเพื่อย้ายหรือขาย')}`;
+          return `<button data-act="${openR ? 'item' : isPetTrophy ? 'petTrophyLock' : 'seeGoal'}" data-id="${openR ? id : esc(i.rewardGoal || i.rewardGoals?.[0] || '')}" class="${!openR ? 'g-lock' : poor ? 'poor' : ''}">${openR && isReward ? rewardTag(freeR) : ''}<canvas data-item="${id}"></canvas><span class="it-n">${i.name}</span><small>${!openR ? (isPetTrophy ? 'ประกวดวันอาทิตย์' : '<u>ดูเป้าหมาย</u>') : freeR ? `ฟรี · ★${i.decor}` : `${baht(cost)}\u00A0บ.${i.decor ? ` · ★${i.decor}` : ''}`}</small></button>`;
+        }).join('')}</div>${b.group === 'rewards' ? hint('rewards', 'ของรางวัลจากสมุดเป้าหมาย ชิ้นแรกวางฟรีและมีโบนัสพิเศษ') : hint('buy', 'แตะพื้นเพื่อวาง · แตะของเดิมเพื่อย้าย/ขาย')}`;
       } else {
         const curFl = scene.floor();
         const bTabs = `<div class="tabs">
@@ -961,7 +1003,8 @@ async function main() {
     const maxPts = data.people.personalityPoints ?? 25, maxPeople = data.balance.householdMax ?? 4;
     const zods = data.people.zodiacs || {}, axes = data.people.personalityAxes || [];
     if (draft.step === 0) {
-      const hasAdult = draft.list.some(r => r.age !== 'child');
+      draft.pets ??= [];
+      const hasAdult = draft.list.some(r => r.age !== 'child'), maxPets = data.pets?.maxPets ?? 2;
       open(`${head('สร้างครอบครัวใหม่')}
         <fieldset><legend>นามสกุลครอบครัว</legend><input id="famName" class="fam-input" maxlength="18" value="${esc(draft.familyName)}" placeholder="เช่น ${esc(data.people.defaultFamilyName)}" autocomplete="off"></fieldset>
         <fieldset><legend>เรื่องราวของบ้าน (ไม่บังคับ)</legend><input id="famBio" class="fam-input" maxlength="80" value="${esc(draft.familyBio)}" placeholder="บันทึกสั้นๆ ของบ้านนี้..." autocomplete="off"></fieldset>
@@ -974,9 +1017,17 @@ async function main() {
           ${draft.list.length ? '' : '<p class="note fam-empty">ยังไม่มีใครในบ้าน สร้างคนแรกได้เลย ตั้งชื่อ แต่งตัว และเลือกนิสัยเอง</p>'}
           ${draft.list.length < maxPeople ? `<button class="${draft.list.length ? '' : 'main'}" style="width:100%;margin-top:8px" data-act="cAdd">${icon('plus', 18)} ${draft.list.length ? 'เพิ่มสมาชิก' : 'สร้างสมาชิกคนแรก'}</button>` : ''}
         </fieldset>
+        <fieldset><legend>สัตว์เลี้ยง (${draft.pets.length}/${maxPets} ตัว)</legend>
+          <div class="fam-list">${draft.pets.map((rp, i) => {
+            const bDef = (data.pets?.breeds || []).find(x => x.id === rp.breed);
+            return `<div class="fam-card"><canvas data-pet-draft="${i}" data-pet-ava="__preview__" width="44" height="44"></canvas><div><b>${esc(rp.name)}</b><small>${esc(bDef?.name || rp.breed)}</small></div><div class="fam-acts"><button class="sq" data-act="cDelPet" data-i="${i}" aria-label="ลบสัตว์เลี้ยง">${icon('trash', 18)}</button></div></div>`;
+          }).join('')}</div>
+          ${draft.pets.length < maxPets ? `<button style="width:100%;margin-top:8px" data-act="cAddPet">${icon('paw', 18)} + เพิ่มสัตว์เลี้ยง (${draft.pets.length}/${maxPets})</button>` : ''}
+        </fieldset>
         ${hasAdult || !draft.list.length ? '' : '<p class="note bad" style="margin-top:8px">ต้องมีผู้ใหญ่อย่างน้อย 1 คนนะ ถึงจะเลือกที่ดินได้</p>'}
         <div class="foot">${draft.townLotId ? `<button data-act="map">ยกเลิก</button><button class="main" data-act="moveinTown" ${hasAdult ? '' : 'disabled'}>ย้ายเข้า "${esc(lotOf(data.home.neighborhood || [], draft.townLotId).name)}" เลย</button>` : `<button class="main" data-act="cNextLot" ${hasAdult ? '' : 'disabled'}>ต่อไป: เลือกที่ดินในย่าน →</button>`}</div>`);
       for (const c of sheet.querySelectorAll('canvas[data-fam]')) { const r = draft.list[+c.dataset.fam]; if (r) portrait(c, dollLook(r)); }
+      for (const c of sheet.querySelectorAll('canvas[data-pet-draft]')) { const rp = draft.pets[+c.dataset.petDraft]; if (rp) paintPetCanvases(c.parentElement, sim, data, { ...rp, ageDays: 0 }); }
       sheet.querySelector('.page').scrollTop = top;
       return;
     }
@@ -1285,7 +1336,7 @@ async function main() {
     foley.emit('memory'); save();
     return `${r.title}: ${[r.cash ? `ได้ +${baht(r.cash)} บ.` : '', r.prize ? `ปลดล็อก ${r.prize} แล้ว!` : ''].filter(Boolean).join(' ')}`;
   }
-  function memories() { const s = sim.s, all = data.memories.filter(m => !m.secret || s.memories[m.id]), got = all.filter(m => s.memories[m.id]).length; return `<p class="note">เก็บได้ ${got} จาก ${all.length} เรื่อง</p><div class="mem">${all.map(m => { const d = s.memories[m.id]; return `<div class="${d ? 'got' : ''}">${icon(m.icon, 26)}<span><b>${m.title}</b><small>${d ? `เกิดขึ้นวันที่ ${d}` : m.hint}</small></span><small>${d ? icon('check') : `${Math.floor(Math.min(m.goal, sim.progress(m)))}/${m.goal}`}</small></div>`; }).join('')}</div>`; }
+  function memories() { const s = sim.s, pm = data.pets?.copy?.farewellMemory, all = [...data.memories.filter(m => !m.secret || s.memories[m.id]), ...(pm && s.memories[pm.id] ? [{ id: pm.id, icon: 'paw', title: pm.title, hint: pm.hint, goal: 1 }] : [])], got = all.filter(m => s.memories[m.id]).length; return `<p class="note">เก็บได้ ${got} จาก ${all.length} เรื่อง</p><div class="mem">${all.map(m => { const d = s.memories[m.id]; return `<div class="${d ? 'got' : ''}">${icon(m.icon, 26)}<span><b>${m.title}</b><small>${d ? `เกิดขึ้นวันที่ ${d}` : m.hint}</small></span><small>${d ? icon('check') : `${Math.floor(Math.min(m.goal, sim.progress(m)))}/${m.goal}`}</small></div>`; }).join('')}</div>`; }
   const relBar = (b, name) => `<span class="rel ${b < 0 ? 'is-bad' : b >= 90 ? 'is-love' : b >= (data.balance.work.friendBond ?? 50) ? 'is-friend' : 'is-know'}" role="img" aria-label="${esc(name)} ${b}"><i><u style="width:${Math.min(100, Math.abs(b))}%"></u></i><em>${esc(name)} ${b}</em></span>`;
   function neighborsSheet() {
     const list = data.people.visitors || [], th = data.balance.work.friendBond ?? 50;
@@ -1324,6 +1375,8 @@ async function main() {
         <div class="svc-card ${sim.s.services.maid ? 'is-hired' : ''}">${icon('broom', 26)}<span><b>${esc(srv.maid?.name || 'แม่บ้าน')} · ${srv.maid?.rate || 40} บ.</b><small>${esc(srv.maid?.note || '')}</small>${pal('maid')}</span><button class="svc-act" data-act="toggleSrv" data-k="maid">${sim.s.services.maid ? 'จ้างอยู่' : 'จ้างประจำ'}</button></div>
         <div class="svc-card ${sim.s.services.gardener ? 'is-hired' : ''}">${icon('wateringCan', 26)}<span><b>${esc(srv.gardener?.name || 'คนสวน')} · ${srv.gardener?.rate || 40} บ.</b><small>${esc(srv.gardener?.note || '')}</small>${pal('gardener')}</span><button class="svc-act" data-act="toggleSrv" data-k="gardener">${sim.s.services.gardener ? 'จ้างอยู่' : 'จ้างประจำ'}</button></div>
         <div class="svc-card ${techHere ? 'is-hired' : ''}">${icon('wrench', 26)}<span><b>${esc(srv.repairman?.name || 'ช่างซ่อม')} · ${srv.repairman?.rate || 80} บ.</b><small>${esc(srv.repairman?.note || '')}</small>${pal('repairman')}</span><button class="svc-act" data-act="callTech" ${!hasBroken || techHere ? 'disabled' : ''}>${techHere ? 'กำลังมา' : 'เรียกช่าง'}</button></div>
+        </div><h3 class="sub-h">สัตว์เลี้ยง</h3><div class="svc-grid">
+        <div class="svc-card">${icon('paw', 26)}<span><b>ศูนย์รับเลี้ยงสี่ขา · 300\u00A0บ.</b><small>เลือกน้องหมา/น้องแมว 8 พันธุ์ · ในบ้าน ${(sim.s.pets || []).length}/${data.pets?.maxPets ?? 2} ตัว</small></span><button class="svc-act main" data-act="adoptShelter" ${(sim.s.pets || []).length >= (data.pets?.maxPets ?? 2) || sim.s.money < 300 ? 'disabled' : ''}>${(sim.s.pets || []).length >= (data.pets?.maxPets ?? 2) ? 'ครบ 2 ตัว' : 'รับเลี้ยง'}</button></div>
         </div><h3 class="sub-h">เหตุฉุกเฉิน</h3><div class="svc-grid"><div class="svc-card">${icon('shield', 26)}<span><b>เรียกตำรวจ</b><small>มีขโมยหรือเพิ่งโดนขโมย · ${fineNote}</small></span><button class="svc-act" data-act="callPolice" ${on('police') ? 'disabled' : ''}>${on('police') ? 'กำลังมา' : 'โทร'}</button></div>
         <div class="svc-card">${icon('fire', 26)}<span><b>เรียกดับเพลิง</b><small>มีไฟไหม้ในบ้าน · ${fineNote}</small></span><button class="svc-act" data-act="callFire" ${on('firefighter') ? 'disabled' : ''}>${on('firefighter') ? 'กำลังมา' : 'โทร'}</button></div>
         </div><h3 class="sub-h">อุปกรณ์ป้องกันในบ้าน</h3><div class="svc-grid"><div class="svc-card ${alarmOn ? 'is-hired' : ''}">${icon('alarm', 26)}<span><b>สัญญาณกันขโมย</b><small>${alarmOn ? 'ติดตั้งแล้ว ✓ ตำรวจจะมาจับขโมยให้อัตโนมัติ' : 'ยังไม่ได้ติด ขโมยเข้ามาแล้วต้องโทรเอง'}</small></span>${alarmOn ? '<span class="npc-badge is-police">เปิดใช้</span>' : shop('alarm')}</div>
@@ -1413,13 +1466,14 @@ async function main() {
     ...(fx.money ? [sign(fx.money, `${baht(Math.abs(fx.money))} บ.`)] : []),
     ...Object.entries(fx.needs || {}).map(([k, v]) => sign(v, data.balance.needs.find(x => x.id === k)?.name || k)),
     ...Object.entries(fx.skill || {}).map(([k, v]) => sign(v, data.balance.skills[k] || k)),
-    ...(fx.bond ? [sign(fx.bond, 'ใจฟูทั้งบ้าน')] : []), ...(fx.leftovers ? [sign(fx.leftovers, `อาหาร ${Math.abs(fx.leftovers)} ที่`)] : []), ...(fx.repairOne ? [['ซ่อมของ 1 ชิ้น', 'up']] : [])]; };
-  function openEvent(ev, pid = sel) {
+    ...(fx.bond ? [sign(fx.bond, 'ใจฟูทั้งบ้าน')] : []), ...(fx.petBond ? [sign(fx.petBond, 'ผูกพันน้อง')] : []), ...(fx.leftovers ? [sign(fx.leftovers, `อาหาร ${Math.abs(fx.leftovers)} ที่`)] : []), ...(fx.repairOne ? [['ซ่อมของ 1 ชิ้น', 'up']] : [])]; };
+  function openEvent(ev, pid = sel, pet = null) {
     const p = sim.person(pid) || sim.person(0);
-    activeEvent = { ev, pid: p.id };
+    const petObj = pet || sim.s.pets?.[0] || null;
+    activeEvent = { ev, pid: p.id, petId: petObj?.id || null, petName: petObj?.name || 'น้อง' };
     if (ev.juice?.sfx) foley.emit(ev.juice.sfx);
     $('toast').replaceChildren(); // the card is the only thing to read now
-    open(`<h2>${esc(ev.title)}</h2><p class="note">${esc(fill(ev.body, { name: p.name }))}</p><div class="choice-list">${ev.choices.map((c, i) => {
+    open(`<h2>${esc(fill(ev.title, { name: p.name, petName: activeEvent.petName }))}</h2><p class="note">${esc(fill(ev.body, { name: p.name, petName: activeEvent.petName }))}</p><div class="choice-list">${ev.choices.map((c, i) => {
       const poor = Number.isFinite(c.effects?.money) && c.effects.money < 0 && sim.s.money < -c.effects.money;
       const tags = effectTags(c.effects);
       return `<button class="wide" data-act="choose" data-i="${i}" ${poor ? 'disabled' : ''}><b>${esc(c.label)}</b>${poor ? '<small>เงินไม่พอ</small>' : tags.length ? `<span class="fx-row">${tags.map(([t, k]) => `<i class="${k}">${esc(t)}</i>`).join('')}</span>` : c.hint ? `<small>${esc(c.hint)}</small>` : ''}</button>`;
@@ -1431,6 +1485,16 @@ async function main() {
     if (!list.length || Math.random() > chance) return;
     lastEventDay = sim.s.day;
     openEvent(pickOne(list), pid);
+  }
+  function maybePetEvent(pid = sel, chance = 0.38) {
+    const pets = sim.s.pets || [];
+    if (!pets.length || !playing || sheet.open || build || activeEvent || (coach.mine() && coach.step) || lastEventDay === sim.s.day) return;
+    const list = (data.narrative?.events || []).filter(ev => ev.trigger?.phase === 'pet');
+    if (!list.length || sim.petRand() > chance) return;
+    const pet = pets[Math.floor(sim.petRand() * pets.length)];
+    const ev = list[Math.floor(sim.petRand() * list.length)];
+    lastEventDay = sim.s.day;
+    openEvent(ev, pid, pet);
   }
   function enter() { playing = true; sheet.close(); titleEl.hidden = true; titleEl.innerHTML = ''; hud.hidden = dock.hidden = false; refresh(); pads(); scene.home(); scene.select(sel); syncAudioTime(); syncMusic(); save(); }
 
@@ -1450,7 +1514,123 @@ async function main() {
     goalChange: () => { page = 'goals'; cat = data.goals.goals.find(g => g.id === sim.s.goals.pin)?.cat || cat; book(); sheet.querySelector('.page').scrollTop = 0; },
     goalHide: () => { Goals.hide(sim); save(); sheet.close(); toast('ซ่อนแถบเป้าหมายแล้ว เปิดคืนได้ในสมุดโดยปักหมุดข้อไหนก็ได้'); },
     goalSkip: () => { Goals.skipFirst(sim); save(); book(); },
-    neighbors: neighborsSheet, services: servicesSheet, jobs: () => jobsSheet('mailbox'), shut: () => { activeEvent = null; closet = null; sheet.close(); }, close: closeTray,
+    neighbors: neighborsSheet, services: servicesSheet, jobs: () => jobsSheet('mailbox'), shut: () => { activeEvent = null; closet = null; adoptDraft = null; petShowDraft = null; sheet.close(); }, close: closeTray, closeTray, closeSheet: () => { activeEvent = null; closet = null; adoptDraft = null; petShowDraft = null; sheet.close(); },
+    openPet: d => { petTab = 'status'; petCollarDraft = null; openPetSheet(d.id, { focus: true }); },
+    petTab: d => { petTab = d.k === 'tricks' ? 'tricks' : 'status'; petCollarDraft = null; if (target?.pet) openPetSheet(target.pet, { focus: false }); },
+    petCollarOpen: () => { const pet = sim.pet(target?.pet); if (!pet) return; petCollarDraft = pet.collar ?? 0; openPetSheet(pet.id, { focus: false }); },
+    petCollarPick: d => { petCollarDraft = +d.i; if (target?.pet) openPetSheet(target.pet, { focus: false }); },
+    petCollarCancel: () => { petCollarDraft = null; if (target?.pet) openPetSheet(target.pet, { focus: false }); },
+    petCollarSave: () => { const pet = sim.pet(target?.pet); if (!pet || petCollarDraft === null) return; sim.setPetCollar(pet.id, petCollarDraft); petCollarDraft = null; save(); toast(`เปลี่ยนปลอกคอให้${pet.name}แล้ว`); openPetSheet(pet.id, { focus: false }); refresh(); },
+    petRehomeAsk: d => {
+      const pet = sim.pet(d.id); if (!pet) return;
+      const rc = data.pets?.copy?.rehomeConfirm || {};
+      const visitors = data.people?.visitors || [];
+      const nb = visitors.length ? visitors[Math.floor(Math.random() * visitors.length)]?.name || 'เพื่อนบ้าน' : 'เพื่อนบ้าน';
+      const body = (rc.body || '{petName} จะย้ายไปอยู่บ้าน{neighbor} และจะไม่กลับมาอีก').replace('{petName}', pet.name).replace('{neighbor}', nb);
+      open(`<h2>${esc(rc.title || 'ยกน้องให้เพื่อนบ้านเลี้ยงต่อ?')}</h2><div class="danger-bar">${esc(body)}</div><div class="foot"><button data-act="closeSheet">${esc(rc.cancel || 'ยังก่อน')}</button><button class="danger" data-act="petRehomeDo" data-id="${esc(pet.id)}" data-nb="${esc(nb)}">${esc(rc.confirm || 'ยกให้เลย')}</button></div>`);
+    },
+    petRehomeDo: d => {
+      const r = sim.rehomePet(d.id, d.nb); if (!r.ok) return toast(r.reason, true);
+      sheet.close(); closeTray(); save(); toast(`ยก ${r.name} ให้บ้าน${r.neighbor}เลี้ยงต่อแล้ว`); refresh();
+    },
+    adoptShelter: () => {
+      const maxPets = data.pets?.maxPets ?? 2;
+      if ((sim.s.pets || []).length >= maxPets) return toast(data.pets?.copy?.adoptFull || 'บ้านนี้มีสัตว์เลี้ยงครบ 2 ตัวแล้ว', true);
+      if (sim.s.money < 300) return toast('เงินไม่พอ (ค่าธรรมเนียมศูนย์รับเลี้ยง 300\u00A0บ.)', true);
+      const names = data.pets?.names || ['ข้าวต้ม', 'ถุงทอง', 'มะลิ'];
+      const used = new Set((sim.s.pets || []).map(p => p.name));
+      const pick = names.find(n => !used.has(n)) || names[0];
+      adoptDraft = { mode: 'shelter', fee: 300, species: 'dog', breed: 'thai_ridgeback', coat: 0, collar: 0, name: pick };
+      renderAdoptModal();
+    },
+    cAddPet: () => {
+      draft.pets ??= [];
+      const maxPets = data.pets?.maxPets ?? 2;
+      if (draft.pets.length >= maxPets) return toast('เพิ่มสัตว์เลี้ยงได้สูงสุด 2 ตัว', true);
+      const names = data.pets?.names || ['ข้าวต้ม', 'ถุงทอง', 'มะลิ'];
+      const used = new Set(draft.pets.map(p => p.name));
+      const pick = names.find(n => !used.has(n)) || names[0];
+      adoptDraft = { mode: 'creator', fee: 0, species: 'dog', breed: 'thai_ridgeback', coat: 0, collar: 0, name: pick };
+      renderAdoptModal();
+    },
+    cDelPet: d => { if (!draft?.pets) return; draft.pets.splice(+d.i, 1); creator(); },
+    adoptBackCreator: () => { adoptDraft = null; creator(); },
+    petTrophyLock: () => toast('ปลดล็อกเมื่อคว้าถ้วยงานประกวดสัตว์เลี้ยงวันอาทิตย์'),
+    petAct: d => {
+      if (d.k === 'train') { petTab = 'tricks'; openPetSheet(d.id, { focus: false }); return; }
+      const r = sim.interactPet(sel, d.id, d.k, { paused: speed === 0 });
+      if (!r.ok) return toast(r.reason, true);
+      events(); save(); toast(r.msg); openPetSheet(d.id, { focus: false }); refresh();
+    },
+    petTrain: d => {
+      const r = sim.interactPet(sel, d.id, 'train', { trickId: d.k, paused: speed === 0 });
+      if (!r.ok) return toast(r.reason, true);
+      events(); save(); toast(r.msg); openPetSheet(d.id, { focus: false }); refresh();
+    },
+    strayAct: d => {
+      const r = sim.interactStray(sel, d.k, { paused: speed === 0 });
+      if (!r.ok) return toast(r.reason, true);
+      events(); save(); toast(r.msg); refresh();
+    },
+    petShowOpen: d => {
+      const st = sim.isPetShowOpen();
+      const firstId = d?.id && st.eligiblePets.some(p => p.id === d.id) ? d.id : st.eligiblePets[0]?.id || null;
+      petShowDraft = { petId: firstId, tierId: 'rookie', result: null };
+      renderPetShowModal();
+    },
+    petShowPet: d => { if (!petShowDraft) return; petShowDraft.petId = d.id; renderPetShowModal(); },
+    petShowTier: d => { if (!petShowDraft) return; petShowDraft.tierId = d.k; renderPetShowModal(); },
+    petShowEnter: () => {
+      if (!petShowDraft) return;
+      const r = sim.enterPetContest(petShowDraft.petId, petShowDraft.tierId);
+      if (!r.ok) return toast(r.reason, true);
+      petShowDraft = { ...petShowDraft, result: r };
+      events(); save(); renderPetShowModal();
+      if (target?.pet) openPetSheet(target.pet, { focus: false });
+      refresh();
+    },
+    adoptOpen: () => {
+      const maxPets = data.pets?.maxPets ?? 2;
+      if ((sim.s.pets || []).length >= maxPets) return toast(data.pets?.copy?.adoptFull || 'บ้านนี้มีสัตว์เลี้ยงครบ 2 ตัวแล้ว', true);
+      const names = data.pets?.names || ['ข้าวต้ม', 'ถุงทอง', 'มะลิ'];
+      const used = new Set((sim.s.pets || []).map(p => p.name));
+      const pick = names.find(n => !used.has(n)) || names[0];
+      adoptDraft = { mode: 'shelter', fee: 300, species: 'dog', breed: 'thai_ridgeback', coat: 0, collar: 0, name: pick };
+      renderAdoptModal();
+    },
+    adoptSpecies: d => {
+      if (!adoptDraft) return;
+      adoptDraft.species = d.k === 'cat' ? 'cat' : 'dog';
+      const first = (data.pets?.breeds || []).find(b => b.species === adoptDraft.species);
+      if (first) adoptDraft.breed = first.id;
+      const inp = sheet.querySelector('#adoptPetName'); if (inp) adoptDraft.name = inp.value;
+      renderAdoptModal();
+    },
+    adoptBreed: d => { if (!adoptDraft) return; adoptDraft.breed = d.k; const inp = sheet.querySelector('#adoptPetName'); if (inp) adoptDraft.name = inp.value; renderAdoptModal(); },
+    adoptCoat: d => { if (!adoptDraft) return; adoptDraft.coat = +d.i; const inp = sheet.querySelector('#adoptPetName'); if (inp) adoptDraft.name = inp.value; renderAdoptModal(); },
+    adoptCollar: d => { if (!adoptDraft) return; adoptDraft.collar = +d.i; const inp = sheet.querySelector('#adoptPetName'); if (inp) adoptDraft.name = inp.value; renderAdoptModal(); },
+    adoptRandName: () => {
+      if (!adoptDraft) return;
+      const names = data.pets?.names || ['ข้าวต้ม', 'ถุงทอง', 'มะลิ'];
+      adoptDraft.name = names[Math.floor(Math.random() * names.length)];
+      renderAdoptModal();
+    },
+    adoptConfirm: () => {
+      if (!adoptDraft) return;
+      const inp = sheet.querySelector('#adoptPetName');
+      const name = (inp ? inp.value : adoptDraft.name).trim();
+      if (adoptDraft.mode === 'creator') {
+        draft.pets ??= [];
+        draft.pets.push({ species: adoptDraft.species, breed: adoptDraft.breed, coat: adoptDraft.coat, collar: adoptDraft.collar, name: name || adoptDraft.name });
+        adoptDraft = null;
+        return creator();
+      }
+      const r = sim.adoptPet({ ...adoptDraft, name, fee: adoptDraft.fee ?? 300 });
+      if (!r.ok) return toast(r.reason, true);
+      adoptDraft = null; sheet.close(); events(); save(); toast(`รับเลี้ยง ${r.pet.name} เข้าบ้านแล้ว!`);
+      if (build) buildTray();
+      refresh();
+    },
     coachAgain: () => { sheet.close(); if (build) endBuild(); closeTray(); coach.replay(); }, basicsGo: () => { sheet.close(); endBuild(); },
     mailboxJobs: () => {
       const p = sim.person(sel);
@@ -1547,13 +1727,14 @@ async function main() {
     },
     choose: d => {
       if (!activeEvent) return;
-      const { ev, pid } = activeEvent, c = ev.choices[+d.i];
+      const { ev, pid, petId, petName } = activeEvent, c = ev.choices[+d.i];
       if (!c) return;
-      const r = sim.applyEffect(c.effects, pid);
+      const eff = petId ? { ...c.effects, petId } : c.effects;
+      const r = sim.applyEffect(eff, pid);
       if (!r.ok) return toast(r.reason, true);
       activeEvent = null; sheet.close();
       if (c.juice?.sfx) foley.emit(c.juice.sfx);
-      toast(fill(r.failed ? (c.failResult || 'ไม่เป็นอย่างที่หวังแฮะ') : c.result, { name: sim.person(pid)?.name || '' }));
+      toast(fill(r.failed ? (c.failResult || 'ไม่เป็นอย่างที่หวังแฮะ') : c.result, { name: sim.person(pid)?.name || '', petName: petName || 'น้อง' }));
       events(); save();
     },
     who: d => { const i = +d.i, p = sim.person(i); if (i === sel && tray.hidden) { profTab = 'now'; profile(); } else { sel = i; if (p && !p.away && (p.fl || 0) !== scene.floor()) { scene.floor(p.fl || 0); audio.setViewFloor?.(p.fl || 0); camBar(); } scene.select(i); scene.focus(i); closeTray(); } },
@@ -1782,6 +1963,7 @@ async function main() {
       draft.list.forEach((p, i) => { p.name = (p.name || '').trim() || `สมาชิก ${i + 1}`; });
       const famName = (draft.familyName || '').trim() || `บ้านใหม่ ${town.list(cur, sim.s).length + 1}`;
       const newState = freshState(data, draft.list, (Date.now() % 1e6) + 1, draft.preset, { familyName: famName, familyBio: draft.familyBio, lotId: chosen.id });
+      const draftPets = [...(draft.pets || [])];
       const r = town.addFamily(cur, sim.s, newState, toSave);
       if (!r.ok) return toast(r.reason, true);
       draft = null;
@@ -1789,6 +1971,7 @@ async function main() {
       closeTray();
       sheet.close();
       sim = new Sim(data, r.state);
+      for (const dp of draftPets) sim.adoptPet({ ...dp, fee: 0 });
       sel = 0; speed = 1; warned = {}; activeEvent = null; closet = null; lastEventDay = 0; day1Hinted = false; alertsOpen = false; lastCash = Math.round(sim.s.money); clearCashDelta();
       reloadSceneWithCurtain(sim, `กำลังจัดบ้านใหม่ใน "${chosen.name}"...`); scene.home(); scene.select(0);
       save(); syncAudioTime(); syncMusic(); refresh();
@@ -1931,10 +2114,13 @@ async function main() {
       const slot = slots.raw(draft.slot) ? slots.free() : draft.slot;
       if (slot < 0) return families(FULL);
       const state = freshState(data, draft.list, (Date.now() % 1e6) + 1, draft.preset, { familyName: draft.familyName, familyBio: draft.familyBio, lotId: chosen?.id || 'lot_empty' });
+      const draftPets = [...(draft.pets || [])];
       safely(() => {
         const others = slots.list().some(x => x.slot !== slot && x.state !== 'empty');
         day1Hinted = false;
         start(slot, state);
+        for (const dp of draftPets) sim.adoptPet({ ...dp, fee: 0 });
+        if (draftPets.length) { save(); refresh(); }
         if (q.get('coach') !== '0') coach.welcome(chosen?.kind === 'empty' ? 'empty' : 'built', others);
         if (chosen?.kind === 'empty') {
           startBuild('build', 'room');
@@ -2048,6 +2234,50 @@ async function main() {
       else if (e.type === 'shocked') { foley.emit('object.broken'); toast(`${e.name} โดนไฟช็อตตอนซ่อม${e.item}! พลังลดฮวบ (เรียกช่างจะปลอดภัยกว่านะ)`, true); if (p) scene.say(p.id, 'ไฟช็อต!', '#c84232'); }
       else if (e.type === 'cleaned') { foley.emit('maid.clean'); const o = sim.obj(e.id); toast(e.guest ? `${e.guest} ช่วยเก็บกวาดให้ น่ารักมาก` : 'เช็ดทำความสะอาดเรียบร้อย ห้องสดชื่นขึ้นแล้ว'); if (o) scene.burst(o.x + .5, o.y + .5, 10); }
       else if (e.type === 'bladderAccident') { foley.emit('need.warn'); toast(`${e.name} อั้นไม่ไหวจนฉี่ราด! ความสะอาดและอารมณ์ลดฮวบ`, true); if (p) scene.say(p.id, 'อ๊าก อั้นไม่ไหว!', '#5ea6c8'); }
+      else if (e.type === 'petFarewellSoon') {
+        const lines = data.pets?.copy?.farewellNotice || [];
+        const tpl = lines.find(x => x.daysLeft === e.daysLeft)?.text || `${e.name} นอนนานขึ้นกว่าเดิม อยู่ใกล้ๆ น้องบ่อยหน่อยนะ`;
+        toast(tpl.replace('{petName}', e.name));
+      }
+      else if (e.type === 'petPassedAway') {
+        const lines = data.pets?.copy?.farewellNotice || [];
+        const tpl = lines.find(x => x.daysLeft === 0)?.text || `${e.name} จากไปอย่างสงบ ท่ามกลางคนที่รัก`;
+        foley.emit('memory');
+        if (target?.pet === e.petId) closeTray();
+        showMilestone({ iconId: 'paw', title: `อำลา ${e.name}`, body: tpl.replace('{petName}', e.name), tag: 'ความทรงจำอบอุ่น' });
+        save();
+      }
+      else if (e.type === 'petRescued') {
+        foley.emit('need.warn');
+        if (target?.pet === e.petId) closeTray();
+        showMilestone({ iconId: 'paw', title: `ศูนย์ดูแลสัตว์รับ ${e.name} ไปดูแล`, body: `เจ้าหน้าที่ศูนย์ดูแลสัตว์แวะมารับ ${e.name} ไปดูแลให้อิ่มและปลอดภัยแล้ว ไว้พร้อมเมื่อไหร่ค่อยรับน้องใหม่นะ`, tag: 'ศูนย์ดูแลสัตว์' });
+        save();
+      }
+      else if (e.type === 'petBark') foley.emit('pet.bark');
+      else if (e.type === 'petBarkWarn') { foley.emit('pet.bark_warn'); toast(`${e.name} เห่าเตือนเสียงดัง ปลุกทุกคนในบ้าน!`, false, 2); }
+      else if (e.type === 'burglarChasedByDog') { foley.emit('pet.bark_warn'); toast(`${e.name} เห่าไล่ขโมยหนีกระเจิงไปเลย!`, false, 2); }
+      else if (e.type === 'petMeow') foley.emit('pet.meow');
+      else if (e.type === 'petPurr') foley.emit('pet.purr');
+      else if (e.type === 'petEat') foley.emit('pet.eat');
+      else if (e.type === 'petPlay') { foley.emit('pet.play'); maybePetEvent(sel, 0.28); }
+      else if (e.type === 'petBathe') foley.emit('pet.bath');
+      else if (e.type === 'petTrain') foley.emit('pet.trick');
+      else if (e.type === 'petAdopted') foley.emit('pet.adopt');
+      else if (e.type === 'petContestResult') {
+        foley.emit(e.won ? 'pet.show_win' : 'pet.show_applause');
+        if (e.won) {
+          const w = sim.s.people.find(x => !x.away);
+          if (w) scene.burst(w.x + .5, w.y + .5, 28);
+        }
+      }
+      else if (e.type === 'petNewspaper') toast(`${e.name} คาบหนังสือพิมพ์เช้ามาวางให้หน้าบ้าน (+ใจฟู)`, false, 3);
+      else if (e.type === 'petCatGift') toast(e.giftKind === 'coins' ? `${e.name} จับหนูแล้วคาบเหรียญมาฝาก +${e.cash}\u00A0บ.` : `${e.name} จับแมลงแล้วคาบเมล็ดผักมาฝาก!`, false, 3);
+      else if (e.type === 'petMischief') {
+        foley.emit('pet.scratch');
+        const what = e.kind === 'scratch_sofa' ? 'ข่วนโซฟา (ลองวางเสาลับเล็บนะ)' : e.kind === 'dig_garden' ? 'ขุดแปลงผักเล่น' : 'แทะเก้าอี้เพราะเบื่อจัด';
+        toast(`${e.name} ${what}`, true, 3);
+      }
+      else if (e.type === 'strayArrive') { foley.emit('pet.stray'); toast(`น้องจร ${e.name} เดินผ่านมาหน้าบ้าน แตะแถบด้านบนเพื่อทักทายได้นะ`, false, 3); }
       else if (e.type === 'militarySchool') { foley.emit('need.warn'); if (e.taken) { sel = 0; scene.select(0); toast(`${e.name} เกรด F ติดกัน 2 วัน ครูโรงเรียนประจำมารับตัวไปแล้ว`, true); } else toast(`ครูสอนพิเศษติวให้ ${e.name} เสร็จแล้ว เกรดดีขึ้น (ค่าสอน ${baht(e.amount)} บ.)`); save(); }
       else if (e.type === 'schoolOfficer') { foley.emit('need.warn'); toast(e.kind === 'boarding' ? `${e.name} เกรด F ติดกัน 2 วัน ครูโรงเรียนประจำกำลังมารับ` : `${e.name} เกรด F ติดกัน 2 วัน ครูสอนพิเศษกำลังมาช่วยติว`, true); }
       else if (e.type === 'ghostArrive') { foley.emit('ghost.arrive'); toast(`บรื๋อ... วิญญาณของ ${e.name} ลอยออกมาจากป้ายหลุมศพตอนเที่ยงคืน!`, true); }
@@ -2160,7 +2390,7 @@ async function main() {
         if (e.mateId !== undefined) scene.say(e.mateId, e.symbol, col);
       }
       else if (e.type === 'fail') toast(`${p.name}: ${e.why}`, true); else if (e.type === 'talk') { foley.emit('talk'); if (e.topic) scene.cue(e.pid, { kind: 'speech', icon: e.topic, duration: 1.8 }); } else if (e.type === 'done') foley.emit(`done.${e.action}`, 'action.done');
-      else if (e.type === 'day') { foley.emit('day'); toast(`วันที่ ${e.day} ${DAYS[e.day % 7]}`); if (save() === true) cloud.onDay(); riskDue = true; }
+      else if (e.type === 'day') { foley.emit('day'); toast(`วันที่ ${e.day} ${DAYS[e.day % 7]}`); if (save() === true) cloud.onDay(); riskDue = true; maybePetEvent(sel, 0.42); }
       else if (e.type === 'bill') { foley.emit('bill.due'); toast(`${bark(data.narrative?.barks?.life?.billDue) || 'บิลค่าน้ำค่าไฟมาแล้ว'} ${baht(e.amount)} บ. (ซองขาว · จ่ายใน ${e.daysLeft} วัน)`); }
       else if (e.type === 'billWarn') { foley.emit('need.warn'); toast(`บิลค้างจ่าย ${baht(e.amount)} บ. (ซอง${e.stage === 'yellow' ? 'เหลือง' : 'แดง'} · เหลือ ${e.daysLeft} วัน!)`, true); }
       else if (e.type === 'billPaid') { foley.emit('bill.paid'); toast(`จ่ายบิลเรียบร้อย (${baht(e.amount)} บ.)`); }

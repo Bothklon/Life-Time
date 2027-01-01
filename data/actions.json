@@ -99,5 +99,8 @@
   "dessert_snack": { "name": "หยิบขนมหวาน", "icon": "bowl", "pose": "eat", "when": "dessertHas", "min": 14, "gain": { "hunger": 2.2, "fun": 1.4, "social": 0.7 }, "stat": "snacks" },
   "refill_dessert": { "name": "เติมขนมเต็มรถเข็น", "icon": "pot", "pose": "use", "when": "dessertEmpty", "cost": 40, "min": 10, "gain": { "fun": 0.3 } },
   "play_toybox": { "name": "เล่นของเล่นลิมิเต็ด", "icon": "star", "pose": "use", "min": 32, "group": true, "skill": "craft", "gain": { "fun": 2.1, "social": 0.6 }, "stat": "toys" },
+  "refill_pet_bowl": { "name": "เติมอาหารสัตว์", "icon": "petFood", "pose": "use", "min": 6, "cost": 10, "gain": { "fun": 0.25 } },
+  "scoop_litter": { "name": "ตักกระบะทราย", "icon": "broom", "pose": "use", "when": "dirty", "min": 10, "gain": { "clean": -0.15 }, "stat": "cleaned" },
+  "bathe_pet_here": { "name": "อุ้มสัตว์เลี้ยงอาบน้ำ", "icon": "petBath", "pose": "wash", "min": 16, "gain": { "fun": 0.4, "clean": -0.1 } },
   "walk": { "name": "เดินไปตรงนี้", "icon": "foot", "pose": "stand", "min": 0, "hidden": true, "gain": {} }
 }

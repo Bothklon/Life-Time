@@ -1,7 +1,7 @@
 // Goal System rules: optional goals, first steps, prestige and family tiers. Pure logic: no Pixi, no DOM, no random numbers.
 // The game reports what happened through track(); evaluate() compares the counters and the house with data/goals.json.
 // Goals only ever add something: nothing here locks a feature or takes anything away.
-const COUNTS = ['income', 'freelance', 'hops', 'moveUp', 'moves', 'kids', 'flirts', 'meals', 'party', 'thieves', 'fires', 'clowns', 'spared', 'ghosts', 'billRow', 'billsPaid', 'jobs', 'styled', 'dug'];
+const COUNTS = ['income', 'freelance', 'hops', 'moveUp', 'moves', 'kids', 'flirts', 'meals', 'party', 'thieves', 'fires', 'clowns', 'spared', 'ghosts', 'billRow', 'billsPaid', 'jobs', 'styled', 'dug', 'petsAdopted', 'straysAdopted', 'petChampWins'];
 const HOLDS = ['v20', 'v35', 'lux', 'room', 'pool']; // days in a row; room and pool hold the day the house became ready
 const SNACKS = ['snack', 'leftover', 'cook', 'serve_meal', 'grill_bbq', 'heat_meal'];
 const LUXURY = ['hottub', 'piano', 'pool_table', 'tv_home'];
@@ -79,6 +79,8 @@ export function track(sim, type, d) {
   else if (type === 'jealousy') sim.goalCaught = true;
   else if (type === 'jobChanged') { if (d.job) n.jobs++; }
   else if (type === 'roomStyled' || type === 'floorPainted' || type === 'wallPainted') n.styled++;
+  else if (type === 'petAdopted') { n.petsAdopted++; if (d?.fromStray) n.straysAdopted++; }
+  else if (type === 'petContestResult') { if (d?.won && d?.isChamp) n.petChampWins++; }
   else {
     const k = { careerHop: 'hops', babyGrowUp: 'kids', burglarCaught: 'thieves', fireOut: 'fires', clownCheered: 'clowns', grimSpared: 'spared', ghostArrive: 'ghosts' }[type];
     if (k) n[k]++;
@@ -188,6 +190,10 @@ export function progress(sim, d, memo = {}) {
     case 'allSkills': return every(Object.entries(sim.data.balance.skills).map(([k, name]) => { const best = Math.floor(Math.max(0, ...s.people.map(p => p.skills[k] || 0))); return { text: `${name} ${best} จาก 10`, done: best >= 10 }; }));
     case 'clothes': return plain(s.wardrobe.length, ' ชิ้น');
     case 'acts': return plain(g.acts.length, ' อย่าง');
+    case 'petBond': {
+      const best = Math.floor(Math.max(0, ...(s.pets || []).flatMap(p => [p.needs?.bond || 0, ...Object.values(p.bonds || {})])));
+      return plain(best);
+    }
     case 'day': return { ...plain(s.day, ' วัน'), parts: d.stages.map(([day, pts]) => ({ text: `วันที่ ${day} ได้ ${pts} แต้ม`, done: s.day >= day })) };
     default: return { have: 0, need, ok: false, parts: [] };
   }
@@ -245,6 +251,8 @@ function lookBack(sim) {
   if (s.stats.babies && s.people.some(p => p.age === 'child')) n.kids = Math.max(n.kids, 1);
   if (s.day > 1 && (lots.find(l => l.id === s.lotId)?.price || 0) > (sim.data.balance.build?.startingFund ?? 20000)) n.moves = n.moveUp = 1; // too dear for a first home
   n.income = Math.max(n.income, netWorth(sim) - (sim.data.balance.build?.startingFund ?? 20000), 0);
+  if ((s.pets || []).length > 0) n.petsAdopted = Math.max(n.petsAdopted, s.pets.length);
+  if (s.petShow?.goldCollar) n.petChampWins = Math.max(n.petChampWins, 1);
 }
 
 // The closest goal that a player can work on; a waiting reward comes first.

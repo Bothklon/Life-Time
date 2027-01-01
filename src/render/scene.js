@@ -9,6 +9,7 @@ import { createPuffs } from '../../core/fx/puff.js';
 import { createAmbientFx } from '../../core/fx/ambient.js';
 import { createBloom } from '../../core/fx/bloom.js';
 import { createRig, mirrorPose, POSES } from '../../core/fx/rig.js';
+import { createPetRig } from '../../core/fx/pet-rig.js';
 import { beatAt } from '../../core/fx/puppet.js';
 import { bakeCanvas, cut, cutPoly, dot, line, noiseTile, oval, toTexture } from '../../core/paper.js';
 import { footprint, inBox, iso, turn, turnBox } from '../../core/iso/project.js';
@@ -29,6 +30,7 @@ const STAIN_ART = {
   news: g => { cut(g, cutPoly([[10, 17], [28, 7], [46, 15], [28, 26]], 5, .3, 9), '#efe8d8', { depth: 1.4, rim: .8 }); line(g, 'M18 17L29 11M22 19.5L33 13.500M26 22L38 15.500', '#7b7687', 1.3, .8); },
 };
 import { bakePart, bakeProp, CANE, hasBackHair, jointsOf, lookKey, lookOf, moodForDoll, PARTS, propForAction, proportionOf } from './doll.js';
+import { bakePetPart, PET_PARTS, petLookKey, petProportion } from './pet-art.js';
 import { ICONS } from './icons.js';
 import { bellyOf } from '../logic/family.js';
 import { chatty } from '../logic/callers.js';
@@ -79,7 +81,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   const view = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1, pads: { top: 110, bottom: 150 }, w: 0, h: 0 };
   let spec = sim.lotSpec();
   let V = plotView(spec.cols, spec.rows); // which corner of the plot we look from; world tiles in, picture out
-  const objs = new Map(), actors = new Map(), glows = new Map(), vehs = new Map(), streetLamps = new Map();
+  const objs = new Map(), actors = new Map(), petActors = new Map(), glows = new Map(), vehs = new Map(), streetLamps = new Map();
   let mb = null, trash = null, fxClock = 0, fxTick = 0;
   const traffic = createTraffic(spec);
   let clock = 0, beat = -1, vehClock = 0, selected = 0, ghost = null, order = '', order2 = '', hidden = 0, building = false, alive = true, wallMode = 'cutaway', viewFloor = 0, roomGlow = null;
@@ -570,6 +572,98 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       }
     }
   }
+  // ---- pets (procedural paper-cut, 12 FPS stop-motion, 1F/2F stair support) ----
+  const petCardTex = () => tex.sprite('petCard', () => bakeCanvas(28, 32, g => cut(g, { path: new Path2D('M14 2a11 11 0 0 1 4 21l-4 5-4-5a11 11 0 0 1 4-21z'), box: [3, 2, 22, 26] }, '#fff8ee', { depth: 2, rim: 1, wash: .35 }), 3), .5, .94);
+  function makePetActor(pet, stage, mood = 'normal', keyId = pet.id) {
+    const lk = petLookKey(pet, stage, mood);
+    const make = part => { const q = PET_PARTS[part]; return tex.sprite(`pet|${part}|${lk}`, () => bakePetPart(part, pet, stage, data.pets, { mood }), q.ax / q.w, q.ay / q.h); };
+    const rig = createPetRig(make);
+    const shade = new Sprite(shadeTex); shade.anchor.set(.5); shade.scale.set(.78, .72); rig.node.addChildAt(shade, 0);
+    const bub = new Container(), card = petCardTex(), ic = new Sprite(Texture.EMPTY);
+    ic.anchor.set(.5); ic.y = -16; ic.scale.set(.68); bub.addChild(card, ic); bub.visible = false; notes.addChild(bub);
+    sorted.addChild(rig.node);
+    const a = { rig, bub, ic, lk, shade, x: pet.x + .5, y: pet.y + .5, z: 0, fl: pet.fl === 1 ? 1 : 0, px: 0, py: 0, seed: petActors.size * 3.1 + 1.3, icon: '' };
+    petActors.set(keyId, a);
+    return a;
+  }
+  function stepPetActors(t, dt, tick, steppedMove = stopMotion()) {
+    const list = sim.s.pets || [];
+    const stray = sim.s.stray;
+    const activeIds = new Set(list.map(p => p.id));
+    if (stray) activeIds.add('__stray__');
+    for (const [id, old] of petActors) if (!activeIds.has(id)) { old.rig.node.destroy({ children: true }); old.bub.destroy({ children: true }); petActors.delete(id); order = ''; order2 = ''; }
+    for (const pet of list) {
+      const stage = sim.petStage(pet);
+      const mood = (pet.happyMin > 0 || (pet.needs && Math.min(pet.needs.hunger ?? 0, pet.needs.fun ?? 0, pet.needs.hygiene ?? 0, pet.needs.bond ?? 0) >= 75)) ? 'happy' : 'normal';
+      const curLk = petLookKey(pet, stage, mood);
+      let a = petActors.get(pet.id);
+      if (a && a.lk !== curLk) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); petActors.delete(pet.id); a = null; order = ''; order2 = ''; }
+      a ??= makePetActor(pet, stage, mood, pet.id);
+      const gx = pet.x + .5, gy = pet.y + .5;
+      let targetZ = 0, afl = pet.fl === 1 ? 1 : 0;
+      if (pet.stair) {
+        const prog = Math.max(0, Math.min(1, pet.stair.dist / (pet.stair.total || 3)));
+        const sz = pet.stair.up ? prog * Z2 : (1 - prog) * Z2;
+        afl = sz >= Z2 * .5 ? 1 : 0;
+        targetZ = afl === 1 ? sz - Z2 : sz;
+      }
+      const wantSorted = afl === 1 ? sorted2 : sorted;
+      if (a.rig.node.parent !== wantSorted) { wantSorted.addChild(a.rig.node); order = ''; order2 = ''; }
+      if (!steppedMove || tick) {
+        const effDt = steppedMove ? (1 / 12) : dt;
+        const k = 1 - Math.exp(-effDt * 16), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5 || a.fl !== afl;
+        a.x += (gx - a.x) * (far ? 1 : k); a.y += (gy - a.y) * (far ? 1 : k); a.z = far ? targetZ : (a.z || 0) + (targetZ - (a.z || 0)) * k;
+      }
+      a.fl = afl;
+      const [sx, sy] = V.iso(a.x, a.y, a.z);
+      a.rig.node.position.set(sx, sy);
+      a.shade.visible = !pet.stair;
+      const zShift = afl === 1 ? Z2_PX : 0;
+      a.px = sx; a.py = sy - zShift;
+      const low = sim.lowestPetNeed(pet);
+      a.bub.visible = Boolean(low) && !building && (afl === 0 || viewFloor === 1);
+      if (a.bub.visible) {
+        const bobY = reduced() ? 0 : Math.sin(t * 2.5 + a.seed) * 1.5;
+        a.bub.position.set(a.px, a.py - (stage === 'baby' ? 36 : 44) + bobY);
+        const iconKey = `${low.icon}|#a42c22`;
+        if (iconKey !== a.icon) { const n = iconTex(low.icon, '#a42c22'); n.y = -16; n.scale.set(.68); a.ic.destroy(); a.bub.addChild(a.ic = n); a.icon = iconKey; }
+      }
+      if (tick) {
+        const { scale, headScale } = petProportion(stage);
+        const walking = pet.cur?.phase === 'walk';
+        const face = V.dir(pet.dir ?? 1);
+        const rate = stage === 'senior' ? 4 : 6;
+        const stepIdx = reduced() ? 0 : Math.floor((t + a.seed) * rate);
+        const tailBeat = reduced() ? 1 : Math.floor((t + a.seed) * (walking ? 6 : 3));
+        const earTwitch = reduced() ? 0 : (Math.floor((t + a.seed) * 1.5) % 5 === 0 ? 1 : 0);
+        a.rig.set({ walking, step: stepIdx, tailBeat, earTwitch, flip: face === 1 || face === 2, scale, headScale });
+      }
+    }
+    // Render stray walk-by on the front sidewalk if present
+    if (stray) {
+      const stMood = stray.bond >= 40 ? 'happy' : 'normal';
+      const stPet = { ...stray, collar: 0, fl: 0 };
+      const stLk = petLookKey(stPet, 'adult', stMood);
+      let a = petActors.get('__stray__');
+      if (a && a.lk !== stLk) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); petActors.delete('__stray__'); a = null; order = ''; }
+      a ??= makePetActor(stPet, 'adult', stMood, '__stray__');
+      if (a.rig.node.parent !== sorted) { sorted.addChild(a.rig.node); order = ''; }
+      const gx = stray.x + .5, gy = stray.y + .5;
+      if (!steppedMove || tick) {
+        const effDt = steppedMove ? (1 / 12) : dt;
+        const k = 1 - Math.exp(-effDt * 14), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5;
+        a.x += (gx - a.x) * (far ? 1 : k); a.y += (gy - a.y) * (far ? 1 : k);
+      }
+      const [sx, sy] = V.iso(a.x, a.y, 0);
+      a.rig.node.position.set(sx, sy); a.px = sx; a.py = sy; a.bub.visible = false;
+      if (tick) {
+        const face = V.dir(stray.dir ?? 0);
+        const stepIdx = reduced() ? 0 : Math.floor((t + a.seed) * 5);
+        const tailBeat = reduced() ? 1 : Math.floor((t + a.seed) * 4);
+        a.rig.set({ walking: true, step: stepIdx, tailBeat, earTwitch: 0, flip: face === 1 || face === 2, scale: 1, headScale: 1 });
+      }
+    }
+  }
   function dressVeh(sp, v, rot) {
     const m = vehicleModel(v), q = frame(m, rot), [w, d] = footprint(m.w, m.d, rot), [cx, cy] = iso(w / 2, d / 2);
     sp.anchor.set((-q.x + cx) / q.w, (-q.y + cy) / q.h);
@@ -630,6 +724,10 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     for (const a of actors.values()) if (a.rig.node.parent === container) {
       if (a.s) riders.push(a); else { const [x, y] = V.to(a.x, a.y); list.push({ node: a.rig.node, box: [x - .2, y - .2, 0, x + .2, y + .2, 1.4] }); }
     }
+    for (const a of petActors.values()) if (a.rig.node.parent === container) {
+      const [x, y] = V.to(a.x, a.y);
+      list.push({ node: a.rig.node, box: [x - .18, y - .18, 0, x + .18, y + .18, 0.7] });
+    }
     const nodes = [];
     for (const i of isoOrder(list.map(l => l.box))) { const l = list[i], on = riders.filter(a => a.s.o.id === l.id && l.id); if (l.rot === 1 || l.rot === 2) nodes.push(...on.map(a => a.rig.node), l.node); else nodes.push(l.node, ...on.map(a => a.rig.node)); }
     const key = nodes.map(n => n.uid).join();
@@ -674,6 +772,8 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     const [wx, wy] = toWorld(px, py), ly = wy + (viewFloor === 1 ? Z2_PX : 0);
     const cast = [...sim.s.people, ...sim.s.guests, ...(sim.s.npcs || []).filter(chatty)];
     if (!building) for (const p of [...cast].reverse()) { const a = actors.get(p.id); const on = (x, y, up) => Math.abs(wx - x) < 17 && wy < y && wy > y - up; if (a && !p.away && (a.fl || 0) === viewFloor && (a.lying ? on(a.px, a.py - 30, 62) || on(a.bodyX, a.bodyY + 8, 52) : on(a.px, a.py + 8, 100))) return { person: p.id }; }
+    if (!building) for (const pet of [...(sim.s.pets || [])].reverse()) { const a = petActors.get(pet.id); if (a && (a.fl || 0) === viewFloor && Math.abs(wx - a.px) < 20 && wy < a.py + 10 && wy > a.py - 46) return { pet: pet.id }; }
+    if (!building && sim.s.stray && viewFloor === 0) { const a = petActors.get('__stray__'); if (a && Math.abs(wx - a.px) < 22 && wy < a.py + 12 && wy > a.py - 46) return { stray: true }; }
     const wantSorted = viewFloor === 1 ? sorted2 : sorted;
     const hits = [...objs.values()].filter(e => e.sp.visible && (e.o.fl || 0) === viewFloor && inBox(wx, ly, e.box)).sort((a, b) => wantSorted.children.indexOf(b.sp) - wantSorted.children.indexOf(a.sp));
     if (!building && viewFloor === 0 && mb?.sp?.visible && (inBox(wx, wy, mb.hitBox) || Math.hypot(wx - mb.sp.x, wy - (mb.sp.y - 24)) < 26)) {
@@ -755,7 +855,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     [view.tx, view.ty] = V.iso(...at); clampView(); view.x = view.tx; view.y = view.ty;
     tex.show(lotBase, ...makeBase()); putIsland(); drawGrid(); drawPanes(); paintTown();
     routeFlash.clear(); flashT = 0; roomGlow.position.set(...V.iso((spec.cols - 1) * .45, (spec.rows - 1) * .44, .5));
-    order = ''; order2 = ''; syncSurfaces(); syncObjects(); syncMailbox(); syncStreetProps(); stepActors(beatAt(clock), 0, true); stepVehicles(0); beat = -1; drawGhost1F();
+    order = ''; order2 = ''; syncSurfaces(); syncObjects(); syncMailbox(); syncStreetProps(); stepActors(beatAt(clock), 0, true); stepPetActors(beatAt(clock), 0, true); stepVehicles(0); beat = -1; drawGhost1F();
     if (ghost) setGhost({ type: ghost.type, x: ghost.x, y: ghost.y, rot: ghost.rot, fl: ghost.fl, id: ghost.id, ok: ghost.ok, hostId: ghost.hostId }); else drawMark(mark);
     sortAll();
   }
@@ -784,6 +884,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     const b = beatAt(clock), stepped = b !== beat, step = stopMotion(); beat = b;
     if (stepped) { syncSurfaces(); syncDoors(); syncObjects(); syncMailbox(); syncStreetProps(); syncStains(); }
     stepActors(step ? b : clock, dt, !step || stepped, step);
+    stepPetActors(step ? b : clock, dt, !step || stepped, step);
     if (!step || stepped) { const vdt = Math.min(.2, Math.max(0, clock - vehClock)); vehClock = clock; stepVehicles(vdt); sortAll(); }
     if (stepped) {
       const min = sim.s.min, l = lightAt(min), dk = darkAt(min), baseLawn = curTheme === 'fountain' ? 0x9abaa7 : LAWN; const lt = blend(0xffffff, 0xa08cb8, dk), far = dk > 0 ? tintOf(l, lt) : l, near = blend(l, 0xc9a8b4, dk * .8); lit.tint = near; ground.tint = far; lawn.tint = tintOf(baseLawn, far); windows.visible = dk > .05; windows.alpha = dk * .9; const up = sim.s.people.some(p => !p.away && data.actions[p.cur?.action]?.pose !== 'lie'); roomGlow.alpha += ((up ? dk * .5 : 0) - roomGlow.alpha) * .15; for (const g of glows.values()) g.alpha = dk * .85;
@@ -819,17 +920,29 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   }
   stage.app.ticker.add(tick);
   stage.start();
-  syncDoors(); syncObjects(); syncMailbox(); syncStreetProps(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll();
+  syncDoors(); syncObjects(); syncMailbox(); syncStreetProps(); syncStains(); stepActors(0, 1, true); stepPetActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll();
   return {
     get kind() { return stage.kind; }, get stopMotion() { return stopMotion(); }, quality: stage.quality, view, ready: () => tex.ready(), stats: () => ({ kind: stage.kind, bytes: tex.bytes, count: tex.count, fps: stage.app.ticker.FPS, ambient: ambient.busy }),
     flower: () => (bloom.node.visible ? [(bloom.node.x - view.x) * view.z + view.w / 2, (bloom.node.y - view.y) * view.z + mid()] : null), // on screen, like screen()
     streetProps: () => ({ trash: Boolean(trash), lamps: streetLamps.size }),
     select(i) { selected = i; }, focus(i) { const a = actors.get(i); if (a && !a.gone) { view.tx = a.px; view.ty = a.py - 20; clampView(); } },
+    focusPet(petId, sheetOpen = false) {
+      const pet = sim.pet(petId);
+      if (!pet) return;
+      const targetFl = pet.fl === 1 ? 1 : 0;
+      if (targetFl !== viewFloor) { viewFloor = targetFl; applyFloorVis(); syncObjects(); stepActors(beatAt(clock), 0, true); stepPetActors(beatAt(clock), 0, true); sortAll(); }
+      const a = petActors.get(petId);
+      if (a) {
+        view.tx = a.px;
+        view.ty = a.py - (sheetOpen ? -16 : 16);
+        clampView();
+      }
+    },
     build(on) { building = on; applyFloorVis(); if (!on) { setGhost(null); drawMark(null); } }, ghost: setGhost, mark: drawMark,
     floor(fl) {
       if (fl !== undefined) {
         const next = fl ? 1 : 0;
-        if (next !== viewFloor) { viewFloor = next; applyFloorVis(); syncObjects(); stepActors(beatAt(clock), 0, true); sortAll(); }
+        if (next !== viewFloor) { viewFloor = next; applyFloorVis(); syncObjects(); stepActors(beatAt(clock), 0, true); stepPetActors(beatAt(clock), 0, true); sortAll(); }
       }
       return viewFloor;
     },

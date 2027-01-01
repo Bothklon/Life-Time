@@ -11,8 +11,8 @@ const again = s => new Sim(data, sanitize(data, JSON.parse(JSON.stringify(toSave
 const pass = s => { s.s.day++; s.emit('day', { day: s.s.day }); G.evaluate(s); }; // a night without living through it
 const old = s => { const raw = JSON.parse(JSON.stringify(toSave(s.s))); delete raw.goals; raw.v = raw.version = 17; return raw; };
 
-test('goal data: 32 goals, valid rewards, categories, first steps and rising tiers', () => {
-  assert.equal(all.length, 32); assert.equal(new Set(all.map(d => d.id)).size, 32);
+test('goal data: 36 goals, valid rewards, categories, first steps and rising tiers', () => {
+  assert.equal(all.length, 36); assert.equal(new Set(all.map(d => d.id)).size, 36);
   for (const d of all) { assert.ok(['work', 'home', 'folk', 'skill', 'legend'].includes(d.cat), d.id); assert.ok(d.pts > 0 && d.need > 0 && d.title && d.hint, d.id); assert.ok(d.cash > 0 || d.prize?.name || d.stages, d.id); }
   for (const p of ['empty', 'built']) { const o = data.goals.onboarding[p]; assert.equal(o.steps.length, 5); assert.ok(o.opensAfter <= 5); }
   data.goals.tiers.slice(2).forEach((t, i) => assert.ok(t.pts > (data.goals.tiers[i + 1].pts || 0)));

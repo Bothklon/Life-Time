@@ -1175,7 +1175,7 @@ test('save migration v12 -> v13 preserves starter house lot, rooms and doors', (
 test('v0.6.0 catalog integrity: 80+ items across 9 categories, every item has valid actions and procedural model', async () => {
   const { MODELS } = await import('../src/render/furniture.js');
   const items = Object.entries(data.catalog.items);
-  assert.equal(data.catalog.groups.length, 9);
+  assert.equal(data.catalog.groups.length, 10);
   assert.ok(items.length >= 80, `expected >=80 items, got ${items.length}`);
   for (const [id, it] of items) {
     assert.ok(MODELS.includes(id), `missing paper-cut model for ${id}`);

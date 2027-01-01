@@ -287,3 +287,54 @@ test('sparse ambience keeps one timer, stays quiet when it should, and stops whe
   audio.setSfxMuted(false); assert.equal(timers.size, 1);
   audio.destroy(); assert.equal(timers.size, 0);
 });
+
+test('Phase 2 pet SFX cues exist, stay mobile-safe, respect sfx level, and play cleanly', () => {
+  const petEvents = [
+    'pet.bark', 'pet.bark_warn', 'pet.meow', 'pet.purr',
+    'pet.eat', 'pet.play', 'pet.bath', 'pet.scratch', 'pet.trick', 'pet.adopt', 'pet.stray',
+    'pet.show_applause', 'pet.show_win',
+  ];
+  const { MockAudioContext } = makeMockAudioContext();
+  let clock = 40000;
+  const audio = createPaperAudio({ config: sfxConfig, AudioContextCtor: MockAudioContext, now: () => clock });
+  audio.unlock();
+  for (const ev of petEvents) {
+    const sound = foleyMap[ev];
+    assert.ok(sound, `foley.json maps ${ev}`);
+    const cue = sfxConfig.cues[sound];
+    assert.ok(cue, `sfx-cues.json defines ${sound}`);
+    assert.ok(cue.gain <= 0.35, `${sound} gain stays mobile-safe`);
+    assert.ok(cue.layers.length <= 6, `${sound} fits polyphony budget`);
+    assert.ok(cue.channel === 'sfx' || cue.channel === 'foley', `${sound} routes through sfx level`);
+    clock += 1000;
+    assert.equal(audio.play(sound), true, `${sound} plays cleanly`);
+  }
+  audio.setLevel('sfx', 'off');
+  clock += 1000;
+  assert.equal(audio.play('pet_bark_happy'), false, 'pet cues respect sfx off');
+  audio.setLevel('sfx', 'soft');
+  clock += 1000;
+  assert.equal(audio.play('pet_meow'), true, 'pet cues resume on sfx soft');
+  audio.destroy();
+});
+
+test('Phase 3 pet show applause and celebration cues exist, stay mobile-safe, and play cleanly', () => {
+  const showEvents = ['pet.show_applause', 'pet.show_win'];
+  const { MockAudioContext } = makeMockAudioContext();
+  let clock = 60000;
+  const audio = createPaperAudio({ config: sfxConfig, AudioContextCtor: MockAudioContext, now: () => clock });
+  audio.unlock();
+  for (const ev of showEvents) {
+    const sound = foleyMap[ev];
+    assert.ok(sound, `foley.json maps ${ev}`);
+    const cue = sfxConfig.cues[sound];
+    assert.ok(cue, `sfx-cues.json defines ${sound}`);
+    assert.ok(cue.gain <= 0.35, `${sound} gain stays mobile-safe`);
+    assert.ok(cue.layers.length <= 6, `${sound} fits polyphony budget`);
+    assert.ok(cue.channel === 'sfx' || cue.channel === 'foley', `${sound} routes through sfx level`);
+    clock += 1000;
+    assert.equal(audio.play(sound), true, `${sound} plays cleanly`);
+  }
+  assert.ok(sfxConfig.cues.pet_show_win.duck, 'pet_show_win gently ducks music');
+  audio.destroy();
+});

@@ -19,5 +19,8 @@
   { "id": "photo", "title": "รูปแรกไม่มีใครหลับตา", "hint": "ถ่ายรูปลงอัลบั้ม 1 รูป", "stat": "photos", "goal": 1, "money": 60, "icon": "camera" },
   { "id": "selfboss", "title": "เจ้านายคนใหม่คือตัวเอง", "hint": "ลาออกแล้วหาเงินจากงานอิสระได้ 1 ครั้ง", "stat": "wentFree", "goal": 1, "money": 120, "icon": "brush" },
   { "id": "nextdoor", "title": "สองบ้าน หนึ่งโต๊ะ", "hint": "ชวนครอบครัวอื่นที่เราเล่นแวะมาบ้าน 1 ครั้ง", "stat": "familyVisits", "goal": 1, "money": 100, "icon": "home" },
-  { "id": "crib", "title": "เปลที่ว่างลง", "hint": "น้องไปอยู่กับคนดูแลชั่วคราว", "stat": "babiesLost", "goal": 1, "money": 0, "icon": "baby", "secret": true }
+  { "id": "crib", "title": "เปลที่ว่างลง", "hint": "น้องไปอยู่กับคนดูแลชั่วคราว", "stat": "babiesLost", "goal": 1, "money": 0, "icon": "baby", "secret": true },
+  { "id": "pet_first", "title": "สมาชิกสี่ขาคนแรก", "hint": "รับเลี้ยงสัตว์เลี้ยงเข้าบ้านครั้งแรก", "stat": "petsAdopted", "goal": 1, "money": 100, "icon": "heart" },
+  { "id": "pet_hero", "title": "ฮีโร่สี่ขาประจำบ้าน", "hint": "สัตว์เลี้ยงช่วยไล่ขโมยหรือจับหนูครั้งแรก", "stat": "petHero", "goal": 1, "money": 150, "icon": "star" },
+  { "id": "pet_champ", "title": "ถ้วยแรกของเจ้าสี่ขา", "hint": "คว้าถ้วยแชมป์จากงานประกวดสัตว์เลี้ยงวันอาทิตย์", "stat": "petShowWins", "goal": 1, "money": 200, "icon": "star" }
 ]

@@ -8,6 +8,7 @@
     { "id": "lighting", "name": "แสงสว่าง" },
     { "id": "deco", "name": "ตกแต่ง/สวน" },
     { "id": "skills", "name": "ทักษะ/กิจกรรม" },
+    { "id": "pets", "name": "สัตว์เลี้ยง" },
     { "id": "rewards", "name": "ของรางวัล" }
   ],
   "items": {
@@ -124,6 +125,23 @@
     "dessert_cart": { "name": "รถเข็นขนมหวานปาร์ตี้", "group": "rewards", "rewardGoal": "soc_popular_6", "bonus": "หยิบขนมหวานฟรี 6 ชิ้น เติมอิ่มและสนุก", "price": 700, "w": 1, "d": 1, "h": 1.56, "slots": 2, "groupAct": true, "place": "any", "decor": 16, "actions": ["dessert_snack", "refill_dessert"] },
     "fate_hourglass": { "name": "นาฬิกาทรายท้าชะตา", "group": "rewards", "rewardGoal": "chs_beat_reaper", "bonus": "เพิ่มโอกาสขอร้องยมทูตสำเร็จ +35%", "price": 750, "w": 1, "d": 1, "h": 0.87, "slots": 1, "place": "in", "onSurface": true, "surfaceTarget": ["table", "endtable", "counter", "desk"], "hourglass": true, "decor": 16, "depreciate": false, "actions": ["admire"] },
     "toy_box_limited": { "name": "กล่องของเล่นลายลิมิเต็ด", "group": "rewards", "rewardGoal": "soc_raise_child", "bonus": "เล่นสนุกได้ทั้งเด็กและผู้ใหญ่ เพิ่มงานฝีมือ", "price": 480, "w": 1, "d": 1, "h": 0.8, "slots": 2, "groupAct": true, "place": "in", "decor": 15, "actions": ["play_toybox"] },
-    "secret_plaque": { "name": "ป้ายความทรงจำลับ", "group": "rewards", "rewardGoal": "chs_ghost_meet", "bonus": "ป้ายที่ระลึกคืนผีเที่ยงคืน", "price": 420, "w": 1, "d": 1, "h": 1.26, "slots": 1, "place": "in", "decor": 15, "depreciate": false, "actions": ["admire"] }
+    "secret_plaque": { "name": "ป้ายความทรงจำลับ", "group": "rewards", "rewardGoal": "chs_ghost_meet", "bonus": "ป้ายที่ระลึกคืนผีเที่ยงคืน", "price": 420, "w": 1, "d": 1, "h": 1.26, "slots": 1, "place": "in", "decor": 15, "depreciate": false, "actions": ["admire"] },
+
+    "pet_bowl_paper": { "name": "ชามข้าวกระดาษ", "group": "pets", "price": 45, "w": 1, "d": 1, "h": 0.24, "slots": 1, "place": "any", "petRole": "food", "petMult": 1.0, "actions": ["refill_pet_bowl"] },
+    "pet_bowl_steel": { "name": "ชามข้าวคู่สแตนเลส", "group": "pets", "price": 110, "w": 1, "d": 1, "h": 0.26, "slots": 1, "place": "any", "decor": 4, "petRole": "food", "petMult": 1.25, "actions": ["refill_pet_bowl"] },
+    "pet_feeder_auto": { "name": "เครื่องให้อาหารอัตโนมัติ", "group": "pets", "price": 320, "w": 1, "d": 1, "h": 0.96, "slots": 1, "place": "in", "decor": 6, "petRole": "food", "petAuto": true, "petMult": 1.4, "actions": ["refill_pet_bowl"] },
+    "pet_bed_cotton": { "name": "เบาะผ้าฝ้าย", "group": "pets", "price": 80, "w": 1, "d": 1, "h": 0.22, "slots": 0, "place": "in", "decor": 4, "petRole": "bed", "petMult": 1.0, "actions": [] },
+    "pet_house_wood": { "name": "บ้านหมาไม้กระดาษ", "group": "pets", "price": 190, "w": 1, "d": 1, "h": 1.02, "slots": 0, "place": "any", "decor": 8, "petRole": "bed", "petMult": 1.25, "actions": [] },
+    "pet_bed_royal": { "name": "เตียงเจ้าหญิงสี่ขา", "group": "pets", "price": 350, "w": 1, "d": 1, "h": 0.66, "slots": 0, "place": "in", "decor": 14, "petRole": "bed", "petMult": 1.45, "actions": [] },
+    "pet_litter_box": { "name": "กระบะทรายแมว", "group": "pets", "price": 75, "w": 1, "d": 1, "h": 0.24, "slots": 1, "place": "in", "petRole": "litter", "petMult": 1.0, "actions": ["scoop_litter"] },
+    "pet_litter_dome": { "name": "กระบะทรายมีโดม", "group": "pets", "price": 180, "w": 1, "d": 1, "h": 0.74, "slots": 1, "place": "in", "decor": 4, "petRole": "litter", "petMult": 1.35, "actions": ["scoop_litter"] },
+    "pet_tub": { "name": "อ่างอาบน้ำสี่ขา", "group": "pets", "price": 220, "w": 1, "d": 1, "h": 0.74, "slots": 1, "place": "any", "decor": 4, "petRole": "tub", "actions": ["bathe_pet_here"] },
+    "pet_ball": { "name": "ลูกบอลยาง", "group": "pets", "price": 35, "w": 1, "d": 1, "h": 0.34, "slots": 0, "place": "any", "petRole": "toy", "petMult": 1.0, "actions": [] },
+    "pet_wand": { "name": "ไม้ตกแมว", "group": "pets", "price": 40, "w": 1, "d": 1, "h": 0.82, "slots": 0, "place": "in", "petRole": "toy", "petMult": 1.15, "actions": [] },
+    "pet_scratcher": { "name": "เสาลับเล็บ", "group": "pets", "price": 95, "w": 1, "d": 1, "h": 1.0, "slots": 0, "place": "in", "decor": 4, "petRole": "scratch", "petMult": 1.2, "actions": [] },
+    "pet_cat_tree": { "name": "คอนโดแมว 3 ชั้น", "group": "pets", "price": 340, "w": 1, "d": 1, "h": 1.68, "slots": 0, "place": "in", "decor": 12, "petRole": "scratch", "petMult": 1.5, "actions": [] },
+    "pet_door": { "name": "ประตูสัตว์เลี้ยงติดผนัง", "group": "pets", "price": 120, "w": 1, "d": 1, "h": 0.78, "slots": 0, "place": "in", "decor": 4, "petRole": "door", "actions": [] },
+    "pet_sign_guard": { "name": "ป้ายระวังหมาดุ", "group": "pets", "price": 65, "w": 1, "d": 1, "h": 1.06, "slots": 0, "place": "any", "decor": 4, "petRole": "guard", "actions": [] },
+    "pet_trophy": { "name": "ถ้วยแชมป์ประกวด", "group": "rewards", "petShowReward": true, "bonus": "ปลดล็อกเมื่อคว้าถ้วยงานประกวดสัตว์เลี้ยงวันอาทิตย์", "price": 0, "w": 1, "d": 1, "h": 0.78, "slots": 1, "place": "in", "onSurface": true, "surfaceTarget": ["table", "endtable", "counter", "desk"], "decor": 22, "depreciate": false, "petRole": "trophy", "actions": ["admire"] }
   }
 }

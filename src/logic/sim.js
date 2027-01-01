@@ -8,12 +8,13 @@ import { bellyOf, cleanBaby, cleanExpecting, cleanParents, conceive, goTogether,
 import { canInvite, guestBlocked, guestById, guestOffers, hasTag, installVisitor, insideGuests, instant, invite, isGuestId, movedHome, newLife, pruneMemoryTags, sanitizeLife, sanitizeTags, startParty, stepGuests, talked, upset, visiting } from './guests.js';
 import { freelanceKind } from './story.js';
 import { breakDuo, heard, lands, memoryBlocks, partnerSees, rebuffed, turnsDown } from './street.js';
+import { adoptPet, checkDogGuard, clearPetFarewells, defaultPetShow, enterPetContest, interactPet, interactStray, isPetShowOpen, lowestPetNeed, newDayPets, petActionsFor, petRand, petStage, rehomePet, reindexPetBonds, sanitizePets, sanitizePetShow, sanitizeStray, scorePetForContest, serializePets, serializePetShow, serializeStray, setPetCollar, spawnStray, stepPets, stepStray, unstickPets } from './pets.js';
 
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const num = (v, d, a = -Infinity, b = Infinity) => (Number.isFinite(v) ? clamp(v, a, b) : d);
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const FRONT = [1, 2, 3, 0]; // object rot -> direction index of its front
-export const VERSION = 21;
+export const VERSION = 22;
 export const MAX_SAVE_BYTES = DEFAULT_MAX_SAVE_BYTES;
 export const MAX_IMPORT_BYTES = DEFAULT_MAX_SAVE_BYTES;
 export const OPENING_KINDS = new Set(['door', 'archway', 'window']);
@@ -315,6 +316,11 @@ export const MIGRATIONS = {
     if (!raw || typeof raw !== 'object') return raw;
     return { ...raw, lot: raw.lot && typeof raw.lot === 'object' ? { ...raw.lot, upper: raw.lot.upper || null } : raw.lot };
   },
+  // v22: pets (Phase 1). Old saves default to empty pets[] and petShow without touching goals or existing state.
+  21: raw => {
+    if (!raw || typeof raw !== 'object') return raw;
+    return { ...raw, pets: Array.isArray(raw.pets) ? raw.pets : [], petShow: raw.petShow && typeof raw.petShow === 'object' ? raw.petShow : defaultPetShow() };
+  },
 };
 
 const defaultNeighbors = data => Object.fromEntries((data.people.visitors || []).map(v => [v.id, { bond: 10, visited: 0, married: false, lastContactDay: 1 }]));
@@ -355,7 +361,7 @@ export function freshState(data, people = data.people.start, seed = 7, preset = 
   const hasAdult = list.some(p => p.age !== 'child');
   const yardSpawn = chosenLot ? chosenLot.kind !== 'starter' : emptyLot;
   return {
-    seed, day: 1, min: b.startMin, money: startMoney, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, oldAge: true, memorials: [], doors: defaultDoors(data), rooms: defaultRooms(data), lotId: startLotId, lot: startLot, evictedFamilies: [], familyName: String(familyMeta.familyName || data.people.defaultFamilyName).trim().slice(0, 18) || data.people.defaultFamilyName, familyBio: String(familyMeta.familyBio || '').trim().slice(0, 80), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, guests: [], life: newLife(true, seed), nextVisitDay: 2, nextId: startObjects.length + 1, goals: newGoals(emptyLot || (chosenLot && !startLot.walls.length) ? 'empty' : 'built'),
+    seed, petSeed: ((seed * 2654435761) ^ 0x9e3779b9) >>> 0, day: 1, min: b.startMin, money: startMoney, bond: 5, leftovers: 0, bills: null, services: { maid: false, gardener: false }, npcs: [], cozyMode: !classic, classicJobMarket: classic, partyDay: 0, oldAge: true, memorials: [], doors: defaultDoors(data), rooms: defaultRooms(data), lotId: startLotId, lot: startLot, evictedFamilies: [], familyName: String(familyMeta.familyName || data.people.defaultFamilyName).trim().slice(0, 18) || data.people.defaultFamilyName, familyBio: String(familyMeta.familyBio || '').trim().slice(0, 80), memories: {}, stats: {}, wardrobe: [], neighbors: defaultNeighbors(data), visitor: null, guests: [], life: newLife(true, seed), nextVisitDay: 2, nextId: startObjects.length + 1, goals: newGoals(emptyLot || (chosenLot && !startLot.walls.length) ? 'empty' : 'built'), pets: [], petShow: defaultPetShow(), stray: null, strayDay: 0,
     objects: startObjects,
     people: list.map((p, i) => {
       const age = (!hasAdult && i === 0) ? 'adult' : ageOf(p.age);
@@ -494,6 +500,8 @@ export function sanitize(data, raw) {
   }
   s.life = sanitizeLife(raw.life, s.day, new Set((P.visitors || []).map(v => v.id)));
   for (const m of data.memories) if (raw.memories?.[m.id]) s.memories[m.id] = Math.floor(num(raw.memories[m.id], 1, 1));
+  const petFarewellId = data.pets?.copy?.farewellMemory?.id || 'pet_farewell';
+  if (raw.memories?.[petFarewellId]) s.memories[petFarewellId] = Math.floor(num(raw.memories[petFarewellId], 1, 1));
   for (const [k, v] of Object.entries(raw.stats ?? {}).slice(0, 60)) s.stats[k] = num(v, 0, 0, 1e9);
   const prices = P.wardrobe?.prices || {};
   if (Array.isArray(raw.wardrobe)) s.wardrobe = [...new Set(raw.wardrobe.filter(k => typeof k === 'string' && Object.hasOwn(prices, k)))];
@@ -598,6 +606,11 @@ export function sanitize(data, raw) {
     else { p.x = Math.round(num(r.x, Math.min(p.x, spec.cols - 1), 0, spec.cols - 1)); p.y = Math.round(num(r.y, Math.min(p.y, spec.rows - 1), 0, spec.rows - 1)); p.fl = r.fl === 1 && Boolean(s.lot?.upper?.floors?.[`${p.x},${p.y}`]) ? 1 : 0; }
   });
   if (s.people.length && s.people.every(p => p.age === 'child')) { s.people[0].age = 'adult'; s.people[0].school = null; s.people[0].years = b.life.start.adult; }
+  s.petSeed = (Number.isFinite(raw.petSeed) ? raw.petSeed : ((s.seed * 2654435761) ^ 0x9e3779b9)) >>> 0;
+  s.petShow = sanitizePetShow(raw.petShow);
+  s.pets = sanitizePets(data, raw.pets, s.people.length, spec, s.petSeed, Boolean(s.petShow.goldCollar));
+  s.stray = sanitizeStray(data, raw.stray, spec);
+  s.strayDay = Math.floor(num(raw.strayDay, 0, 0, 1e6));
   s.goals = sanitizeGoals(data, raw.goals, idOf);
   return s;
 }
@@ -664,6 +677,7 @@ export function toSave(s) {
   const day = Math.floor(num(s?.day, 1, 1, 1e6));
   const out = {
     seed: s.seed,
+    petSeed: (s.petSeed ?? ((s.seed * 2654435761) ^ 0x9e3779b9)) >>> 0,
     day,
     min: s.min,
     money: s.money,
@@ -701,6 +715,10 @@ export function toSave(s) {
     nextVisitDay: s.nextVisitDay ?? (day + 1),
     nextId: s.nextId ?? ((s.objects?.length || 0) + 1),
     goals: structuredClone(s.goals ?? null),
+    pets: serializePets(s.pets),
+    petShow: serializePetShow(s.petShow),
+    stray: serializeStray(s.stray),
+    strayDay: s.strayDay || 0,
     objects: (s.objects || []).map(serializeObject),
     people: (s.people || []).map(({ id, name, trait, gender, age, years, lifespan, farewellDay, personality, zodiac, school, crisisMin, inPool, look, outfitSlot, outfits, job, workTone, missedWork, spouse, parents, raised, expecting, x, y, fl, needs, skills, away, shift, boardMood, freelance, hopOffer, ...rest }) => ({
       ...(fl === 1 ? { fl: 1 } : {}),
@@ -793,9 +811,14 @@ export class Sim {
     for (const v of data.people.visitors || []) { state.neighbors[v.id] ??= { bond: 10, visited: 0, married: false }; state.neighbors[v.id].lastContactDay ??= state.day; state.neighbors[v.id].married = Boolean(state.neighbors[v.id].married); }
     for (const p of state.people) { p.fl = p.fl === 1 ? 1 : 0; p.stair = null; p.years ??= startYears(data, p.age); p.lifespan ??= lifespanOf(data, p.name); p.farewellDay ??= null; p.queue = []; p.cur = null; p.idle = 0; p.on = null; p.away ??= false; p.dir ??= 1; p.workTone ??= 'normal'; p.missedWork ??= 0; for (const k of DAY_KEYS) p[k] ??= 0; p.boardMood ??= null; p.freelance ??= { day: 0, earned: 0 }; p.hopOffer ??= null; p.spouse ??= null; p.parents ??= []; p.raised ??= false; p.expecting ??= null; p.gender ??= 'n'; p.age ??= 'adult'; p.ageDays ??= 0; p.personality ??= normalizePersonality(data, null, p.trait); p.zodiac ??= calcZodiac(data, p.personality); p.school ??= p.age === 'child' ? { gradeXp: 55, homeworkDone: false, missedSchool: 0, fStreak: 0 } : null; if (p.school) p.school.fStreak ??= 0; p.crisisMin ??= 0; p.inCrisis ??= false; p.inPool = Boolean(p.inPool && state.lot.pool.length); p.poolTrapped = false; }
     state.goals ??= sanitizeGoals(data, null);
+    state.petSeed = (Number.isFinite(state.petSeed) ? state.petSeed : (((state.seed || 7) * 2654435761) ^ 0x9e3779b9)) >>> 0;
+    state.pets ??= [];
+    state.petShow ??= defaultPetShow();
+    for (const pet of state.pets) { pet.fl = pet.fl === 1 ? 1 : 0; pet.cur = null; pet.stair = null; pet.decisionT = 0; }
     this.goalT = 0; this.goalDirty = true;
     this.rebuild();
     for (const p of state.people) this.unstick(p);
+    unstickPets(this);
     if (state.goals.retro && state.people.length) evaluate(this);
   }
   // ---- small helpers ----
@@ -825,6 +848,22 @@ export class Sim {
     if (p && p.needs && eff.needs) for (const [k, v] of Object.entries(eff.needs)) if (k in p.needs && Number.isFinite(v)) p.needs[k] = clamp(p.needs[k] + v);
     if (p && p.skills && eff.skill) for (const [k, v] of Object.entries(eff.skill)) if (k in p.skills && Number.isFinite(v)) p.skills[k] = clamp(p.skills[k] + v, 0, this.data.balance.skillMax);
     if (p?.job) this.applyJobEffect(p, eff);
+    const pet = (eff.petId ? this.pet(eff.petId) : this.s.pets?.[0]) || null;
+    if (pet) {
+      if (eff.petNeeds && pet.needs) {
+        for (const [k, v] of Object.entries(eff.petNeeds)) {
+          if (k in pet.needs && Number.isFinite(v)) {
+            pet.needs[k] = clamp(pet.needs[k] + v);
+            if (v > 0) pet.happyMin = Math.max(pet.happyMin || 0, 30);
+          }
+        }
+      }
+      if (Number.isFinite(eff.petBond) && eff.petBond && p) {
+        pet.bonds ??= {};
+        pet.bonds[p.id] = clamp((pet.bonds[p.id] ?? 30) + eff.petBond, 0, 100);
+        if (eff.petBond > 0) pet.happyMin = Math.max(pet.happyMin || 0, 30);
+      }
+    }
     return { ok: true };
   }
   applyJobEffect(p, eff) {
@@ -856,6 +895,21 @@ export class Sim {
   }
   wallSetOf(fl = 0) { return fl === 1 ? (this.wallSet2 || new Set()) : (this.wallSet || new Set()); }
   stairsList() { return (this.s.objects || []).filter(o => this.item(o)?.stairs); }
+  stairGeoOf(o) { return o ? stairGeo(o.x, o.y, o.rot) : null; }
+  pet(id) { return (this.s.pets || []).find(p => p.id === id) || null; }
+  adoptPet(opts) { return adoptPet(this, opts); }
+  setPetCollar(id, collar) { return setPetCollar(this, id, collar); }
+  rehomePet(id, neighbor) { return rehomePet(this, id, neighbor); }
+  interactPet(personId, petId, kind, opt) { return interactPet(this, personId, petId, kind, opt); }
+  petActionsFor(petId, personId, opts) { return petActionsFor(this, this.pet(petId), this.person(personId), opts); }
+  spawnStray(opts) { return spawnStray(this, opts); }
+  interactStray(personId, kind, opt) { return interactStray(this, personId, kind, opt); }
+  isPetShowOpen() { return isPetShowOpen(this); }
+  scorePetForContest(petId) { return scorePetForContest(this.data, this.pet(petId)); }
+  enterPetContest(petId, divisionId) { return enterPetContest(this, petId, divisionId); }
+  petRand() { return petRand(this.s); }
+  petStage(p) { return petStage(this.data, p); }
+  lowestPetNeed(p) { return lowestPetNeed(this.data, p); }
   hasUpperFloor() {
     return this.stairsList().length > 0 || hasUpperData(this.s.lot?.upper) || (this.s.objects || []).some(o => o.fl === 1);
   }
@@ -1023,7 +1077,7 @@ export class Sim {
     const sc = this.data.balance.school || { start: 480, leave: 30, carpoolWait: 60 };
     return Math.max(0, Math.ceil(sc.start - sc.leave + (sc.carpoolWait ?? 60) - this.s.min));
   }
-  setCozyMode(on) { this.s.cozyMode = Boolean(on); return { ok: true, cozyMode: this.s.cozyMode }; }
+  setCozyMode(on) { this.s.cozyMode = Boolean(on); if (this.s.cozyMode) clearPetFarewells(this); return { ok: true, cozyMode: this.s.cozyMode }; }
   setClassicJobMarket(on) { this.s.classicJobMarket = Boolean(on); return { ok: true, classicJobMarket: this.s.classicJobMarket }; }
   presetMode() { return this.s.cozyMode && !this.s.classicJobMarket ? 'cozy' : !this.s.cozyMode && this.s.classicJobMarket ? 'classic' : 'custom'; }
   applyPreset(preset) {
@@ -1031,6 +1085,7 @@ export class Sim {
     const classic = preset === 'classic';
     this.s.cozyMode = !classic;
     this.s.classicJobMarket = classic;
+    if (this.s.cozyMode) clearPetFarewells(this);
     return { ok: true, preset, cozyMode: this.s.cozyMode, classicJobMarket: this.s.classicJobMarket };
   }
   hasComputer() { return this.s.objects.some(o => this.item(o).computer && !o.broken); }
@@ -1184,6 +1239,7 @@ export class Sim {
       queue: [], cur: null, idle: 0, on: null, away: false,
     };
     this.s.people.push(child);
+    for (const pet of this.s.pets || []) pet.bonds[child.id] = 25;
     o.baby = null;
     this.emit('babyGrowUp', { pid: child.id, name: child.name });
     return true;
@@ -1218,6 +1274,7 @@ export class Sim {
     });
     for (const n of this.s.npcs) { if (n.targetPid > idx) n.targetPid--; else if (n.targetPid === idx) n.targetPid = null; if (n.cur?.mate !== undefined) n.cur = null; }
     for (const p of this.s.people) if (isNpcId(p.cur?.mate)) this.stop(p);
+    reindexPetBonds(this.s.pets, idx);
     return true;
   }
   triggerCrisis(p, cause = 'starve') {
@@ -1344,13 +1401,14 @@ export class Sim {
   hasRewardItem(type) { return this.s.objects.some(o => o.type === type && !o.broken && !o.fire); }
   isRewardUnlocked(def) {
     if (!def) return false;
+    if (def.petShowReward) return (this.s.petShow?.trophies || []).length > 0;
     if (def.rewardGoals) return hasReward(this, def.rewardGoals);
     if (def.rewardGoal) return hasReward(this, def.rewardGoal);
     return true;
   }
   isFreeReward(type) {
     const t = this.data.catalog.items[type];
-    return Boolean(t && (t.rewardGoal || t.rewardGoals) && this.isRewardUnlocked(t) && !this.s.objects.some(o => o.type === type));
+    return Boolean(t && (t.rewardGoal || t.rewardGoals || t.petShowReward) && this.isRewardUnlocked(t) && !this.s.objects.some(o => o.type === type));
   }
   addPerformance(p, n) { const m = this.data.balance.work.promote, mult = n > 0 && this.hasRewardItem('career_trophy_case') ? 1.12 : 1; p.job.xp = Math.round(clamp(p.job.xp + n * mult, -m, m)); }
   promote(p) {
@@ -2093,6 +2151,7 @@ export class Sim {
       p.away = false; p.shift = 0; p.inPool = false; p.poolTrapped = false; p.inCrisis = false; p.crisisMin = 0;
       p.x = xs[i] ?? nextSpec.gate.x; p.y = nextSpec.rows - 2; p.fl = 0; p.stair = null;
     });
+    for (const pet of this.s.pets || []) { pet.cur = null; pet.stair = null; pet.fl = 0; pet.x = nextSpec.gate.x; pet.y = Math.max(0, nextSpec.rows - 2); }
     this.settle();
     this.emit('lotMoved', { lotId: target.id, name: target.name, equity, billsPaid: billsDue, price: target.price || 0, up, money: this.s.money });
     return { ok: true, lotId: target.id, name: target.name, equity, billsPaid: billsDue, money: this.s.money };
@@ -2126,6 +2185,7 @@ export class Sim {
     this.s.money += refund;
     const curSpec = this.lotSpec(), xs = yardSpawns(curSpec);
     this.s.people.forEach((p, i) => { p.inPool = false; p.poolTrapped = false; p.fl = 0; p.stair = null; if (!p.away) { p.x = xs[i] ?? curSpec.gate.x; p.y = curSpec.rows - 2; } });
+    for (const pet of this.s.pets || []) { pet.cur = null; pet.stair = null; pet.fl = 0; pet.x = curSpec.gate.x; pet.y = Math.max(0, curSpec.rows - 2); }
     this.settle();
     this.emit('bulldozed', { refund });
     return { ok: true, refund };
@@ -2396,16 +2456,18 @@ export class Sim {
   spawnBurglar() {
     if (npcOf(this.s, 'burglar')) return false;
     this.s.burglarDay = this.s.min >= 1200 ? this.s.day + 1 : this.s.day;
+    const guard = checkDogGuard(this);
+    if (guard.chased) return false;
     if (!this.spawnNpc('burglar')) return false;
     this.emit('burglar', { kind: 'enter', hasAlarm: this.hasAlarm() });
     return true;
   }
-  settle() { this.rebuild(); for (const p of this.s.people) { if (p.cur) this.stop(p, true); this.unstick(p); } for (const g of this.s.guests) { if (g.cur?.mate !== undefined) { const m = this.person(g.cur.mate); if (m) this.stop(m); } g.cur = null; g.on = null; if (g.leaving) g.gone = true; else this.unstick(g); } for (const n of this.s.npcs || []) { n.cur = null; this.unstick(n); } }
+  settle() { this.rebuild(); for (const p of this.s.people) { if (p.cur) this.stop(p, true); this.unstick(p); } for (const g of this.s.guests) { if (g.cur?.mate !== undefined) { const m = this.person(g.cur.mate); if (m) this.stop(m); } g.cur = null; g.on = null; if (g.leaving) g.gone = true; else this.unstick(g); } for (const n of this.s.npcs || []) { n.cur = null; this.unstick(n); } unstickPets(this); }
   buy(type, x, y, rot, fl = 0) {
     if (this.repoLock) return { ok: false, reason: this.repoLock };
     const t = this.data.catalog.items[type], f0 = fl === 1 ? 1 : 0;
     if (!t) return { ok: false, reason: 'ไม่พบสินค้าชิ้นนี้' };
-    if ((t.rewardGoal || t.rewardGoals) && !this.isRewardUnlocked(t)) return { ok: false, reason: 'ปลดล็อกจากเป้าหมายชีวิตก่อนนะ' };
+    if ((t.rewardGoal || t.rewardGoals || t.petShowReward) && !this.isRewardUnlocked(t)) return { ok: false, reason: t.petShowReward ? 'ปลดล็อกเมื่อคว้าถ้วยงานประกวดสัตว์เลี้ยงวันอาทิตย์' : 'ปลดล็อกจากเป้าหมายชีวิตก่อนนะ' };
     const f = this.canPlace(type, x, y, rot, 0, f0);
     if (!f.ok) return f;
     const free = this.isFreeReward(type), cost = free ? 0 : t.price;
@@ -2725,6 +2787,12 @@ export class Sim {
     if (c.action === 'homework' && p.school) { p.school.homeworkDone = true; p.school.gradeXp = clamp(p.school.gradeXp + (this.hasRewardItem('honor_certificate') ? 22 : 18)); this.emit('homeworkDone', { pid: p.id, grade: this.schoolGrade(p) }); }
     if (o && c.action === 'dessert_snack') { o.servings = Math.max(0, (o.servings ?? 6) - 1); }
     if (o && c.action === 'refill_dessert') { o.servings = 6; }
+    if (o && c.action === 'refill_pet_bowl') { o.petFood = 100; this.emit('petEat', { by: p.name }); }
+    if (o && c.action === 'scoop_litter') { o.dirty = false; o.litterUse = 0; }
+    if (o && c.action === 'bathe_pet_here') {
+      const dirtiest = [...(this.s.pets || [])].sort((a, b) => (a.needs?.hygiene ?? 100) - (b.needs?.hygiene ?? 100))[0];
+      if (dirtiest) { dirtiest.needs.hygiene = 100; dirtiest.happyMin = 36; this.emit('petBathe', { petId: dirtiest.id, name: dirtiest.name }); }
+    }
     if (o && c.action === 'extinguish') { o.fire = false; o.fireMin = 0; o.dirty = true; this.emit('fireOut', { id: o.id, by: p.name }); }
     if (c.action === 'call_fire') { this.callFirefighter(); }
     if (c.action === 'mop') { const t = wipeStain(this, c.x, c.y); if (t) this.emit('mopped', { pid: p.id, kind: t.kind }); }
@@ -2896,6 +2964,7 @@ export class Sim {
             queue: [], cur: null, idle: 0, on: null, away: false,
           };
           s.people.push(spouse);
+          for (const pet of s.pets || []) pet.bonds[newId] = 25;
           p.spouse = newId;
           nb.married = true;
           s.guests = s.guests.filter(g => g !== v);
@@ -3003,6 +3072,8 @@ export class Sim {
     stepExpecting(this, dt);
     stepGuests(this, dt);
     this.stepNpcs(dt);
+    stepPets(this, dt);
+    stepStray(this, dt);
     this.remember();
     tick(this, dt);
     if (this.agesDue) this.settleAges();
@@ -3030,7 +3101,7 @@ export class Sim {
     const L = this.data.balance.life, at = p?.age === 'child' ? L.adultAt : p?.age === 'adult' ? L.elderAt : null;
     return at === null ? null : Math.max(0, at - p.years);
   }
-  setOldAge(on) { this.s.oldAge = Boolean(on); if (!on) for (const p of this.s.people) p.farewellDay = null; }
+  setOldAge(on) { this.s.oldAge = Boolean(on); if (!on) { for (const p of this.s.people) p.farewellDay = null; clearPetFarewells(this); } }
   growUp(p) {
     this.stop(p); p.queue = [];
     p.age = 'adult'; p.raised = true; p.school = null; p.missedWork = 0;
@@ -3076,6 +3147,7 @@ export class Sim {
     for (const p of s.people) if (p.school) p.school.homeworkDone = false;
     for (const p of s.people) p.years++;
     this.settleAges();
+    newDayPets(this);
     if (s.bills && s.bills.amount > 0 && !s.bills.late) {
       s.bills.daysLeft--;
       if (s.bills.daysLeft <= 0) this.runRepo();
