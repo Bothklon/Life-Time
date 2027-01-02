@@ -704,7 +704,7 @@ export function createCommunitySession(homeSim, lotId, personIds, petIds = [], o
     if (vid && !clonedNeighbors[vid]) {
       clonedNeighbors[vid] = { bond: 0, met: false, lastContactDay: day, tags: [] };
     }
-    return { ...body, ...g, vid, visitorId: vid, mode: g.mode || 'visit', marks: g.marks || {}, score: g.score || 0, hurt: g.hurt || 0, leaving: false, away: false, fade: 0 };
+    return { ...body, ...g, vid, visitorId: vid, mode: g.mode || 'visit', marks: g.marks || {}, score: g.score || 0, hurt: g.hurt || 0, leaving: false, away: false, fade: 1 };
   });
 
   const state = {
@@ -966,8 +966,11 @@ export function syncCommunityToHome(session) {
   const hs = session.homeSim.s;
   const cs = session.sim.s;
 
-  // 1. Money & PetShow (shopCollars, premiumTreats, trophies, goldCollar, lastWeek)
+  // 1. Money, Wardrobe & PetShow (shopCollars, premiumTreats, trophies, goldCollar, lastWeek)
   hs.money = cs.money;
+  if (Array.isArray(cs.wardrobe) && cs.wardrobe.length) {
+    hs.wardrobe = [...new Set([...(hs.wardrobe || []), ...cs.wardrobe])];
+  }
   hs.petShow = sanitizePetShow(cs.petShow);
 
   // 2. Brought people: sync needs & skills ONLY (NEVER overwrite home x, y, fl, cur, queue!)
@@ -1447,27 +1450,54 @@ export function stepPlazaNpcs(session, dtMin = 0) {
   if (!session || session.lotId !== 'paw_plaza' || dtMin <= 0) return;
   const cs = session.sim?.s;
   if (!cs) return;
-  const guests = (cs.guests || []).filter(g => g.plazaNeighbor);
+  const guests = (cs.guests || []).filter(g => g.plazaNeighbor && !g.leaving);
   const clock = cs._communityClock || 0;
+  const grid = session.sim.grid;
+  const planPath = (g, target) => {
+    if (!grid || !target) return null;
+    const fl = grid.flood(Math.round(g.x), Math.round(g.y), 0);
+    const p = grid.path(fl, Math.round(target.x), Math.round(target.y), 0);
+    return p.length ? p : null;
+  };
   for (let i = 0; i < guests.length; i++) {
     const g = guests[i];
     if (g.cur && g.cur.mate !== undefined) continue;
     g.plazaTimer = (g.plazaTimer ?? 15) - dtMin;
     if (g.plazaTarget) {
-      const dx = g.plazaTarget.x - g.x;
-      const dy = g.plazaTarget.y - g.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 0.08) {
-        const step = Math.min(dist, dtMin * 0.35);
-        g.x += (dx / dist) * step;
-        g.y += (dy / dist) * step;
-        g.pose = 'walk';
-        g.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+      if (g.plazaPath === undefined) g.plazaPath = planPath(g, g.plazaTarget);
+      if (g.plazaPath?.length) {
+        let left = dtMin * 0.24;
+        while (left > 0 && g.plazaPath.length) {
+          const [tx, ty] = g.plazaPath[0];
+          const dx = tx - g.x, dy = ty - g.y, d = Math.hypot(dx, dy);
+          if (d > 1e-6) g.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+          if (d <= left) { g.x = tx; g.y = ty; left -= d; g.plazaPath.shift(); }
+          else { g.x += (dx / d) * left; g.y += (dy / d) * left; left = 0; }
+        }
+        if (g.plazaPath.length) {
+          g.pose = 'walk';
+        } else {
+          g.x = g.plazaTarget.x;
+          g.y = g.plazaTarget.y;
+          g.dir = g.plazaTarget.dir ?? 1;
+          g.pose = g.plazaState === 'picnic' ? 'sit' : 'stand';
+        }
       } else {
-        g.x = g.plazaTarget.x;
-        g.y = g.plazaTarget.y;
-        g.dir = g.plazaTarget.dir ?? 1;
-        g.pose = g.plazaState === 'picnic' ? 'sit' : 'stand';
+        const dx = g.plazaTarget.x - g.x;
+        const dy = g.plazaTarget.y - g.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.08) {
+          const step = Math.min(dist, dtMin * 0.24);
+          g.x += (dx / dist) * step;
+          g.y += (dy / dist) * step;
+          g.pose = 'walk';
+          g.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+        } else {
+          g.x = g.plazaTarget.x;
+          g.y = g.plazaTarget.y;
+          g.dir = g.plazaTarget.dir ?? 1;
+          g.pose = g.plazaState === 'picnic' ? 'sit' : 'stand';
+        }
       }
     }
     if (g.plazaTimer <= 0) {
@@ -1475,6 +1505,7 @@ export function stepPlazaNpcs(session, dtMin = 0) {
       const wp = PLAZA_WAYPOINTS[pickIdx] || PLAZA_WAYPOINTS[0];
       g.plazaState = wp.state;
       g.plazaTarget = { x: wp.x, y: wp.y, dir: wp.dir };
+      g.plazaPath = planPath(g, g.plazaTarget);
       g.plazaTimer = 18 + Math.floor(commHash(cs.petSeed || 7, Math.floor(clock), 850 + i * 19) * 20);
     }
   }

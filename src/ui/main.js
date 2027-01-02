@@ -37,7 +37,7 @@ import { adoptModalHtml, paintPetCanvases, petRailHtml, petSheetHtml, petShowMod
 import { adoptKennelPet, buyCommunityItem, buyPlazaFood, chatParkNeighbor, chatPlazaNeighbor, communityLots, createCommunitySession, createNpcVisitSession, enterCommunityPetContest, interactParkStray, isSundayContestWindow, performPlazaBusking, petKennelAnimal, playLuckyBooth, stagePlazaPhoto, stepPlazaNpcs, syncCommunityToHome, travelCandidates } from '../logic/community.js';
 import { communityLotDetailHtml, kennelPetSheetHtml, plazaBuskModalHtml, plazaFoodModalHtml, plazaLuckyModalHtml, plazaPhotoModalHtml, shopCounterModalHtml, shopPreviewTarget, townTabsHtml, tripModalHtml } from './community-ui.js';
 
-const APP_VERSION = '0.9.4';
+const APP_VERSION = '0.9.5';
 
 const $ = id => document.getElementById(id), hud = $('hud'), dock = $('dock'), tray = $('tray'), sheet = $('sheet'), boot = $('boot'), titleEl = $('title'), saveFile = $('saveFile'), milestoneEl = $('milestone');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), baht = n => Math.round(n).toLocaleString('en-US');
@@ -1300,6 +1300,7 @@ async function main() {
     { id: 'combos', name: 'ลุคแนะนำ' },
   ];
   function openWardrobe(pid = sel) {
+    if (communitySession) return toast('เปลี่ยนหรือซื้อชุดใหม่ได้ที่ตู้เสื้อผ้าที่บ้านนะ', true);
     const p = sim.person(pid);
     if (!p || p.away) return toast('ออกไปทำงานอยู่ ยังเปลี่ยนชุดไม่ได้', true);
     closeTray();
@@ -1314,6 +1315,7 @@ async function main() {
     renderWardrobe();
   }
   function openMirror(pid = sel) {
+    if (communitySession) return toast('ส่องกระจกเปลี่ยนทรงผมได้ที่บ้านนะ', true);
     const p = sim.person(pid);
     if (!p || p.away) return toast('ออกไปทำงานอยู่ ยังส่องกระจกไม่ได้', true);
     closeTray();
@@ -2056,12 +2058,24 @@ async function main() {
       const hSim = communitySession ? communitySession.homeSim : sim;
       const townLots = (data.home.neighborhood || []).filter(l => (l.town || 'paper') === mapTown);
       const curId = hSim.s.lotId || 'lot_starter';
-      if (communitySession && mapTown === 'paw') mapSel = communitySession.lotId;
+      const visitTown = communitySession?.isNpcVisit ? ((data.home.neighborhood || []).find(l => l.id === communitySession.npcLotId)?.town || 'paper') : null;
+      if (communitySession?.isNpcVisit && visitTown === mapTown) mapSel = communitySession.npcLotId;
+      else if (communitySession && !communitySession.isNpcVisit && mapTown === 'paw') mapSel = communitySession.lotId;
       else mapSel = townLots.some(l => l.id === curId) ? curId : (townLots[0]?.id || 'pet_shop');
       neighborhoodSheet(false);
     },
     mPickComm: d => { mapSel = d.id; neighborhoodSheet(true); },
-    openCommunityTab: () => { mapTown = 'paw'; mapSel = tripDraft?.lotId || communitySession?.lotId || 'pet_shop'; neighborhoodSheet(false); },
+    openCommunityTab: () => {
+      const visitLotId = tripDraft?.visitLotId || (communitySession?.isNpcVisit ? communitySession.npcLotId : null);
+      if (visitLotId) {
+        mapTown = (data.home.neighborhood || []).find(l => l.id === visitLotId)?.town || 'paper';
+        mapSel = visitLotId;
+      } else {
+        mapTown = 'paw';
+        mapSel = tripDraft?.lotId || communitySession?.lotId || 'pet_shop';
+      }
+      neighborhoodSheet(false);
+    },
     commTripOpen: d => {
       const hSim = communitySession ? communitySession.homeSim : sim;
       const cands = travelCandidates(hSim);
@@ -2136,7 +2150,7 @@ async function main() {
       if (!r.ok) return toast(r.reason, true);
       sheet.close();
       scene.syncNow();
-      scene.burst(6.5, 6.2, '#f2c14e', 16);
+      scene.burst(6.5, 6.2, 16);
       const cheers = r.cheerBubbles || [];
       const firstWave = cheers.length >= 4 ? [cheers[0], cheers[3]] : cheers.slice(0, 2);
       const secondWave = cheers.length >= 5 ? [cheers[4]] : cheers.slice(2, 3);
@@ -2224,8 +2238,16 @@ async function main() {
     bTab: d => { build.back = null; build.tab = d.k; dropPlan(); if (d.k === 'wall' && !['wall', 'room', 'demolish', 'railing', 'rm_railing'].includes(build.tool)) build.tool = 'wall'; if (d.k === 'open' && !['door', 'archway', 'window', 'clear_open'].includes(build.tool)) build.tool = 'door'; if (d.k === 'pool' && !['dig_pool', 'fill_pool'].includes(build.tool)) build.tool = 'dig_pool'; buildTray(); },
     map: () => {
       const hSim = communitySession ? communitySession.homeSim : sim;
-      mapTown = communitySession ? 'paw' : (hSim.lotSpec().town || 'paper');
-      mapSel = communitySession ? communitySession.lotId : (hSim.s.lotId || 'lot_starter');
+      if (communitySession?.isNpcVisit) {
+        mapTown = (data.home.neighborhood || []).find(l => l.id === communitySession.npcLotId)?.town || 'paper';
+        mapSel = communitySession.npcLotId;
+      } else if (communitySession) {
+        mapTown = 'paw';
+        mapSel = communitySession.lotId;
+      } else {
+        mapTown = hSim.lotSpec().town || 'paper';
+        mapSel = hSim.s.lotId || 'lot_starter';
+      }
       neighborhoodSheet(false);
     },
     mPickLot: d => { mapSel = d.id; neighborhoodSheet(true); },

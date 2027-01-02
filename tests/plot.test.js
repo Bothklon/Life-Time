@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plotView, quarter } from '../core/iso/plot.js';
+import { initialZoom, plotView, quarter, zoomLimits } from '../core/iso/plot.js';
 
 const C = 12, R = 9;
 test('camera turn: a point goes out to the picture and comes back to the same tile from all four corners', () => {
@@ -32,4 +32,32 @@ test('camera turn: a wall stays between the same two tiles', () => {
       assert.deepEqual(sides(V.edge(e.dir, e.x, e.y)), want);
     }
   }
+});
+
+test('fixed initial zoom: live play opens at identical world scale across small, standard, and large lots', () => {
+  const pads = { top: 110, bottom: 150 };
+  for (const [w, h] of [[390, 844], [360, 640], [1280, 800]]) {
+    const zSmall = initialZoom(w, h, pads, 9, 9);
+    const zStd = initialZoom(w, h, pads, 11, 10);
+    const zEstate = initialZoom(w, h, pads, 14, 12);
+    const zPlaza = initialZoom(w, h, pads, 14, 14);
+    assert.equal(zSmall, zStd);
+    assert.equal(zEstate, zStd);
+    assert.equal(zPlaza, zStd);
+    for (const [cols, rows] of [[9, 9], [11, 10], [14, 12], [14, 14]]) {
+      const [lo, hi] = zoomLimits(w, h, pads, cols, rows);
+      assert.ok(zStd >= lo && zStd <= hi);
+    }
+  }
+});
+
+test('build overview zoom: large lots still zoom out in overview mode and allow full zoom-out limits', () => {
+  const pads = { top: 110, bottom: 150 };
+  const zLive = initialZoom(390, 844, pads, 14, 12);
+  const zOverview = initialZoom(390, 844, pads, 14, 12, { overview: true });
+  const [loStd] = zoomLimits(390, 844, pads, 11, 10);
+  const [loEstate] = zoomLimits(390, 844, pads, 14, 12);
+  assert.ok(zOverview < zLive, 'overview zooms out for estates');
+  assert.ok(loEstate < loStd, 'estates keep wider zoom-out floor');
+  assert.equal(initialZoom(390, 844, pads, 9, 9, { overview: true }), initialZoom(390, 844, pads, 11, 10, { overview: true }));
 });

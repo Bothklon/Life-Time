@@ -16,6 +16,7 @@ import {
   interactParkStray,
   kennelBarkFor,
   petKennelAnimal,
+  stepPlazaNpcs,
   syncCommunityToHome,
   travelBlockedReason,
   travelCandidates,
@@ -537,4 +538,60 @@ test('v0.9.3: createNpcVisitSession loads NPC house with resident hosts and pres
   assert.equal(homeSim.s.lotId, homeLotBefore, 'home lot untouched');
   assert.equal(homeSim.s.people[0].x, homeXBefore, 'home coordinates untouched');
   assert.equal(homeSim.s.seed, seedBefore, 'home seed untouched');
+});
+
+test('QA bugfixes: park/plaza NPCs spawn visible (fade=1), propose blocked, leaving cleaned up, and plaza AI conflict-free', () => {
+  const homeSim = new Sim(data, freshState(data, undefined, 105, 'cozy'));
+  // 1) Park & plaza guests spawn with fade=1 and stay visible after stepping
+  for (const lotId of ['paw_park', 'paw_plaza']) {
+    const { ok, session } = createCommunitySession(homeSim, lotId, [0], []);
+    assert.equal(ok, true);
+    assert.ok(session.sim.s.guests.length > 0, `${lotId} has guests`);
+    assert.ok(session.sim.s.guests.every(g => g.fade === 1), `${lotId} guests start with fade=1`);
+    session.sim.advance(60);
+    assert.ok(session.sim.s.guests.every(g => g.fade === 1), `${lotId} guests stay visible after 60m`);
+
+    // 2) Propose blocked even at max bond in community lots
+    const adult = session.sim.s.guests.find(g => g.age !== 'child');
+    assert.ok(adult, `${lotId} has adult guest`);
+    session.sim.s.neighbors[adult.vid] = { bond: 100, met: true, tags: [] };
+    const why = session.sim.blocked(session.sim.person(0), 'propose', null, adult.id);
+    assert.ok(why, `${lotId} blocks propose`);
+    assert.equal(session.sim.order(0, 'propose', { person: adult.id }).ok, false);
+  }
+
+  // 2b) Propose blocked in NPC house visits too, and fighting host does not eject host from own home
+  const visit = createNpcVisitSession(homeSim, 'lot_npc_couple', [0], []);
+  assert.equal(visit.ok, true);
+  const host = visit.session.sim.s.guests[0];
+  visit.session.sim.s.neighbors[host.vid] = { bond: 100, met: true, tags: [] };
+  assert.ok(visit.session.sim.blocked(visit.session.sim.person(0), 'propose', null, host.id), 'NPC visit blocks propose');
+  // Fight host -> host stays in own house (leaving stays false)
+  visit.session.sim.s.neighbors[host.vid].bond = -50;
+  assert.equal(visit.session.sim.order(0, 'fight', { person: host.id }).ok, true);
+  visit.session.sim.advance(40);
+  assert.equal(host.leaving, false, 'host does not storm out of own house');
+  assert.ok(visit.session.sim.s.guests.some(g => g.id === host.id), 'host remains in own house');
+
+  // 4) Non-host guest in paw_park who storms out after fight is blocked while leaving and removed cleanly
+  const park = createCommunitySession(homeSim, 'paw_park', [0], []);
+  const pg = park.session.sim.s.guests.find(g => g.age !== 'child');
+  assert.ok(pg);
+  park.session.sim.s.neighbors[pg.vid] = { bond: -60, met: true, tags: [] };
+  assert.equal(park.session.sim.order(0, 'fight', { person: pg.id }).ok, true);
+  park.session.sim.advance(30);
+  assert.equal(pg.leaving, true, 'park guest starts leaving after fight');
+  assert.ok(park.session.sim.blocked(park.session.sim.person(0), 'chat', null, pg.id), 'leaving park guest cannot be ordered');
+  park.session.sim.advance(160);
+  assert.equal(park.session.sim.s.guests.some(g => g.id === pg.id), false, 'leaving park guest is cleanly removed');
+
+  // 5) Plaza AI does not conflict with sim.step()
+  const plaza = createCommunitySession(homeSim, 'paw_plaza', [0], []);
+  for (let i = 0; i < 60; i++) {
+    plaza.session.sim.advance(1);
+    stepPlazaNpcs(plaza.session, 1);
+    for (const g of plaza.session.sim.s.guests) {
+      assert.equal(g.cur, null, 'sim.step must not assign conflicting cur.path to plazaNeighbor');
+    }
+  }
 });

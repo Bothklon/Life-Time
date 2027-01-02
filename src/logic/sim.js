@@ -5,7 +5,7 @@ import { byteLength, DEFAULT_MAX_SAVE_BYTES } from '../../core/storage.js';
 import { evaluate, hasReward, newGoals, sanitizeGoals, tick, track } from './goals.js';
 import { CAUSES, haunting, remembered, restless, addStain, burned, chatBlocked, chatted, callEmergency, chatty, fireReport, grimSpares, grimTakes, isNpcId, neglected, newStaff, npcById, npcOf, pleadOdds, realTick, repoHere, REPO_LOCK, sanitizeStaff, sanitizeStains, schoolFailed, spreadFire, stainAt, stepNpcs, stepYard, wipeStain } from './callers.js';
 import { bellyOf, cleanBaby, cleanExpecting, cleanParents, conceive, goTogether, onLeave, ownLook, pairLost, pairWaits, planBlocked, planOffered, saveBaby, stepExpecting } from './family.js';
-import { canInvite, guestBlocked, guestById, guestOffers, hasTag, installVisitor, insideGuests, instant, invite, isGuestId, movedHome, newLife, pruneMemoryTags, sanitizeLife, sanitizeTags, startParty, stepGuests, talked, upset, visiting } from './guests.js';
+import { canInvite, dropGuest, guestBlocked, guestById, guestOffers, hasTag, installVisitor, insideGuests, instant, invite, isGuestId, movedHome, newLife, pruneMemoryTags, sanitizeLife, sanitizeTags, startParty, stepGuests, talked, upset, visiting } from './guests.js';
 import { freelanceKind } from './story.js';
 import { breakDuo, heard, lands, memoryBlocks, partnerSees, rebuffed, turnsDown } from './street.js';
 import { adoptPet, checkDogGuard, clearPetFarewells, defaultPetShow, enterPetContest, interactPet, interactStray, isPetShowOpen, lowestPetNeed, newDayPets, petActionsFor, petRand, petStage, rehomePet, reindexPetBonds, sanitizePets, sanitizePetShow, sanitizeStray, scorePetForContest, serializePets, serializePetShow, serializeStray, setPetCollar, spawnStray, stepPets, stepStray, unstickPets } from './pets.js';
@@ -2614,10 +2614,11 @@ export class Sim {
       if (id === 'flirt' || a.propose) return 'เพื่อนบ้านวัยเด็ก จีบหรือขอแต่งงานไม่ได้';
       if (a.fight) return 'ไม่ตบตีกับเด็กนะ';
     }
-    if (guest) { const why = a.guest ? guestBlocked(this, guest, id, a) : memoryBlocks(this, guest, id, a); if (why) return why; }
+    if (guest) { const why = guestBlocked(this, guest, id, a); if (why) return why; }
     if (a.minBond !== undefined && bondVal < a.minBond) return `ต้องสนิทกัน ${a.minBond}`;
     if (a.maxBond !== undefined && bondVal > a.maxBond) return `ต้องเป็นศัตรู (${a.maxBond})`;
     if (a.propose) {
+      if (this.s._communityLot) return 'ชวนมาที่บ้านก่อนค่อยขอแต่งงานนะ';
       if (guest?.vid?.startsWith('pf_')) return 'สมาชิกครอบครัวอื่นในย่านเดียวกัน ขอแต่งงานข้ามบ้านยังไม่ได้นะ';
       if (p.spouse !== null && p.spouse !== undefined) return 'แต่งงานแล้ว';
       if (this.householdCount() >= (this.data.balance.householdMax ?? 4)) return 'บ้านเต็มแล้ว (สูงสุด 4 คน)';
@@ -2667,6 +2668,7 @@ export class Sim {
       return { ok: true, note: o.on ? 'เปิดไฟดิสโก้กระดาษแล้ว!' : 'ปิดไฟดิสโก้แล้ว' };
     }
     if (a?.instant) return instant(this, action, a, target);
+    if (a?.propose && this.s._communityLot) return { ok: false, reason: 'ชวนมาที่บ้านก่อนค่อยขอแต่งงานนะ' };
     if (p.away) return { ok: false, reason: 'ออกไปทำงานอยู่' };
     this.askedAt = this.s.day * 1440 + this.s.min;
     if (p.queue.length >= this.data.balance.queueMax) return { ok: false, reason: 'คิวเต็มแล้ว' };
@@ -3100,7 +3102,29 @@ export class Sim {
       for (const p of s.people) this.live(p, dt);
       if (Array.isArray(s.guests) && s.guests.length) {
         const sp = this.lotSpec();
-        for (const g of s.guests) {
+        const fadeDur = b.guests?.fade ?? 1.5;
+        for (const g of [...s.guests]) {
+          if (!s.guests.includes(g)) continue;
+          if (g.leaving) {
+            if (g.cur?.path?.length) {
+              let left = (b.walkSpeed || 0.16) * dt;
+              while (left > 0 && g.cur.path.length) {
+                const [tx, ty] = g.cur.path[0];
+                const dx = tx - g.x, dy = ty - g.y, d = Math.abs(dx) + Math.abs(dy);
+                if (d > 1e-6) g.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+                if (d <= left) { g.x = tx; g.y = ty; left -= d; g.cur.path.shift(); }
+                else { g.x += Math.sign(dx) * Math.min(Math.abs(dx), left); g.y += Math.sign(dy) * Math.min(Math.abs(dy), left); left = 0; }
+              }
+              g.pose = 'walk';
+              if (!g.cur.path.length) { g.cur = null; g.gone = true; }
+            } else {
+              g.gone = true;
+            }
+            if (g.gone || (g.cur?.path?.length ?? 0) <= 1) g.fade = Math.min(g.fade ?? 1, 1) - dt / fadeDur;
+            if (g.gone && (g.fade ?? 0) <= 0) dropGuest(this, g.id);
+            continue;
+          }
+          if (g.plazaNeighbor) continue;
           if (g.cur && g.cur.mate !== undefined) continue;
           if (g.cur?.path?.length) {
             let left = (b.walkSpeed || 0.16) * 0.72 * dt;

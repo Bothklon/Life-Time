@@ -13,7 +13,7 @@ import { createPetRig } from '../../core/fx/pet-rig.js';
 import { beatAt } from '../../core/fx/puppet.js';
 import { bakeCanvas, cut, cutPoly, dot, line, noiseTile, oval, toTexture } from '../../core/paper.js';
 import { footprint, inBox, iso, turn, turnBox } from '../../core/iso/project.js';
-import { plotView, quarter } from '../../core/iso/plot.js';
+import { initialZoom, plotView, quarter, zoomLimits } from '../../core/iso/plot.js';
 import { isoOrder } from '../../core/iso/order.js';
 import { bakeModel, frame, softPoly } from './kit.js';
 import { bedHead, model, MODELS } from './furniture.js';
@@ -232,9 +232,8 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     grain.width = w; grain.height = h;
     if (first) reset(true); else clampView();
   }
-  const plotRatio = () => (spec.cols + spec.rows) / 21;
-  const limits = () => { const free = view.h - view.pads.top - view.pads.bottom, k = Math.max(.88, plotRatio()); return [Math.min(.9, Math.min(view.w / (720 * k), free / (460 * k))), 2.4]; };
-  function reset(now) { const free = view.h - view.pads.top - view.pads.bottom, k = plotRatio(); view.tz = Math.max(limits()[0], Math.min(1.7, Math.min(view.w / (566 * k), free / (430 * k)))); [view.tx, view.ty] = V.iso((spec.cols - 1) * .48, (spec.rows - 1) * .48); view.ty -= 6; clampView(); if (now) { view.x = view.tx; view.y = view.ty; view.z = view.tz; } }
+  const limits = () => zoomLimits(view.w, view.h, view.pads, spec.cols, spec.rows);
+  function reset(now) { view.tz = initialZoom(view.w, view.h, view.pads, spec.cols, spec.rows, { overview: building }); [view.tx, view.ty] = V.iso((spec.cols - 1) * .48, (spec.rows - 1) * .48); view.ty -= 6; clampView(); if (now) { view.x = view.tx; view.y = view.ty; view.z = view.tz; } }
   function clampView() { const [a, b] = limits(); view.tz = Math.max(a, Math.min(b, view.tz)); const [ax] = iso(0, V.rows), [bx] = iso(V.cols, 0); view.tx = Math.max(ax + 60, Math.min(bx - 60, view.tx)); view.ty = Math.max(-20, Math.min((spec.cols + spec.rows) * 16 - 10, view.ty)); }
   const mid = () => view.pads.top + (view.h - view.pads.top - view.pads.bottom) / 2;
   const toWorld = (px, py) => [(px - view.w / 2) / view.z + view.x, (py - mid()) / view.z + view.y];
@@ -284,9 +283,14 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       if (e.bad) { e.bad.visible = o.id !== hidden && (ofl === 0 || viewFloor === 1); e.bad.position.set(e.sp.x, e.sp.y - 34 - (ofl === 1 ? Z2_PX : 0)); }
       if (data.catalog.items[o.type].light && !glows.has(o.id)) { const g = new Sprite(lamp); g.anchor.set(.5); g.blendMode = 'add'; g.scale.set(1.7); (ofl === 1 ? glow2 : glow1).addChild(g); glows.set(o.id, g); }
       const g = glows.get(o.id); if (g) { const wantGlow = ofl === 1 ? glow2 : glow1; if (g.parent !== wantGlow) wantGlow.addChild(g); g.position.set(e.sp.x, e.sp.y - 38); }
-      if (o.type === 'firefly_lantern' && !fireflies.has(o.id)) {
-        const list = Array.from({ length: FIREFLIES }, () => { const sp = new Sprite(fireflyTex); sp.anchor.set(.5); sp.blendMode = 'add'; glow1.addChild(sp); return sp; });
-        fireflies.set(o.id, list);
+      if (o.type === 'firefly_lantern') {
+        const wantGlow = ofl === 1 ? glow2 : glow1;
+        if (!fireflies.has(o.id)) {
+          const list = Array.from({ length: FIREFLIES }, () => { const sp = new Sprite(fireflyTex); sp.anchor.set(.5); sp.blendMode = 'add'; wantGlow.addChild(sp); return sp; });
+          fireflies.set(o.id, list);
+        } else {
+          for (const sp of fireflies.get(o.id)) if (sp.parent !== wantGlow) wantGlow.addChild(sp);
+        }
       }
     }
     for (const [id, e] of objs) if (!seen.has(id)) { objs.delete(id); e.bad?.destroy({ children: true }); glows.get(id)?.destroy(); glows.delete(id); if (fireflies.has(id)) { for (const sp of fireflies.get(id)) sp.destroy(); fireflies.delete(id); } popup.fold(e.sp, () => e.sp.destroy()); e.sp.zIndex = 0; }
@@ -372,24 +376,26 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
     // 1. Object status effects (fire sparks, broken drips/sparks, dirty motes, disco notes)
     for (const o of sim.s.objects) {
       const e = objs.get(o.id);
-      if (!e || !e.sp.visible) continue;
+      const ofl = o.fl === 1 ? 1 : 0;
+      if (!e || !e.sp.visible || (ofl === 1 && viewFloor !== 1)) continue;
+      const oy = e.sp.y - (ofl === 1 ? Z2_PX : 0);
       if (o.fire) {
-        ambient.spawn('spark', e.sp.x + ((fxTick * 7) % 15) - 7, e.sp.y - 26, { tint: fxTick % 2 ? 0xffb347 : 0xff6b4a, scale: 1.05 });
+        ambient.spawn('spark', e.sp.x + ((fxTick * 7) % 15) - 7, oy - 26, { tint: fxTick % 2 ? 0xffb347 : 0xff6b4a, scale: 1.05 });
       } else if (o.broken && fxTick % 2 === 0) {
         const isWet = PLUMBING.has(o.type);
-        ambient.spawn(isWet ? 'drip' : 'spark', e.sp.x + ((fxTick * 5) % 11) - 5, e.sp.y - (isWet ? 20 : 28), { tint: isWet ? 0xffffff : 0xffe066, scale: .9 });
+        ambient.spawn(isWet ? 'drip' : 'spark', e.sp.x + ((fxTick * 5) % 11) - 5, oy - (isWet ? 20 : 28), { tint: isWet ? 0xffffff : 0xffe066, scale: .9 });
       } else if (o.dirty && fxTick % 5 === 0) {
-        ambient.spawn('mote', e.sp.x + ((fxTick * 9) % 13) - 6, e.sp.y - 16, { tint: 0x9b8e64, scale: .85, life: 1.8 });
+        ambient.spawn('mote', e.sp.x + ((fxTick * 9) % 13) - 6, oy - 16, { tint: 0x9b8e64, scale: .85, life: 1.8 });
       }
       if (o.type === 'paper_disco_ball' && (o.on || sim.s.partyDay === sim.s.day) && fxTick % 2 === 0) {
-        ambient.spawn('note', e.sp.x + ((fxTick * 11) % 21) - 10, e.sp.y - 34, { tint: NOTE_TINTS[fxTick % NOTE_TINTS.length], scale: .9 });
+        ambient.spawn('note', e.sp.x + ((fxTick * 11) % 21) - 10, oy - 34, { tint: NOTE_TINTS[fxTick % NOTE_TINTS.length], scale: .9 });
       }
     }
     // 2. Character activity particles (steam, bubbles, Zzz, musical notes, water drips & pool ripples)
     const cast = [...sim.s.people, ...sim.s.guests];
     for (const p of cast) {
       const a = actors.get(p.id);
-      if (!a || p.away) continue;
+      if (!a || p.away || ((a.fl || 0) === 1 && viewFloor !== 1)) continue;
       if (p.inPool && fxTick % 2 === 0) {
         ambient.spawn('ripple', a.px, a.py + 2, { scale: 1.05 });
       }
@@ -476,7 +482,11 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
   }
   // Service people and visitors from the story have no catalogue action, so their pose comes from what they are up to.
   function npcPose(p) {
-    if (!p.role) { const taker = !p.mode && sim.s.npcs?.find(n => n.role === 'repo' && n.cur?.phase === 'do'); return taker && Math.hypot(taker.x - p.x, taker.y - p.y) < 6 ? 'cover' : 'stand'; }
+    if (!p.role) {
+      const taker = !p.mode && sim.s.npcs?.find(n => n.role === 'repo' && n.cur?.phase === 'do');
+      if (taker && Math.hypot(taker.x - p.x, taker.y - p.y) < 6) return 'cover';
+      return p.pose && POSES[p.pose] ? p.pose : 'stand';
+    }
     const { phase, kind } = p.cur || {};
     if (phase === 'fight' || phase === 'frozen') return phase;
     if (phase === 'wait') return 'talk';
@@ -518,7 +528,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       if (!steppedMove || tick) {
         const effDt = steppedMove ? (1 / 12) : dt;
         const walkRate = !steppedMove && !reduced() ? 24 : 14;
-        const k = p.cur?.phase === 'walk' ? 1 - Math.exp(-effDt * walkRate) : 1 - Math.exp(-effDt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5 || a.fl !== afl;
+        const k = (p.cur?.phase === 'walk' || p.pose === 'walk') ? 1 - Math.exp(-effDt * walkRate) : 1 - Math.exp(-effDt * 9), far = Math.abs(gx - a.x) + Math.abs(gy - a.y) > 2.5 || a.fl !== afl;
         a.x += (gx - a.x) * (far ? 1 : k); a.y += (gy - a.y) * (far ? 1 : k); a.z = far ? targetZ : (a.z || 0) + (targetZ - (a.z || 0)) * k;
       }
       a.fl = afl; a.s = s; a.gone = p.away; a.rig.node.visible = !p.away && !lying; a.lying = lying;
@@ -546,7 +556,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
         let pose = p.cur?.phase === 'walk' ? 'walk' : act ? act.pose : npcPose(p);
         if (sit && pose !== 'doze') pose = pose === 'eat' || pose === 'cuddle' ? pose : 'sit';
         let q = reduced() ? POSES[pose === 'walk' || pose === 'lie' ? 'stand' : pose](.2) : (POSES[pose] ?? POSES.stand)(t + a.seed);
-        if (sit) { q.ll = -1.1; q.rl = -1; q.legs = 0; }
+        if (sit || pose === 'sit') { q.ll = -1.1; q.rl = -1; q.legs = 0; }
         if (p.age === 'elder' && !lying) { q.lean = (q.lean || 0) + .07; q.head = (q.head || 0) - .03; } // a slight stoop
         const cane = p.age === 'elder' && !lying && !p.inPool && p.cur?.phase === 'walk';
         if (cane) q.ra = -.46 + (q.ra || 0) * .22; // the cane hand stays out at the side, so the stick never crosses the body

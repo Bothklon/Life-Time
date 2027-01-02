@@ -3,6 +3,21 @@
 import { footprint, iso, turn, turnBox, unIso } from './project.js';
 
 export const quarter = n => ((n % 4) + 4) % 4;
+// Standard lot span (11 + 10 = 21) so live play opens at the same world scale across every lot size.
+export const BASE_PLOT_SPAN = 21;
+
+export function zoomLimits(w, h, pads, cols, rows) {
+  const free = Math.max(120, h - pads.top - pads.bottom);
+  const k = Math.max(.88, (cols + rows) / BASE_PLOT_SPAN);
+  return [Math.min(.9, Math.min(w / (720 * k), free / (460 * k))), 2.4];
+}
+
+export function initialZoom(w, h, pads, cols, rows, { overview = false } = {}) {
+  const free = Math.max(120, h - pads.top - pads.bottom);
+  const [lo] = zoomLimits(w, h, pads, cols, rows);
+  const k = overview ? Math.max(1, (cols + rows) / BASE_PLOT_SPAN) : 1;
+  return Math.max(lo, Math.min(1.7, Math.min(w / (566 * k), free / (430 * k))));
+}
 
 export function plotView(cols, rows, by = 0) {
   const q = quarter(by), [vc, vr] = footprint(cols, rows, q);

@@ -193,6 +193,12 @@ export function startLeave(sim, g, why) {
   const s = sim.s, nb = s.neighbors?.[g.vid], wasIn = g.mode === 'visit' || g.mode === 'party';
   if (g.cur?.mate !== undefined) { const p = sim.person(g.cur.mate); if (p?.cur?.mate === g.id) sim.stop(p); }
   g.row = null;
+  // A host in their own home does not storm out of their own house; they just end the interaction upset.
+  if (g.hostNpc) {
+    g.cur = null; g.on = null; g.pose = 'stand';
+    if (nb && g.score < 0) nb.bond = clamp(nb.bond - cfg(sim).badBond, -100, 100);
+    return;
+  }
   if (wasIn) {
     const v = verdict(sim, g, why);
     if (nb && v.kind === 'great') { nb.bond = clamp(nb.bond + cfg(sim).greatBond, -100, 100); sim.stat('greatVisits'); }
