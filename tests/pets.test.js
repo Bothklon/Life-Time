@@ -330,10 +330,10 @@ test('phase 3 v0.9.0: Sunday pet contest, 4 goals (36), 3 memories (24), 10 pet 
   const ver = JSON.parse(fs.readFileSync('version.json', 'utf8'));
   const html = fs.readFileSync('index.html', 'utf8');
   const mainSrc = fs.readFileSync('src/ui/main.js', 'utf8');
-  assert.equal(pkg.version, '0.9.3');
-  assert.equal(ver.version, '0.9.3');
-  assert.match(html, /<meta name="game-version" content="0\.9\.3">/);
-  assert.match(mainSrc, /const APP_VERSION = '0\.9\.3'/);
+  assert.equal(pkg.version, '0.9.4');
+  assert.equal(ver.version, '0.9.4');
+  assert.match(html, /<meta name="game-version" content="0\.9\.4">/);
+  assert.match(mainSrc, /const APP_VERSION = '0\.9\.4'/);
 
   // 2) Counts: 36 goals, 24 memories, 90 narrative events (10 pet events)
   assert.equal(data.goals.goals.length, 36);

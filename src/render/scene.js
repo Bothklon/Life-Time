@@ -169,31 +169,31 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
       drawGhost1F();
     }
     const f2k = upperFloorSig();
-    if (f2k !== f2Key) {
+    if (!f2k) {
+      f2Key = '';
+      if (floor2Sp) { floor2Sp.destroy(); floor2Sp = null; }
+    } else if (f2k !== f2Key) {
       f2Key = f2k;
-      if (!f2k) { if (floor2Sp) { floor2Sp.destroy(); floor2Sp = null; } }
-      else {
-        const h = asSeen(), u = V.lot(sim.s.lot)?.upper;
-        if (!floor2Sp) { floor2Sp = tex.sprite(`floors2|${f2k}`, () => H.bakeUpperFloors(h, u)); floor2Wrap.addChild(floor2Sp); putIsland(); }
-        else tex.show(floor2Sp, `floors2|${f2k}`, () => H.bakeUpperFloors(h, u));
-      }
+      const h = asSeen(), u = V.lot(sim.s.lot)?.upper;
+      if (!floor2Sp) { floor2Sp = tex.sprite(`floors2|${f2k}`, () => H.bakeUpperFloors(h, u)); floor2Wrap.addChild(floor2Sp); putIsland(); }
+      else tex.show(floor2Sp, `floors2|${f2k}`, () => H.bakeUpperFloors(h, u));
     }
     const w2k = upperWallSig();
-    if (w2k !== w2Key) {
+    if (!w2k) {
+      w2Key = '';
+      if (walls2.length) { for (const w of walls2) w.node.destroy(); walls2 = []; order2 = ''; }
+    } else if (w2k !== w2Key) {
       w2Key = w2k;
       for (const w of walls2) w.node.destroy();
-      if (!w2k) { walls2 = []; order2 = ''; }
-      else {
-        const u = V.lot(sim.s.lot)?.upper;
-        const pieces = [...H.wallPieces(asSeen(), u, wallMode, V.mask(sim.indoorMask2)), ...H.railingPieces(u)];
-        walls2 = pieces.map(w => {
-          const q = frame(w.model, 0), sp = tex.sprite(w.texKey, () => bakeModel(w.model, 0, 3), q.ax, q.ay);
-          sp.position.set(...iso(w.box[0], w.box[1]));
-          sorted2.addChild(sp);
-          return { node: sp, box: w.box };
-        });
-        order2 = '';
-      }
+      const u = V.lot(sim.s.lot)?.upper;
+      const pieces = [...H.wallPieces(asSeen(), u, wallMode, V.mask(sim.indoorMask2)), ...H.railingPieces(u)];
+      walls2 = pieces.map(w => {
+        const q = frame(w.model, 0), sp = tex.sprite(w.texKey, () => bakeModel(w.model, 0, 3), q.ax, q.ay);
+        sp.position.set(...iso(w.box[0], w.box[1]));
+        sorted2.addChild(sp);
+        return { node: sp, box: w.box };
+      });
+      order2 = '';
     }
   }
   function syncDoors() {}
@@ -1001,7 +1001,7 @@ export async function createScene(host, { sim, prefer, reduced, stopMotion = () 
         return null;
       }
     },
-    reload(next) { sim = next; viewFloor = 0; applyFloorVis(); cues.clear(); puffs.clear(); ambient.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); routeFlash2.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const list of fireflies.values()) for (const sp of list) sp.destroy(); fireflies.clear(); for (const e of vehs.values()) { e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy(); } vehs.clear(); for (const e of streetLamps.values()) { e.sp.destroy(); e.haloSp.destroy(); } streetLamps.clear(); applyLotGeometry(true); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; order2 = ''; f2Key = ''; w2Key = ''; syncSurfaces(); syncDoors(); syncObjects(); syncMailbox(); syncStreetProps(); syncStains(); stepActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll(); tex.sweep(36e6, true); return tex.ready().then(() => { if (alive) tex.sweep(36e6, true); }); },
+    reload(next) { sim = next; viewFloor = 0; applyFloorVis(); cues.clear(); puffs.clear(); ambient.clear(); for (const sp of spots.values()) sp.destroy(); spots.clear(); routeFlash.clear(); routeFlash2.clear(); flashT = 0; for (const e of objs.values()) { e.bad?.destroy({ children: true }); e.sp.destroy(); } objs.clear(); for (const g of glows.values()) g.destroy(); glows.clear(); for (const list of fireflies.values()) for (const sp of list) sp.destroy(); fireflies.clear(); for (const e of vehs.values()) { e.sp.destroy(); e.headGlow.destroy(); e.sirenGlow?.destroy(); } vehs.clear(); for (const e of streetLamps.values()) { e.sp.destroy(); e.haloSp.destroy(); } streetLamps.clear(); if (floor2Sp) { floor2Sp.destroy(); floor2Sp = null; } for (const w of walls2) w.node.destroy(); walls2 = []; for (const w of walls) w.node.destroy(); walls = []; ghost1F.clear(); applyLotGeometry(true); for (const a of actors.values()) { a.rig.node.destroy({ children: true }); a.bub.destroy({ children: true }); } actors.clear(); order = ''; order2 = ''; fKey = ''; wKey = ''; f2Key = ''; w2Key = ''; syncSurfaces(); syncDoors(); syncObjects(); syncMailbox(); syncStreetProps(); syncStains(); stepActors(0, 1, true); stepPetActors(0, 1, true); stepVehicles(0, { instant: true }); sortAll(); tex.sweep(36e6, true); return tex.ready().then(() => { if (alive) tex.sweep(36e6, true); }); },
     pause() { stage.pause(); },
     resume() { stage.resume(); },
     destroy() { alive = false; clearTimeout(tapTimer); window.removeEventListener('touchstart', onTouches, { capture: true }); ambient.destroy(); stage.destroy(); },

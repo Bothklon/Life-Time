@@ -37,7 +37,7 @@ import { adoptModalHtml, paintPetCanvases, petRailHtml, petSheetHtml, petShowMod
 import { adoptKennelPet, buyCommunityItem, buyPlazaFood, chatParkNeighbor, chatPlazaNeighbor, communityLots, createCommunitySession, createNpcVisitSession, enterCommunityPetContest, interactParkStray, isSundayContestWindow, performPlazaBusking, petKennelAnimal, playLuckyBooth, stagePlazaPhoto, stepPlazaNpcs, syncCommunityToHome, travelCandidates } from '../logic/community.js';
 import { communityLotDetailHtml, kennelPetSheetHtml, plazaBuskModalHtml, plazaFoodModalHtml, plazaLuckyModalHtml, plazaPhotoModalHtml, shopCounterModalHtml, shopPreviewTarget, townTabsHtml, tripModalHtml } from './community-ui.js';
 
-const APP_VERSION = '0.9.3';
+const APP_VERSION = '0.9.4';
 
 const $ = id => document.getElementById(id), hud = $('hud'), dock = $('dock'), tray = $('tray'), sheet = $('sheet'), boot = $('boot'), titleEl = $('title'), saveFile = $('saveFile'), milestoneEl = $('milestone');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), baht = n => Math.round(n).toLocaleString('en-US');
